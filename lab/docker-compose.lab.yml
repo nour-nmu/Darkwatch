@@ -1,0 +1,29 @@
+# Lab targets with known versions, for testing Vers and the vulnerability
+# pipeline on systems we own. Every port is bound to 127.0.0.1 only.
+#
+# WARNING: these images contain real, known vulnerabilities on purpose
+# (e.g. httpd 2.4.49 is affected by CVE-2021-41773). Never publish these
+# ports, never run them on a shared or public host, and stop them when done.
+#
+#   docker compose -f lab/docker-compose.lab.yml up -d
+#   docker compose -f lab/docker-compose.lab.yml down
+#
+# Image tags must stay pinned: the ground truth depends on the exact version.
+services:
+  t1-httpd-2-4-49:
+    image: httpd:2.4.49
+    ports:
+      - "127.0.0.1:8081:80"
+    labels:
+      darkwatch.lab.target: "T1"
+      darkwatch.lab.product: "apache:http_server"
+      darkwatch.lab.version: "2.4.49"
+
+  t2-nginx-1-18-0:
+    image: nginx:1.18.0
+    ports:
+      - "127.0.0.1:8082:80"
+    labels:
+      darkwatch.lab.target: "T2"
+      darkwatch.lab.product: "nginx:nginx"
+      darkwatch.lab.version: "1.18.0"
