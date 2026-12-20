@@ -1,0 +1,289 @@
+{
+  "$defs": {
+    "CpeReadiness": {
+      "additionalProperties": false,
+      "description": "Vers's conservative decision on whether this technology can be CPE-matched.",
+      "properties": {
+        "cpe23": {
+          "anyOf": [
+            {
+              "pattern": "^cpe:2\\.3:[aoh](?::(?:\\\\.|[^:\\\\])+){10}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cpe23"
+        },
+        "product": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "CPE product from the Vers map.",
+          "title": "Product"
+        },
+        "ready": {
+          "title": "Ready",
+          "type": "boolean"
+        },
+        "reason": {
+          "enum": [
+            "exact_version_with_cpe_mapping",
+            "no_version",
+            "major_only",
+            "range_not_exact",
+            "low_version_confidence",
+            "conflicting_versions",
+            "no_cpe_mapping",
+            "not_application_cpe",
+            "unsafe_version_for_cpe"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "vendor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "CPE vendor from the Vers map.",
+          "title": "Vendor"
+        }
+      },
+      "required": [
+        "ready",
+        "reason"
+      ],
+      "title": "CpeReadiness",
+      "type": "object"
+    },
+    "ObservedEvidence": {
+      "additionalProperties": false,
+      "description": "One piece of fingerprinting evidence, copied from the Vers report.",
+      "properties": {
+        "location": {
+          "default": "",
+          "description": "Where it was seen, e.g. a header name.",
+          "title": "Location",
+          "type": "string"
+        },
+        "type": {
+          "description": "Evidence type, e.g. 'header', 'service_banner'.",
+          "minLength": 1,
+          "title": "Type",
+          "type": "string"
+        },
+        "url": {
+          "default": "",
+          "description": "URL the evidence was collected from.",
+          "title": "Url",
+          "type": "string"
+        },
+        "value": {
+          "default": "",
+          "description": "The observed value, sanitized by Vers.",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "ObservedEvidence",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One technology seen on one asset during one scan (contract v1).",
+  "properties": {
+    "asset_id": {
+      "description": "Verified, authorized asset. Taken from the scan job.",
+      "format": "uuid",
+      "title": "Asset Id",
+      "type": "string"
+    },
+    "category": {
+      "default": "",
+      "description": "Vers category, e.g. 'Web Server'.",
+      "title": "Category",
+      "type": "string"
+    },
+    "conflict": {
+      "default": false,
+      "title": "Conflict",
+      "type": "boolean"
+    },
+    "conflict_versions": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Conflict Versions",
+      "type": "array"
+    },
+    "contract": {
+      "const": "TechnologyObservation",
+      "default": "TechnologyObservation",
+      "title": "Contract",
+      "type": "string"
+    },
+    "contract_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string"
+    },
+    "cpe": {
+      "$ref": "#/$defs/CpeReadiness"
+    },
+    "detection_confidence": {
+      "enum": [
+        "high",
+        "medium",
+        "low",
+        "none"
+      ],
+      "title": "Detection Confidence",
+      "type": "string"
+    },
+    "evidence": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ObservedEvidence"
+      },
+      "title": "Evidence",
+      "type": "array"
+    },
+    "observation_id": {
+      "format": "uuid",
+      "title": "Observation Id",
+      "type": "string"
+    },
+    "observed_at": {
+      "format": "date-time",
+      "title": "Observed At",
+      "type": "string"
+    },
+    "organization_id": {
+      "description": "Tenant. Taken from the scan job.",
+      "format": "uuid",
+      "title": "Organization Id",
+      "type": "string"
+    },
+    "scan_id": {
+      "description": "Scan run. Taken from the scan job.",
+      "format": "uuid",
+      "title": "Scan Id",
+      "type": "string"
+    },
+    "source_schema_version": {
+      "const": "1.0",
+      "description": "Vers report schema version.",
+      "title": "Source Schema Version",
+      "type": "string"
+    },
+    "source_tool": {
+      "const": "vers",
+      "default": "vers",
+      "title": "Source Tool",
+      "type": "string"
+    },
+    "source_tool_version": {
+      "description": "Vers version, e.g. '3.0.0'.",
+      "minLength": 1,
+      "title": "Source Tool Version",
+      "type": "string"
+    },
+    "sources": {
+      "default": [],
+      "description": "Tools that reported it.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Sources",
+      "type": "array"
+    },
+    "technology": {
+      "description": "Normalized technology name from Vers.",
+      "minLength": 1,
+      "title": "Technology",
+      "type": "string"
+    },
+    "version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Observed version. None when Vers reports Unknown; never filled in by us.",
+      "title": "Version"
+    },
+    "version_confidence": {
+      "enum": [
+        "high",
+        "medium",
+        "low",
+        "none"
+      ],
+      "title": "Version Confidence",
+      "type": "string"
+    },
+    "version_range": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Version span when version_type is Range, e.g. '6.0-6.4'.",
+      "title": "Version Range"
+    },
+    "version_type": {
+      "enum": [
+        "Exact",
+        "Major",
+        "Range",
+        "Unknown"
+      ],
+      "title": "Version Type",
+      "type": "string"
+    }
+  },
+  "required": [
+    "observation_id",
+    "organization_id",
+    "asset_id",
+    "scan_id",
+    "technology",
+    "version_type",
+    "version_confidence",
+    "detection_confidence",
+    "cpe",
+    "source_tool_version",
+    "source_schema_version",
+    "observed_at"
+  ],
+  "title": "TechnologyObservation",
+  "type": "object"
+}

@@ -1,0 +1,168 @@
+{
+  "$defs": {
+    "ApplicabilityState": {
+      "description": "The five CAVIE applicability states. Do not add or rename without a team decision.",
+      "enum": [
+        "applicable_strong_evidence",
+        "likely_applicable",
+        "potentially_applicable",
+        "not_applicable",
+        "unknown"
+      ],
+      "title": "ApplicabilityState",
+      "type": "string"
+    },
+    "EvidenceItem": {
+      "additionalProperties": false,
+      "description": "One labelled piece of evidence for or against applicability.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "version_match",
+            "product_identity",
+            "platform_condition",
+            "configuration",
+            "exposure",
+            "vendor_backport",
+            "scanner_lead"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "supporting",
+            "contradictory",
+            "missing"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "source": {
+          "default": "",
+          "description": "Where it came from: an observation evidence ref, NVD field, or rule id.",
+          "title": "Source",
+          "type": "string"
+        },
+        "summary": {
+          "description": "One sentence a user can read.",
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "kind",
+        "summary"
+      ],
+      "title": "EvidenceItem",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "CAVIE's verdict on one CandidateMatch (contract v1, tightened revision).",
+  "properties": {
+    "candidate_id": {
+      "format": "uuid",
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "contract": {
+      "const": "ApplicabilityEvaluation",
+      "default": "ApplicabilityEvaluation",
+      "title": "Contract",
+      "type": "string"
+    },
+    "contract_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string"
+    },
+    "cve_id": {
+      "pattern": "^CVE-\\d{4}-\\d{4,}$",
+      "title": "Cve Id",
+      "type": "string"
+    },
+    "engine_version": {
+      "minLength": 1,
+      "title": "Engine Version",
+      "type": "string"
+    },
+    "evaluated_at": {
+      "format": "date-time",
+      "title": "Evaluated At",
+      "type": "string"
+    },
+    "evaluation_id": {
+      "format": "uuid",
+      "title": "Evaluation Id",
+      "type": "string"
+    },
+    "evidence": {
+      "items": {
+        "$ref": "#/$defs/EvidenceItem"
+      },
+      "minItems": 1,
+      "title": "Evidence",
+      "type": "array"
+    },
+    "kb_snapshot_id": {
+      "minLength": 1,
+      "title": "Kb Snapshot Id",
+      "type": "string"
+    },
+    "organization_id": {
+      "format": "uuid",
+      "title": "Organization Id",
+      "type": "string"
+    },
+    "product_mapping": {
+      "description": "Confidence of the alias-to-CPE mapping used for this candidate.",
+      "enum": [
+        "curated",
+        "vers_map",
+        "none"
+      ],
+      "title": "Product Mapping",
+      "type": "string"
+    },
+    "rationale": {
+      "description": "Short explanation shown in the report.",
+      "minLength": 1,
+      "title": "Rationale",
+      "type": "string"
+    },
+    "rule_ids": {
+      "description": "CAVIE rules that produced this verdict.",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Rule Ids",
+      "type": "array"
+    },
+    "state": {
+      "$ref": "#/$defs/ApplicabilityState"
+    }
+  },
+  "required": [
+    "evaluation_id",
+    "candidate_id",
+    "organization_id",
+    "cve_id",
+    "state",
+    "evidence",
+    "product_mapping",
+    "rule_ids",
+    "rationale",
+    "engine_version",
+    "kb_snapshot_id",
+    "evaluated_at"
+  ],
+  "title": "ApplicabilityEvaluation",
+  "type": "object"
+}

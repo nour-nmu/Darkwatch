@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Why a technology was not matched against CVEs (contract v1).\n\nThe coverage list is shown to the user next to the findings, so that\n\"no CVEs found\" is never confused with \"not checked\".",
+  "properties": {
+    "contract": {
+      "const": "CoverageEntry",
+      "default": "CoverageEntry",
+      "title": "Contract",
+      "type": "string"
+    },
+    "contract_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string"
+    },
+    "detail": {
+      "default": "",
+      "title": "Detail",
+      "type": "string"
+    },
+    "observation_id": {
+      "format": "uuid",
+      "title": "Observation Id",
+      "type": "string"
+    },
+    "organization_id": {
+      "format": "uuid",
+      "title": "Organization Id",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "enum": [
+            "exact_version_with_cpe_mapping",
+            "no_version",
+            "major_only",
+            "range_not_exact",
+            "low_version_confidence",
+            "conflicting_versions",
+            "no_cpe_mapping",
+            "not_application_cpe",
+            "unsafe_version_for_cpe"
+          ],
+          "type": "string"
+        },
+        {
+          "enum": [
+            "unmapped_product",
+            "ingest_rejected"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Reason"
+    },
+    "recorded_at": {
+      "format": "date-time",
+      "title": "Recorded At",
+      "type": "string"
+    },
+    "scan_id": {
+      "format": "uuid",
+      "title": "Scan Id",
+      "type": "string"
+    },
+    "technology": {
+      "minLength": 1,
+      "title": "Technology",
+      "type": "string"
+    },
+    "version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Version"
+    }
+  },
+  "required": [
+    "observation_id",
+    "organization_id",
+    "scan_id",
+    "technology",
+    "reason",
+    "recorded_at"
+  ],
+  "title": "CoverageEntry",
+  "type": "object"
+}
