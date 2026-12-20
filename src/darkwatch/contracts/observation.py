@@ -172,7 +172,10 @@ class CoverageEntry(Contract):
     contract: Literal["CoverageEntry"] = "CoverageEntry"
     contract_version: Literal["1.0"] = "1.0"
 
-    observation_id: UUID
+    observation_id: UUID | None = Field(
+        description="The observation this entry explains. None only for ingest_rejected, "
+        "where the Vers entry was too malformed to become an observation."
+    )
     organization_id: UUID
     scan_id: UUID
     technology: NonEmptyStr
@@ -185,4 +188,6 @@ class CoverageEntry(Contract):
     def _not_ready(self) -> Self:
         if self.reason == "exact_version_with_cpe_mapping":
             raise ValueError("a CPE-ready technology is not a coverage gap")
+        if self.observation_id is None and self.reason != "ingest_rejected":
+            raise ValueError("observation_id is required unless reason is ingest_rejected")
         return self

@@ -13,6 +13,9 @@ dependencies = [
     "pydantic>=2.9,<3",
 ]
 
+[project.scripts]
+darkwatch-ingest = "darkwatch.ingest.__main__:main"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=8.3",
@@ -36,7 +39,7 @@ src = ["src", "tests", "scripts"]
 select = ["E", "F", "W", "I", "B", "UP", "N", "S", "RUF", "PT", "SIM"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+"tests/**" = ["S101", "S105", "S106"]
 
 [tool.mypy]
 python_version = "3.12"

@@ -15,7 +15,7 @@ external tool.
 | Phase | Content | State |
 | --- | --- | --- |
 | 0 | Project setup and data contracts | In review |
-| 1 | Reading Vers output, coverage list, Vers runner | Not started |
+| 1 | Reading Vers output, coverage list, Vers runner | In review |
 | 2 | Local CVE knowledge base synced from NVD | Not started |
 | 3 | Product mapping, version comparator, baseline matcher | Not started |
 | 4 | CAVIE v1 applicability rules | Not started |
@@ -26,8 +26,12 @@ external tool.
 
 ```
 src/darkwatch/contracts/   data contracts shared by every module (Pydantic v2)
+src/darkwatch/ingest/      Vers report -> observations, coverage list, scanner leads
+src/darkwatch/scanner/     runs Vers safely against authorized targets (no DB access)
+lab/                       intentionally vulnerable lab targets, localhost only
 schemas/                   JSON Schemas exported from the contracts
 docs/contracts.md          what each contract means and which rules it enforces
+docs/vers-runner.md        how Vers is run and how its reports are read
 tests/                     pytest suite; tests/fixtures/vers holds Vers sample output
 scripts/export_schemas.py  regenerates schemas/ (CI checks it is up to date)
 ```
@@ -41,6 +45,8 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 
 pytest                               # tests
+VERS_REPO=../vers pytest tests/integration   # real Vers script with its fake tools
+darkwatch-ingest tests/fixtures/vers/sample-output.json --host example.com
 ruff check . && ruff format --check . # lint
 mypy src scripts                     # types
 python scripts/export_schemas.py     # after changing a contract

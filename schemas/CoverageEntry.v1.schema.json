@@ -21,9 +21,17 @@
       "type": "string"
     },
     "observation_id": {
-      "format": "uuid",
-      "title": "Observation Id",
-      "type": "string"
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The observation this entry explains. None only for ingest_rejected, where the Vers entry was too malformed to become an observation.",
+      "title": "Observation Id"
     },
     "organization_id": {
       "format": "uuid",

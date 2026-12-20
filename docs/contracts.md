@@ -31,7 +31,9 @@ Why a technology was not matched against CVEs. Reasons are Vers's own
 (`no_version`, `major_only`, `range_not_exact`, `low_version_confidence`,
 `conflicting_versions`, `no_cpe_mapping`, `not_application_cpe`,
 `unsafe_version_for_cpe`) plus two of ours (`unmapped_product`,
-`ingest_rejected`). The report shows this list so "no CVEs found" is never
+`ingest_rejected`). `observation_id` is empty only for `ingest_rejected`,
+where the Vers entry was too malformed to become an observation. The report
+shows this list so "no CVEs found" is never
 confused with "not checked".
 
 ## CandidateMatch
