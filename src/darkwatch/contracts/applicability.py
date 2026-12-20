@@ -1,0 +1,146 @@
+"""ApplicabilityEvaluation v1 (CAVIE output).
+
+CAVIE assigns exactly one of five states to each CandidateMatch, based on
+labelled evidence. It is evidence-based and rule-based; it is not a trained
+model. External-only analysis can never confirm a vulnerability, so no state
+means "confirmed", and strong evidence is not proof of exploitability.
+
+The validators below implement the tightened revision of the draft schema:
+the draft could accept a strong-evidence verdict with no supporting evidence.
+Every rule here is listed in docs/contracts.md with its decision status.
+
+Open decision D2 (not settled here): when the product is known but the version
+is not, does CAVIE abstain once with UNKNOWN, or list candidates as
+POTENTIALLY_APPLICABLE? Both are representable; v1 matching only runs on
+Exact versions, so the choice does not block Phase 0 to Phase 6.
+"""
+
+from __future__ import annotations
+
+import re
+from enum import StrEnum
+from typing import Literal, Self
+from uuid import UUID
+
+from pydantic import AwareDatetime, Field, field_validator, model_validator
+
+from darkwatch.contracts.common import Contract, CveId, NonEmptyStr
+
+
+class ApplicabilityState(StrEnum):
+    """The five CAVIE applicability states. Do not add or rename without a team decision."""
+
+    APPLICABLE_STRONG = "applicable_strong_evidence"
+    LIKELY_APPLICABLE = "likely_applicable"
+    POTENTIALLY_APPLICABLE = "potentially_applicable"
+    NOT_APPLICABLE = "not_applicable"
+    UNKNOWN = "unknown"
+
+    @property
+    def label(self) -> str:
+        return _STATE_LABELS[self]
+
+
+_STATE_LABELS: dict[ApplicabilityState, str] = {
+    ApplicabilityState.APPLICABLE_STRONG: "Applicable with strong evidence",
+    ApplicabilityState.LIKELY_APPLICABLE: "Likely applicable",
+    ApplicabilityState.POTENTIALLY_APPLICABLE: "Potentially applicable",
+    ApplicabilityState.NOT_APPLICABLE: "Not applicable",
+    ApplicabilityState.UNKNOWN: "Unknown",
+}
+
+EvidenceRole = Literal["supporting", "contradictory", "missing"]
+
+EvidenceKind = Literal[
+    "version_match",  # observed version is inside the NVD range
+    "product_identity",  # how sure we are which product this is
+    "platform_condition",  # an AND condition from the NVD configuration
+    "configuration",  # a feature, module or setting the CVE depends on
+    "exposure",  # whether the affected component is reachable from outside
+    "vendor_backport",  # distribution or vendor patch without a version bump
+    "scanner_lead",  # Retire.js / WPScan reported the same CVE
+]
+
+ProductMapping = Literal["curated", "vers_map", "none"]
+
+
+class EvidenceItem(Contract):
+    """One labelled piece of evidence for or against applicability."""
+
+    role: EvidenceRole
+    kind: EvidenceKind
+    summary: NonEmptyStr = Field(description="One sentence a user can read.")
+    source: str = Field(
+        default="",
+        description="Where it came from: an observation evidence ref, NVD field, or rule id.",
+    )
+
+
+_CONFIRMED = re.compile(r"\bconfirm(?:ed|s|ation)?\b", re.IGNORECASE)
+
+
+class ApplicabilityEvaluation(Contract):
+    """CAVIE's verdict on one CandidateMatch (contract v1, tightened revision)."""
+
+    contract: Literal["ApplicabilityEvaluation"] = "ApplicabilityEvaluation"
+    contract_version: Literal["1.0"] = "1.0"
+
+    evaluation_id: UUID
+    candidate_id: UUID
+    organization_id: UUID
+    cve_id: CveId
+
+    state: ApplicabilityState
+    evidence: tuple[EvidenceItem, ...] = Field(min_length=1)
+    product_mapping: ProductMapping = Field(
+        description="Confidence of the alias-to-CPE mapping used for this candidate."
+    )
+    rule_ids: tuple[NonEmptyStr, ...] = Field(
+        min_length=1, description="CAVIE rules that produced this verdict."
+    )
+    rationale: NonEmptyStr = Field(description="Short explanation shown in the report.")
+
+    engine_version: NonEmptyStr
+    kb_snapshot_id: NonEmptyStr
+    evaluated_at: AwareDatetime
+
+    @field_validator("rationale")
+    @classmethod
+    def _no_confirmed_wording(cls, v: str) -> str:
+        if _CONFIRMED.search(v):
+            raise ValueError(
+                "external-only assessment must not use 'confirmed' wording; "
+                "describe the evidence instead"
+            )
+        return v
+
+    def _count(self, role: EvidenceRole) -> int:
+        return sum(1 for e in self.evidence if e.role == role)
+
+    @model_validator(mode="after")
+    def _state_needs_matching_evidence(self) -> Self:
+        supporting = self._count("supporting")
+        contradictory = self._count("contradictory")
+        missing = self._count("missing")
+        s = ApplicabilityState
+
+        if self.state is s.APPLICABLE_STRONG:
+            if supporting == 0:
+                raise ValueError("'Applicable with strong evidence' needs supporting evidence")
+            if contradictory > 0:
+                raise ValueError(
+                    "'Applicable with strong evidence' is not allowed with contradictory evidence"
+                )
+            if self.product_mapping != "curated":
+                raise ValueError(
+                    "'Applicable with strong evidence' needs a curated product mapping"
+                )
+        elif self.state is s.LIKELY_APPLICABLE:
+            if supporting == 0:
+                raise ValueError("'Likely applicable' needs supporting evidence")
+        elif self.state is s.NOT_APPLICABLE:
+            if contradictory == 0:
+                raise ValueError("'Not applicable' needs contradictory evidence")
+        elif self.state is s.UNKNOWN and missing == 0:
+            raise ValueError("'Unknown' must name the missing evidence")
+        return self

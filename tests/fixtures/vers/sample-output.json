@@ -1,0 +1,1644 @@
+{
+  "schema_version": "1.0",
+  "tool": "vers",
+  "version": "3.0.0",
+  "generated_at": "2026-11-21T18:45:11Z",
+  "started_at": "2026-11-21T18:45:09Z",
+  "finished_at": "2026-11-21T18:45:11Z",
+  "target": "https://example.com",
+  "host": "example.com",
+  "mode": "standard",
+  "waf_detected": false,
+  "artifacts": "./vers-artifacts/example.com",
+  "technologies": [
+    {
+      "category": "Web Server",
+      "technology": "Apache",
+      "vendor": "apache",
+      "product": "http_server",
+      "version": "2.4.49",
+      "version_type": "Exact",
+      "version_confidence": "high",
+      "detection_confidence": "high",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "2.4.49"
+      ],
+      "primary_source": "testssl",
+      "sources": [
+        "nmap",
+        "testssl"
+      ],
+      "all_sources": [
+        "amass",
+        "testssl",
+        "nmap"
+      ],
+      "source_count": 3,
+      "stage": "probing",
+      "evidence": [
+        {
+          "type": "certificate_transparency",
+          "location": "issuer_name",
+          "value": "Apache",
+          "url": "https://crt.sh/"
+        },
+        {
+          "type": "service_banner",
+          "location": "service",
+          "value": "Apache/2.4.49 (Ubuntu)",
+          "url": "https://example.com"
+        },
+        {
+          "type": "header",
+          "location": "http-server-header",
+          "value": "Apache/2.4.49",
+          "url": "https://example.com"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "apache",
+        "product": "http_server",
+        "cpe23": "cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*",
+        "ready": true,
+        "reason": "exact_version_with_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "Web Server",
+      "technology": "Nginx",
+      "vendor": "nginx",
+      "product": "nginx",
+      "version": "1.18.0",
+      "version_type": "Exact",
+      "version_confidence": "high",
+      "detection_confidence": "high",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "1.18.0"
+      ],
+      "primary_source": "testssl",
+      "sources": [
+        "nmap",
+        "testssl"
+      ],
+      "all_sources": [
+        "httpx",
+        "testssl",
+        "whatweb",
+        "nuclei",
+        "nmap"
+      ],
+      "source_count": 5,
+      "stage": "probing",
+      "evidence": [
+        {
+          "type": "header",
+          "location": "Server",
+          "value": "nginx/1.18.0",
+          "url": "https://example.com"
+        },
+        {
+          "type": "header",
+          "location": "HTTP_server",
+          "value": "nginx/1.18.0",
+          "url": "https://example.com"
+        },
+        {
+          "type": "header",
+          "location": "nginx",
+          "value": "nginx/1.18.0",
+          "url": "https://example.com"
+        },
+        {
+          "type": "header",
+          "location": "nginx",
+          "value": "nginx/1.18.0",
+          "url": "https://example.com"
+        },
+        {
+          "type": "template",
+          "location": "nginx-version:https://example.com",
+          "value": "Nginx",
+          "url": "https://example.com"
+        },
+        {
+          "type": "service_banner",
+          "location": "https",
+          "value": "443/tcp open  https   nginx 1.18.0",
+          "url": "https://example.com"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "nginx",
+        "product": "nginx",
+        "cpe23": "cpe:2.3:a:nginx:nginx:1.18.0:*:*:*:*:*:*:*",
+        "ready": true,
+        "reason": "exact_version_with_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "Language / Runtime",
+      "technology": "PHP",
+      "vendor": "php",
+      "product": "php",
+      "version": "8.1.2",
+      "version_type": "Exact",
+      "version_confidence": "medium",
+      "detection_confidence": "medium",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "8.1.2"
+      ],
+      "primary_source": "whatweb",
+      "sources": [
+        "whatweb",
+        "nuclei"
+      ],
+      "all_sources": [
+        "httpx",
+        "whatweb",
+        "nuclei"
+      ],
+      "source_count": 3,
+      "stage": "probing",
+      "evidence": [
+        {
+          "type": "technology",
+          "location": "httpx.tech",
+          "value": "PHP",
+          "url": "https://example.com"
+        },
+        {
+          "type": "header",
+          "location": "PHP",
+          "value": "PHP/8.1.2",
+          "url": "https://example.com"
+        },
+        {
+          "type": "header",
+          "location": "PHP",
+          "value": "PHP/8.1.2",
+          "url": "https://example.com"
+        },
+        {
+          "type": "template",
+          "location": "php-detect:https://example.com",
+          "value": "PHP",
+          "url": "https://example.com"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "php",
+        "product": "php",
+        "cpe23": "cpe:2.3:a:php:php:8.1.2:*:*:*:*:*:*:*",
+        "ready": true,
+        "reason": "exact_version_with_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "CMS",
+      "technology": "Drupal",
+      "vendor": "drupal",
+      "product": "drupal",
+      "version": "9.5.0-9.5.11",
+      "version_type": "Range",
+      "version_confidence": "low",
+      "detection_confidence": "high",
+      "has_version": true,
+      "confirmed_version": false,
+      "resolved": true,
+      "range": "9.5.0-9.5.11",
+      "observed_versions": [
+        "9.5.0-9.5.11"
+      ],
+      "primary_source": "droopescan",
+      "sources": [
+        "droopescan"
+      ],
+      "all_sources": [
+        "droopescan"
+      ],
+      "source_count": 1,
+      "stage": "deep",
+      "evidence": [
+        {
+          "type": "cms_version_range",
+          "location": "possible_versions",
+          "value": "9.5.0-9.5.11",
+          "url": "https://example.com"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "drupal",
+        "product": "drupal",
+        "cpe23": "",
+        "ready": false,
+        "reason": "range_not_exact"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "CMS",
+      "technology": "Joomla",
+      "vendor": "joomla",
+      "product": "joomla",
+      "version": "4.2.0",
+      "version_type": "Exact",
+      "version_confidence": "high",
+      "detection_confidence": "high",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "4.2.0"
+      ],
+      "primary_source": "joomscan",
+      "sources": [
+        "joomscan",
+        "nuclei"
+      ],
+      "all_sources": [
+        "nuclei",
+        "joomscan"
+      ],
+      "source_count": 2,
+      "stage": "deep",
+      "evidence": [
+        {
+          "type": "template",
+          "location": "metatag-cms:https://example.com",
+          "value": "Joomla!",
+          "url": "https://example.com"
+        },
+        {
+          "type": "cms_version",
+          "location": "Version",
+          "value": "Joomla Version: 4.2.0",
+          "url": "https://example.com"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "joomla",
+        "product": "joomla",
+        "cpe23": "cpe:2.3:a:joomla:joomla:4.2.0:*:*:*:*:*:*:*",
+        "ready": true,
+        "reason": "exact_version_with_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "CMS",
+      "technology": "WordPress",
+      "vendor": "wordpress",
+      "product": "wordpress",
+      "version": "6.4.2",
+      "version_type": "Exact",
+      "version_confidence": "high",
+      "detection_confidence": "high",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "6.4.2"
+      ],
+      "primary_source": "wpscan",
+      "sources": [
+        "wpscan",
+        "cmsmap"
+      ],
+      "all_sources": [
+        "whatweb",
+        "nuclei",
+        "cmsmap",
+        "wpscan",
+        "vers"
+      ],
+      "source_count": 5,
+      "stage": "deep",
+      "evidence": [
+        {
+          "type": "plugin",
+          "location": "WordPress",
+          "value": "WordPress",
+          "url": "https://example.com"
+        },
+        {
+          "type": "plugin",
+          "location": "WordPress",
+          "value": "WordPress",
+          "url": "https://example.com"
+        },
+        {
+          "type": "template",
+          "location": "WordPress:https://example.com",
+          "value": "WordPress",
+          "url": "https://example.com"
+        },
+        {
+          "type": "cms_version",
+          "location": "Version",
+          "value": "Version: 6.4.2",
+          "url": "https://example.com"
+        },
+        {
+          "type": "cms_version",
+          "location": ".version.number",
+          "value": "6.4.2",
+          "url": "https://example.com"
+        },
+        {
+          "type": "meta_generator",
+          "location": "generator",
+          "value": "WordPress 6.4.2",
+          "url": "https://example.com"
+        },
+        {
+          "type": "readme",
+          "location": "readme.html",
+          "value": "6.4.2",
+          "url": "https://example.com/readme.html"
+        },
+        {
+          "type": "rss_generator",
+          "location": "feed",
+          "value": "6.4.2",
+          "url": "https://example.com/feed/"
+        }
+      ],
+      "vulnerable": true,
+      "vulnerability_count": 1,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "cmsmap reported outdated/vulnerable",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "wordpress",
+        "product": "wordpress",
+        "cpe23": "cpe:2.3:a:wordpress:wordpress:6.4.2:*:*:*:*:*:*:*",
+        "ready": true,
+        "reason": "exact_version_with_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "JavaScript",
+      "technology": "@angular/core",
+      "vendor": "",
+      "product": "",
+      "version": "20.3.27",
+      "version_type": "Exact",
+      "version_confidence": "medium",
+      "detection_confidence": "medium",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "20.3.27"
+      ],
+      "primary_source": "retire",
+      "sources": [
+        "retire"
+      ],
+      "all_sources": [
+        "retire"
+      ],
+      "source_count": 1,
+      "stage": "probing",
+      "evidence": [
+        {
+          "type": "javascript_library",
+          "location": "@angular/core",
+          "value": "@angular/core@20.3.27",
+          "url": "https://example.com/app.js"
+        }
+      ],
+      "vulnerable": true,
+      "vulnerability_count": 1,
+      "vulnerability_ids": [
+        "CVE-2024-1234"
+      ],
+      "vulnerability_detail": "severity=low",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "",
+        "product": "",
+        "cpe23": "",
+        "ready": false,
+        "reason": "no_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "JavaScript",
+      "technology": "DOMPurify",
+      "vendor": "",
+      "product": "",
+      "version": "3.3.3",
+      "version_type": "Exact",
+      "version_confidence": "medium",
+      "detection_confidence": "medium",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "3.3.3"
+      ],
+      "primary_source": "retire",
+      "sources": [
+        "retire"
+      ],
+      "all_sources": [
+        "retire"
+      ],
+      "source_count": 1,
+      "stage": "probing",
+      "evidence": [
+        {
+          "type": "javascript_library",
+          "location": "DOMPurify",
+          "value": "DOMPurify@3.3.3",
+          "url": "https://example.com/app.js"
+        }
+      ],
+      "vulnerable": true,
+      "vulnerability_count": 2,
+      "vulnerability_ids": [
+        "CVE-2024-45801",
+        "CVE-2024-47875",
+        "GHSA-mmhx-hmjr-r674"
+      ],
+      "vulnerability_detail": "severity=high,medium",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "",
+        "product": "",
+        "cpe23": "",
+        "ready": false,
+        "reason": "no_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "JavaScript",
+      "technology": "highlight.js",
+      "vendor": "",
+      "product": "",
+      "version": "9.13.1",
+      "version_type": "Exact",
+      "version_confidence": "medium",
+      "detection_confidence": "medium",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "9.13.1"
+      ],
+      "primary_source": "retire",
+      "sources": [
+        "retire"
+      ],
+      "all_sources": [
+        "retire"
+      ],
+      "source_count": 1,
+      "stage": "probing",
+      "evidence": [
+        {
+          "type": "javascript_library",
+          "location": "highlightjs",
+          "value": "highlightjs@9.13.1",
+          "url": "https://example.com/vendor.js"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "",
+        "product": "",
+        "cpe23": "",
+        "ready": false,
+        "reason": "no_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "JavaScript",
+      "technology": "jQuery",
+      "vendor": "jquery",
+      "product": "jquery",
+      "version": "3.6.0",
+      "version_type": "Exact",
+      "version_confidence": "medium",
+      "detection_confidence": "medium",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "3.6.0"
+      ],
+      "primary_source": "wappy",
+      "sources": [
+        "wappy",
+        "whatweb"
+      ],
+      "all_sources": [
+        "httpx",
+        "wappy",
+        "whatweb"
+      ],
+      "source_count": 3,
+      "stage": "probing",
+      "evidence": [
+        {
+          "type": "technology",
+          "location": "httpx.tech",
+          "value": "jQuery",
+          "url": "https://example.com"
+        },
+        {
+          "type": "script",
+          "location": "script",
+          "value": "jquery.min.js",
+          "url": "https://example.com"
+        },
+        {
+          "type": "plugin",
+          "location": "jQuery",
+          "value": "3.6.0",
+          "url": "https://example.com"
+        },
+        {
+          "type": "plugin",
+          "location": "jQuery",
+          "value": "3.6.0",
+          "url": "https://example.com"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "jquery",
+        "product": "jquery",
+        "cpe23": "cpe:2.3:a:jquery:jquery:3.6.0:*:*:*:*:*:*:*",
+        "ready": true,
+        "reason": "exact_version_with_cpe_mapping"
+      },
+      "ecosystem": "npm",
+      "package": "jquery"
+    },
+    {
+      "category": "JavaScript",
+      "technology": "Tailwind CSS",
+      "vendor": "tailwindlabs",
+      "product": "tailwindcss",
+      "version": "Unknown",
+      "version_type": "Unknown",
+      "version_confidence": "none",
+      "detection_confidence": "medium",
+      "has_version": false,
+      "confirmed_version": false,
+      "resolved": false,
+      "range": "",
+      "observed_versions": [],
+      "primary_source": "wappy",
+      "sources": [
+        "wappy"
+      ],
+      "all_sources": [
+        "wappy"
+      ],
+      "source_count": 1,
+      "stage": "probing",
+      "evidence": [
+        {
+          "type": "/app.css",
+          "location": "/app.css",
+          "value": "https://example.com",
+          "url": "https://example.com"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "tailwindlabs",
+        "product": "tailwindcss",
+        "cpe23": "",
+        "ready": false,
+        "reason": "no_version"
+      },
+      "ecosystem": "npm",
+      "package": "tailwindcss"
+    },
+    {
+      "category": "Library",
+      "technology": "OpenSSL",
+      "vendor": "openssl",
+      "product": "openssl",
+      "version": "1.1.1k",
+      "version_type": "Exact",
+      "version_confidence": "high",
+      "detection_confidence": "high",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "1.1.1k"
+      ],
+      "primary_source": "testssl",
+      "sources": [
+        "testssl"
+      ],
+      "all_sources": [
+        "testssl"
+      ],
+      "source_count": 1,
+      "stage": "probing",
+      "evidence": [
+        {
+          "type": "tls_finding",
+          "location": "OpenSSL",
+          "value": "1.1.1k",
+          "url": "https://example.com"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "openssl",
+        "product": "openssl",
+        "cpe23": "cpe:2.3:a:openssl:openssl:1.1.1k:*:*:*:*:*:*:*",
+        "ready": true,
+        "reason": "exact_version_with_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "WAF / CDN",
+      "technology": "Cloudflare",
+      "vendor": "cloudflare",
+      "product": "cloudflare",
+      "version": "Unknown",
+      "version_type": "Unknown",
+      "version_confidence": "none",
+      "detection_confidence": "medium",
+      "has_version": false,
+      "confirmed_version": false,
+      "resolved": false,
+      "range": "",
+      "observed_versions": [],
+      "primary_source": "wappy",
+      "sources": [
+        "wappy",
+        "amass"
+      ],
+      "all_sources": [
+        "amass",
+        "wappy"
+      ],
+      "source_count": 2,
+      "stage": "probing",
+      "evidence": [
+        {
+          "type": "certificate_transparency",
+          "location": "issuer_name",
+          "value": "C=US, O=Cloudflare, CN=Cloudflare Inc ECC CA-3",
+          "url": "https://crt.sh/"
+        },
+        {
+          "type": "header",
+          "location": "server",
+          "value": "cloudflare",
+          "url": "https://example.com"
+        },
+        {
+          "type": "cf-ray",
+          "location": "cf-ray",
+          "value": "https://example.com",
+          "url": "https://example.com"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "cloudflare",
+        "product": "cloudflare",
+        "cpe23": "",
+        "ready": false,
+        "reason": "no_version"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "TLS",
+      "technology": "TLS",
+      "vendor": "ietf",
+      "product": "tls",
+      "version": "1.3",
+      "version_type": "Exact",
+      "version_confidence": "medium",
+      "detection_confidence": "medium",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "1.3"
+      ],
+      "primary_source": "wappy",
+      "sources": [
+        "wappy"
+      ],
+      "all_sources": [
+        "wappy"
+      ],
+      "source_count": 1,
+      "stage": "probing",
+      "evidence": [
+        {
+          "type": "tls_version",
+          "location": "tls_version",
+          "value": "TLS 1.3",
+          "url": "https://example.com"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "p",
+        "vendor": "ietf",
+        "product": "tls",
+        "cpe23": "",
+        "ready": false,
+        "reason": "not_application_cpe"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "CMS Plugin",
+      "technology": "Joomla Com_content",
+      "vendor": "",
+      "product": "",
+      "version": "4.2.0",
+      "version_type": "Exact",
+      "version_confidence": "high",
+      "detection_confidence": "high",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "4.2.0"
+      ],
+      "primary_source": "joomscan",
+      "sources": [
+        "joomscan"
+      ],
+      "all_sources": [
+        "joomscan"
+      ],
+      "source_count": 1,
+      "stage": "deep",
+      "evidence": [
+        {
+          "type": "component",
+          "location": "com_content",
+          "value": "Component: com_content 4.2.0",
+          "url": "https://example.com"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "",
+        "product": "",
+        "cpe23": "",
+        "ready": false,
+        "reason": "no_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "CMS Plugin",
+      "technology": "WP plugin akismet",
+      "vendor": "",
+      "product": "",
+      "version": "4.1.2",
+      "version_type": "Exact",
+      "version_confidence": "high",
+      "detection_confidence": "high",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "4.1.2"
+      ],
+      "primary_source": "wpscan",
+      "sources": [
+        "wpscan",
+        "cmsmap"
+      ],
+      "all_sources": [
+        "cmsmap",
+        "wpscan"
+      ],
+      "source_count": 2,
+      "stage": "deep",
+      "evidence": [
+        {
+          "type": "plugin",
+          "location": "akismet",
+          "value": "Plugin: akismet 4.1.2",
+          "url": "https://example.com"
+        },
+        {
+          "type": "plugin",
+          "location": "akismet",
+          "value": "akismet@4.1.2",
+          "url": "https://example.com"
+        }
+      ],
+      "vulnerable": true,
+      "vulnerability_count": 2,
+      "vulnerability_ids": [
+        "CVE-2024-0001"
+      ],
+      "vulnerability_detail": "cmsmap reported outdated/vulnerable",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "",
+        "product": "",
+        "cpe23": "",
+        "ready": false,
+        "reason": "no_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "CMS Theme",
+      "technology": "WP theme twentytwenty",
+      "vendor": "",
+      "product": "",
+      "version": "1.0",
+      "version_type": "Exact",
+      "version_confidence": "high",
+      "detection_confidence": "high",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "1.0"
+      ],
+      "primary_source": "wpscan",
+      "sources": [
+        "wpscan"
+      ],
+      "all_sources": [
+        "wpscan"
+      ],
+      "source_count": 1,
+      "stage": "deep",
+      "evidence": [
+        {
+          "type": "theme",
+          "location": "twentytwenty",
+          "value": "twentytwenty@1.0",
+          "url": "https://example.com"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "",
+        "product": "",
+        "cpe23": "",
+        "ready": false,
+        "reason": "no_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    }
+  ],
+  "cve_ready": [
+    {
+      "category": "Web Server",
+      "technology": "Apache",
+      "vendor": "apache",
+      "product": "http_server",
+      "version": "2.4.49",
+      "version_type": "Exact",
+      "version_confidence": "high",
+      "detection_confidence": "high",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "2.4.49"
+      ],
+      "primary_source": "testssl",
+      "sources": [
+        "nmap",
+        "testssl"
+      ],
+      "all_sources": [
+        "amass",
+        "testssl",
+        "nmap"
+      ],
+      "source_count": 3,
+      "stage": "probing",
+      "evidence": [
+        {
+          "type": "certificate_transparency",
+          "location": "issuer_name",
+          "value": "Apache",
+          "url": "https://crt.sh/"
+        },
+        {
+          "type": "service_banner",
+          "location": "service",
+          "value": "Apache/2.4.49 (Ubuntu)",
+          "url": "https://example.com"
+        },
+        {
+          "type": "header",
+          "location": "http-server-header",
+          "value": "Apache/2.4.49",
+          "url": "https://example.com"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "apache",
+        "product": "http_server",
+        "cpe23": "cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*",
+        "ready": true,
+        "reason": "exact_version_with_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "Web Server",
+      "technology": "Nginx",
+      "vendor": "nginx",
+      "product": "nginx",
+      "version": "1.18.0",
+      "version_type": "Exact",
+      "version_confidence": "high",
+      "detection_confidence": "high",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "1.18.0"
+      ],
+      "primary_source": "testssl",
+      "sources": [
+        "nmap",
+        "testssl"
+      ],
+      "all_sources": [
+        "httpx",
+        "testssl",
+        "whatweb",
+        "nuclei",
+        "nmap"
+      ],
+      "source_count": 5,
+      "stage": "probing",
+      "evidence": [
+        {
+          "type": "header",
+          "location": "Server",
+          "value": "nginx/1.18.0",
+          "url": "https://example.com"
+        },
+        {
+          "type": "header",
+          "location": "HTTP_server",
+          "value": "nginx/1.18.0",
+          "url": "https://example.com"
+        },
+        {
+          "type": "header",
+          "location": "nginx",
+          "value": "nginx/1.18.0",
+          "url": "https://example.com"
+        },
+        {
+          "type": "header",
+          "location": "nginx",
+          "value": "nginx/1.18.0",
+          "url": "https://example.com"
+        },
+        {
+          "type": "template",
+          "location": "nginx-version:https://example.com",
+          "value": "Nginx",
+          "url": "https://example.com"
+        },
+        {
+          "type": "service_banner",
+          "location": "https",
+          "value": "443/tcp open  https   nginx 1.18.0",
+          "url": "https://example.com"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "nginx",
+        "product": "nginx",
+        "cpe23": "cpe:2.3:a:nginx:nginx:1.18.0:*:*:*:*:*:*:*",
+        "ready": true,
+        "reason": "exact_version_with_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "Language / Runtime",
+      "technology": "PHP",
+      "vendor": "php",
+      "product": "php",
+      "version": "8.1.2",
+      "version_type": "Exact",
+      "version_confidence": "medium",
+      "detection_confidence": "medium",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "8.1.2"
+      ],
+      "primary_source": "whatweb",
+      "sources": [
+        "whatweb",
+        "nuclei"
+      ],
+      "all_sources": [
+        "httpx",
+        "whatweb",
+        "nuclei"
+      ],
+      "source_count": 3,
+      "stage": "probing",
+      "evidence": [
+        {
+          "type": "technology",
+          "location": "httpx.tech",
+          "value": "PHP",
+          "url": "https://example.com"
+        },
+        {
+          "type": "header",
+          "location": "PHP",
+          "value": "PHP/8.1.2",
+          "url": "https://example.com"
+        },
+        {
+          "type": "header",
+          "location": "PHP",
+          "value": "PHP/8.1.2",
+          "url": "https://example.com"
+        },
+        {
+          "type": "template",
+          "location": "php-detect:https://example.com",
+          "value": "PHP",
+          "url": "https://example.com"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "php",
+        "product": "php",
+        "cpe23": "cpe:2.3:a:php:php:8.1.2:*:*:*:*:*:*:*",
+        "ready": true,
+        "reason": "exact_version_with_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "CMS",
+      "technology": "Joomla",
+      "vendor": "joomla",
+      "product": "joomla",
+      "version": "4.2.0",
+      "version_type": "Exact",
+      "version_confidence": "high",
+      "detection_confidence": "high",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "4.2.0"
+      ],
+      "primary_source": "joomscan",
+      "sources": [
+        "joomscan",
+        "nuclei"
+      ],
+      "all_sources": [
+        "nuclei",
+        "joomscan"
+      ],
+      "source_count": 2,
+      "stage": "deep",
+      "evidence": [
+        {
+          "type": "template",
+          "location": "metatag-cms:https://example.com",
+          "value": "Joomla!",
+          "url": "https://example.com"
+        },
+        {
+          "type": "cms_version",
+          "location": "Version",
+          "value": "Joomla Version: 4.2.0",
+          "url": "https://example.com"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "joomla",
+        "product": "joomla",
+        "cpe23": "cpe:2.3:a:joomla:joomla:4.2.0:*:*:*:*:*:*:*",
+        "ready": true,
+        "reason": "exact_version_with_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "CMS",
+      "technology": "WordPress",
+      "vendor": "wordpress",
+      "product": "wordpress",
+      "version": "6.4.2",
+      "version_type": "Exact",
+      "version_confidence": "high",
+      "detection_confidence": "high",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "6.4.2"
+      ],
+      "primary_source": "wpscan",
+      "sources": [
+        "wpscan",
+        "cmsmap"
+      ],
+      "all_sources": [
+        "whatweb",
+        "nuclei",
+        "cmsmap",
+        "wpscan",
+        "vers"
+      ],
+      "source_count": 5,
+      "stage": "deep",
+      "evidence": [
+        {
+          "type": "plugin",
+          "location": "WordPress",
+          "value": "WordPress",
+          "url": "https://example.com"
+        },
+        {
+          "type": "plugin",
+          "location": "WordPress",
+          "value": "WordPress",
+          "url": "https://example.com"
+        },
+        {
+          "type": "template",
+          "location": "WordPress:https://example.com",
+          "value": "WordPress",
+          "url": "https://example.com"
+        },
+        {
+          "type": "cms_version",
+          "location": "Version",
+          "value": "Version: 6.4.2",
+          "url": "https://example.com"
+        },
+        {
+          "type": "cms_version",
+          "location": ".version.number",
+          "value": "6.4.2",
+          "url": "https://example.com"
+        },
+        {
+          "type": "meta_generator",
+          "location": "generator",
+          "value": "WordPress 6.4.2",
+          "url": "https://example.com"
+        },
+        {
+          "type": "readme",
+          "location": "readme.html",
+          "value": "6.4.2",
+          "url": "https://example.com/readme.html"
+        },
+        {
+          "type": "rss_generator",
+          "location": "feed",
+          "value": "6.4.2",
+          "url": "https://example.com/feed/"
+        }
+      ],
+      "vulnerable": true,
+      "vulnerability_count": 1,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "cmsmap reported outdated/vulnerable",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "wordpress",
+        "product": "wordpress",
+        "cpe23": "cpe:2.3:a:wordpress:wordpress:6.4.2:*:*:*:*:*:*:*",
+        "ready": true,
+        "reason": "exact_version_with_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "JavaScript",
+      "technology": "jQuery",
+      "vendor": "jquery",
+      "product": "jquery",
+      "version": "3.6.0",
+      "version_type": "Exact",
+      "version_confidence": "medium",
+      "detection_confidence": "medium",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "3.6.0"
+      ],
+      "primary_source": "wappy",
+      "sources": [
+        "wappy",
+        "whatweb"
+      ],
+      "all_sources": [
+        "httpx",
+        "wappy",
+        "whatweb"
+      ],
+      "source_count": 3,
+      "stage": "probing",
+      "evidence": [
+        {
+          "type": "technology",
+          "location": "httpx.tech",
+          "value": "jQuery",
+          "url": "https://example.com"
+        },
+        {
+          "type": "script",
+          "location": "script",
+          "value": "jquery.min.js",
+          "url": "https://example.com"
+        },
+        {
+          "type": "plugin",
+          "location": "jQuery",
+          "value": "3.6.0",
+          "url": "https://example.com"
+        },
+        {
+          "type": "plugin",
+          "location": "jQuery",
+          "value": "3.6.0",
+          "url": "https://example.com"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "jquery",
+        "product": "jquery",
+        "cpe23": "cpe:2.3:a:jquery:jquery:3.6.0:*:*:*:*:*:*:*",
+        "ready": true,
+        "reason": "exact_version_with_cpe_mapping"
+      },
+      "ecosystem": "npm",
+      "package": "jquery"
+    },
+    {
+      "category": "Library",
+      "technology": "OpenSSL",
+      "vendor": "openssl",
+      "product": "openssl",
+      "version": "1.1.1k",
+      "version_type": "Exact",
+      "version_confidence": "high",
+      "detection_confidence": "high",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "1.1.1k"
+      ],
+      "primary_source": "testssl",
+      "sources": [
+        "testssl"
+      ],
+      "all_sources": [
+        "testssl"
+      ],
+      "source_count": 1,
+      "stage": "probing",
+      "evidence": [
+        {
+          "type": "tls_finding",
+          "location": "OpenSSL",
+          "value": "1.1.1k",
+          "url": "https://example.com"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "openssl",
+        "product": "openssl",
+        "cpe23": "cpe:2.3:a:openssl:openssl:1.1.1k:*:*:*:*:*:*:*",
+        "ready": true,
+        "reason": "exact_version_with_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    }
+  ],
+  "vulnerabilities": [
+    {
+      "schema_version": "1.0",
+      "technology": "DOMPurify",
+      "version": "3.3.3",
+      "version_type": "Exact",
+      "source": "retire",
+      "vulnerability_count": 2,
+      "vulnerability_ids": [
+        "CVE-2024-45801",
+        "CVE-2024-47875",
+        "GHSA-mmhx-hmjr-r674"
+      ],
+      "detail": "severity=high,medium",
+      "evidence_url": "https://example.com/app.js",
+      "observed_at": "2026-11-21T18:45:10Z"
+    },
+    {
+      "schema_version": "1.0",
+      "technology": "@angular/core",
+      "version": "20.3.27",
+      "version_type": "Exact",
+      "source": "retire",
+      "vulnerability_count": 1,
+      "vulnerability_ids": [
+        "CVE-2024-1234"
+      ],
+      "detail": "severity=low",
+      "evidence_url": "https://example.com/app.js",
+      "observed_at": "2026-11-21T18:45:10Z"
+    },
+    {
+      "schema_version": "1.0",
+      "technology": "WordPress",
+      "version": "6.4.2",
+      "version_type": "Exact",
+      "source": "cmsmap",
+      "vulnerability_count": 1,
+      "vulnerability_ids": [],
+      "detail": "cmsmap reported outdated/vulnerable",
+      "evidence_url": "https://example.com",
+      "observed_at": "2026-11-21T18:45:11Z"
+    },
+    {
+      "schema_version": "1.0",
+      "technology": "WP plugin akismet",
+      "version": "4.1.2",
+      "version_type": "Exact",
+      "source": "cmsmap",
+      "vulnerability_count": 1,
+      "vulnerability_ids": [],
+      "detail": "cmsmap reported outdated/vulnerable",
+      "evidence_url": "https://example.com",
+      "observed_at": "2026-11-21T18:45:11Z"
+    },
+    {
+      "schema_version": "1.0",
+      "technology": "WP plugin akismet",
+      "version": "4.1.2",
+      "version_type": "Exact",
+      "source": "wpscan",
+      "vulnerability_count": 1,
+      "vulnerability_ids": [
+        "CVE-2024-0001"
+      ],
+      "detail": "",
+      "evidence_url": "https://example.com",
+      "observed_at": "2026-11-21T18:45:11Z"
+    }
+  ],
+  "summary": {
+    "technologies": 17,
+    "exact_versions": 14,
+    "major_versions": 0,
+    "range_versions": 1,
+    "unknown_versions": 2,
+    "with_version": 15,
+    "confirmed_versions": 14,
+    "unresolved": 3,
+    "vulnerable": 4,
+    "conflicts": 0,
+    "cve_ready": 7
+  }
+}

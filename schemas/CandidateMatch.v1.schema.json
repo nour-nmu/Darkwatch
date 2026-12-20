@@ -1,0 +1,265 @@
+{
+  "$defs": {
+    "ConfigurationPath": {
+      "additionalProperties": false,
+      "description": "Where in the CVE's NVD configuration list the match was found.",
+      "properties": {
+        "configuration_index": {
+          "minimum": 0,
+          "title": "Configuration Index",
+          "type": "integer"
+        },
+        "configuration_operator": {
+          "default": "OR",
+          "enum": [
+            "AND",
+            "OR"
+          ],
+          "title": "Configuration Operator",
+          "type": "string"
+        },
+        "node_index": {
+          "minimum": 0,
+          "title": "Node Index",
+          "type": "integer"
+        },
+        "node_operator": {
+          "default": "OR",
+          "enum": [
+            "AND",
+            "OR"
+          ],
+          "title": "Node Operator",
+          "type": "string"
+        }
+      },
+      "required": [
+        "configuration_index",
+        "node_index"
+      ],
+      "title": "ConfigurationPath",
+      "type": "object"
+    },
+    "MatchedCriterion": {
+      "additionalProperties": false,
+      "description": "The NVD cpeMatch entry that produced this candidate.",
+      "properties": {
+        "bounds": {
+          "$ref": "#/$defs/VersionBounds",
+          "default": {
+            "end_excluding": null,
+            "end_including": null,
+            "start_excluding": null,
+            "start_including": null
+          }
+        },
+        "criteria": {
+          "description": "CPE pattern from NVD, may contain '*' wildcards.",
+          "pattern": "^cpe:2\\.3:[aoh](?::(?:\\\\.|[^:\\\\])+){10}$",
+          "title": "Criteria",
+          "type": "string"
+        },
+        "match_criteria_id": {
+          "description": "NVD matchCriteriaId.",
+          "format": "uuid",
+          "title": "Match Criteria Id",
+          "type": "string"
+        },
+        "vulnerable": {
+          "const": true,
+          "default": true,
+          "description": "Only vulnerable criteria can produce candidates.",
+          "title": "Vulnerable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "criteria",
+        "match_criteria_id"
+      ],
+      "title": "MatchedCriterion",
+      "type": "object"
+    },
+    "PlatformCondition": {
+      "additionalProperties": false,
+      "description": "A non-vulnerable criterion that must ALSO hold (AND node in NVD).\n\nExample: a CVE that affects an application only when it runs on a given\noperating system. CAVIE must find evidence for or against each condition;\nthe matcher only records that it exists.",
+      "properties": {
+        "bounds": {
+          "$ref": "#/$defs/VersionBounds",
+          "default": {
+            "end_excluding": null,
+            "end_including": null,
+            "start_excluding": null,
+            "start_including": null
+          }
+        },
+        "criteria": {
+          "pattern": "^cpe:2\\.3:[aoh](?::(?:\\\\.|[^:\\\\])+){10}$",
+          "title": "Criteria",
+          "type": "string"
+        },
+        "match_criteria_id": {
+          "format": "uuid",
+          "title": "Match Criteria Id",
+          "type": "string"
+        },
+        "negate": {
+          "default": false,
+          "description": "True if the NVD node is negated.",
+          "title": "Negate",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "criteria",
+        "match_criteria_id"
+      ],
+      "title": "PlatformCondition",
+      "type": "object"
+    },
+    "VersionBounds": {
+      "additionalProperties": false,
+      "description": "Version bounds from an NVD cpeMatch entry. All four may be absent.",
+      "properties": {
+        "end_excluding": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Excluding"
+        },
+        "end_including": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Including"
+        },
+        "start_excluding": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start Excluding"
+        },
+        "start_including": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start Including"
+        }
+      },
+      "title": "VersionBounds",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A candidate CVE for one observation (contract v1). Not a confirmed vulnerability.",
+  "properties": {
+    "candidate_id": {
+      "format": "uuid",
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "contract": {
+      "const": "CandidateMatch",
+      "default": "CandidateMatch",
+      "title": "Contract",
+      "type": "string"
+    },
+    "contract_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string"
+    },
+    "cve_id": {
+      "pattern": "^CVE-\\d{4}-\\d{4,}$",
+      "title": "Cve Id",
+      "type": "string"
+    },
+    "kb_snapshot_id": {
+      "description": "Which knowledge base snapshot was used, for reproducibility.",
+      "minLength": 1,
+      "title": "Kb Snapshot Id",
+      "type": "string"
+    },
+    "matched": {
+      "$ref": "#/$defs/MatchedCriterion"
+    },
+    "matched_at": {
+      "format": "date-time",
+      "title": "Matched At",
+      "type": "string"
+    },
+    "matcher_version": {
+      "minLength": 1,
+      "title": "Matcher Version",
+      "type": "string"
+    },
+    "observation_id": {
+      "format": "uuid",
+      "title": "Observation Id",
+      "type": "string"
+    },
+    "observed_cpe23": {
+      "description": "The CPE built from the observation.",
+      "pattern": "^cpe:2\\.3:[aoh](?::(?:\\\\.|[^:\\\\])+){10}$",
+      "title": "Observed Cpe23",
+      "type": "string"
+    },
+    "organization_id": {
+      "format": "uuid",
+      "title": "Organization Id",
+      "type": "string"
+    },
+    "path": {
+      "$ref": "#/$defs/ConfigurationPath"
+    },
+    "platform_conditions": {
+      "default": [],
+      "description": "Other conditions in an AND configuration; each needs its own evidence.",
+      "items": {
+        "$ref": "#/$defs/PlatformCondition"
+      },
+      "title": "Platform Conditions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "candidate_id",
+    "observation_id",
+    "organization_id",
+    "cve_id",
+    "observed_cpe23",
+    "matched",
+    "path",
+    "kb_snapshot_id",
+    "matcher_version",
+    "matched_at"
+  ],
+  "title": "CandidateMatch",
+  "type": "object"
+}

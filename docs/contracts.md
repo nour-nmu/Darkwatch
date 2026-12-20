@@ -1,0 +1,97 @@
+# Data contracts v1
+
+Every module in the vulnerability pipeline passes data through these five
+contracts. They are defined once in `src/darkwatch/contracts/` (Pydantic v2)
+and exported as JSON Schema to `schemas/` for the web team and other modules.
+
+```
+Vers report ──ingest──▶ TechnologyObservation ──┬─(cpe.ready)──▶ CandidateMatch ──CAVIE──▶ ApplicabilityEvaluation ──score──▶ VulnerabilityFinding
+                                                └─(not ready)──▶ CoverageEntry
+```
+
+All contracts are immutable, reject unknown fields, and carry a
+`contract` name and `contract_version` so stored records stay readable when a
+v2 is introduced.
+
+## TechnologyObservation
+
+One technology on one asset in one scan, as Vers reported it.
+
+- `organization_id`, `asset_id`, `scan_id` come from the scan job, never from
+  the Vers report.
+- `version` is `None` when Vers says `Unknown`. A version is never filled in.
+- `cpe.ready` mirrors Vers's conservative CPE check. When it is true, the
+  CPE's version component must equal the observed version exactly, the version
+  type must be `Exact`, there must be no version conflict, version confidence
+  must be high or medium, and at least one evidence item must be attached.
+
+## CoverageEntry
+
+Why a technology was not matched against CVEs. Reasons are Vers's own
+(`no_version`, `major_only`, `range_not_exact`, `low_version_confidence`,
+`conflicting_versions`, `no_cpe_mapping`, `not_application_cpe`,
+`unsafe_version_for_cpe`) plus two of ours (`unmapped_product`,
+`ingest_rejected`). The report shows this list so "no CVEs found" is never
+confused with "not checked".
+
+## CandidateMatch
+
+A candidate CVE: the observed CPE falls inside a vulnerable NVD match
+criterion. It is **not** a confirmed vulnerability and carries no verdict. It
+records the exact NVD criterion (`matchCriteriaId`, version bounds), where it
+sits in the configuration tree, any AND-ed platform conditions, and the
+knowledge base snapshot used. The evaluation baseline is the set of
+CandidateMatch records with no applicability step.
+
+## ApplicabilityEvaluation (CAVIE output)
+
+One of exactly five states, with labelled evidence:
+
+| Value | Label |
+| --- | --- |
+| `applicable_strong_evidence` | Applicable with strong evidence |
+| `likely_applicable` | Likely applicable |
+| `potentially_applicable` | Potentially applicable |
+| `not_applicable` | Not applicable |
+| `unknown` | Unknown |
+
+Each evidence item is `supporting`, `contradictory` or `missing`.
+
+## VulnerabilityFinding
+
+A candidate plus its CAVIE state, the NVD CVSS score (if NVD has one), a risk
+score with its factor breakdown and formula version, and remediation taken
+only from NVD: a reference URL tagged Patch or Vendor Advisory, or an upgrade
+past an NVD `versionEndExcluding` bound.
+
+## Rules enforced, and their status
+
+"Project rule" means it comes from the project instructions. "Proposal" means
+it was suggested by Claude and needs the team's agreement; it can be relaxed
+by changing one validator and its test.
+
+| # | Rule | Where | Status |
+| --- | --- | --- | --- |
+| 1 | Only the five states exist; no "confirmed" state | `ApplicabilityState` | Project rule |
+| 2 | Strong evidence needs at least one supporting item | `ApplicabilityEvaluation` | Project rule (fixes the draft schema bug) |
+| 3 | Strong evidence is not allowed with any contradictory item | `ApplicabilityEvaluation` | Proposal |
+| 4 | Strong evidence needs a curated product mapping | `ApplicabilityEvaluation` | Proposal (EASM plan 6.2) |
+| 5 | Likely applicable needs at least one supporting item | `ApplicabilityEvaluation` | Proposal |
+| 6 | Not applicable needs at least one contradictory item | `ApplicabilityEvaluation` | Proposal |
+| 7 | Unknown must name at least one missing item | `ApplicabilityEvaluation` | Proposal |
+| 8 | Rationale may not use "confirm/confirmed/confirmation" | `ApplicabilityEvaluation` | Project rule (wording) |
+| 9 | Versions are never invented; Unknown means `None` | `TechnologyObservation` | Project rule |
+| 10 | CPE-ready implies the CPE carries the observed version unchanged | `TechnologyObservation` | Project rule |
+| 11 | Upgrade advice only from an NVD `versionEndExcluding` bound | `Remediation` | Project rule (no invented fixed versions) |
+| 12 | Every risk score carries factors and a formula version | `RiskScore` | Proposal (from the risk scoring design) |
+
+## Open decisions these contracts do not settle
+
+- **D2:** when the product is known but the version is not, does CAVIE abstain
+  once with Unknown, or list candidates as Potentially applicable? Both are
+  representable. v1 matching only runs on Exact versions, so this does not
+  block the first milestone, but the evaluation chapter must define how either
+  choice is counted.
+- **NVD access:** local synced knowledge base (recommended) or live API. The
+  contracts only record `kb_snapshot_id`; either source can fill it.
+- **Risk formula and bands:** defined in Phase 5.
