@@ -9,10 +9,10 @@ The validators below implement the tightened revision of the draft schema:
 the draft could accept a strong-evidence verdict with no supporting evidence.
 Every rule here is listed in docs/contracts.md with its decision status.
 
-Open decision D2 (not settled here): when the product is known but the version
-is not, does CAVIE abstain once with UNKNOWN, or list candidates as
-POTENTIALLY_APPLICABLE? Both are representable; v1 matching only runs on
-Exact versions, so the choice does not block Phase 0 to Phase 6.
+Decision D2 (Nour, 2026-12-21): when the product is known but the version is
+not usable, CAVIE abstains ONCE per technology with UNKNOWN
+(TechnologyAbstention below) instead of listing every CVE of the product as
+"Potentially applicable". The evaluation counts these as abstentions.
 """
 
 from __future__ import annotations
@@ -59,6 +59,7 @@ EvidenceKind = Literal[
     "exposure",  # whether the affected component is reachable from outside
     "vendor_backport",  # distribution or vendor patch without a version bump
     "scanner_lead",  # Retire.js / WPScan reported the same CVE
+    "nvd_status",  # the NVD record itself, e.g. rejected
 ]
 
 
@@ -75,6 +76,15 @@ class EvidenceItem(Contract):
 
 
 _CONFIRMED = re.compile(r"\bconfirm(?:ed|s|ation)?\b", re.IGNORECASE)
+
+
+def _reject_confirmed(text: str) -> str:
+    if _CONFIRMED.search(text):
+        raise ValueError(
+            "external-only assessment must not use 'confirmed' wording; "
+            "describe the evidence instead"
+        )
+    return text
 
 
 class ApplicabilityEvaluation(Contract):
@@ -105,12 +115,7 @@ class ApplicabilityEvaluation(Contract):
     @field_validator("rationale")
     @classmethod
     def _no_confirmed_wording(cls, v: str) -> str:
-        if _CONFIRMED.search(v):
-            raise ValueError(
-                "external-only assessment must not use 'confirmed' wording; "
-                "describe the evidence instead"
-            )
-        return v
+        return _reject_confirmed(v)
 
     def _count(self, role: EvidenceRole) -> int:
         return sum(1 for e in self.evidence if e.role == role)
@@ -141,4 +146,57 @@ class ApplicabilityEvaluation(Contract):
                 raise ValueError("'Not applicable' needs contradictory evidence")
         elif self.state is s.UNKNOWN and missing == 0:
             raise ValueError("'Unknown' must name the missing evidence")
+        return self
+
+
+AbstentionReason = Literal[
+    "no_version",
+    "major_only",
+    "range_not_exact",
+    "low_version_confidence",
+    "conflicting_versions",
+    "unsafe_version_for_cpe",
+]
+
+
+class TechnologyAbstention(Contract):
+    """CAVIE abstains once for a known product whose version is not usable (D2).
+
+    The product is identified, so it is not silently "not checked", but no CVE
+    is listed for it: every CVE of the product would match, which says nothing.
+    The state is always Unknown and names the missing evidence.
+    """
+
+    contract: Literal["TechnologyAbstention"] = "TechnologyAbstention"
+    contract_version: Literal["1.0"] = "1.0"
+
+    abstention_id: UUID
+    observation_id: UUID
+    organization_id: UUID
+    scan_id: UUID
+    technology: NonEmptyStr
+    version: str | None = Field(default=None, description="What Vers reported, if anything.")
+    reason: AbstentionReason
+    product_mapping: ProductMapping
+    nvd_products: tuple[NonEmptyStr, ...] = Field(
+        min_length=1, description="NVD vendor:product names the product maps to."
+    )
+
+    state: Literal[ApplicabilityState.UNKNOWN] = ApplicabilityState.UNKNOWN
+    evidence: tuple[EvidenceItem, ...] = Field(min_length=1)
+    rationale: NonEmptyStr
+    engine_version: NonEmptyStr
+    evaluated_at: AwareDatetime
+
+    @field_validator("rationale")
+    @classmethod
+    def _no_confirmed_wording(cls, v: str) -> str:
+        return _reject_confirmed(v)
+
+    @model_validator(mode="after")
+    def _known_product_missing_version(self) -> Self:
+        if self.product_mapping == "none":
+            raise ValueError("an abstention needs an identified product")
+        if not any(e.role == "missing" for e in self.evidence):
+            raise ValueError("an abstention must name the missing evidence")
         return self

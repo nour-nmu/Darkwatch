@@ -1,0 +1,98 @@
+# CAVIE v1 rule set.
+#
+# CAVIE is evidence-based and rule-based, not a trained model. Each rule below
+# looks at one CandidateMatch (plus its observation and NVD record) and may
+# emit labelled evidence (supporting / contradictory / missing) and FACTS.
+# The decision table then maps the set of facts to exactly one of the five
+# applicability states. The first row whose conditions hold wins.
+#
+# STATUS: assistant proposal (Phase 4). The thresholds and the decision table
+# are judgement calls for the team to review; see docs/cavie.md.
+
+version: "cavie-1.0"
+
+rules:
+  CAVIE-VER-01:
+    title: Observed version inside the NVD range
+    description: >
+      The observed version falls inside an NVD criterion that names an exact
+      version or at least one version bound.
+  CAVIE-VER-02:
+    title: NVD lists every version
+    description: >
+      The matched criterion is "*" with no bounds. Older NVD records use this
+      loosely, so the version check carries no information.
+  CAVIE-VER-03:
+    title: Version confidence
+    description: How sure Vers is about the version string.
+  CAVIE-PROD-01:
+    title: Product identity
+    description: Curated alias (reviewed) or Vers's own CPE guess (unreviewed).
+  CAVIE-PLAT-01:
+    title: Platform conditions
+    description: >
+      The NVD configuration needs another product or OS as well (an AND
+      condition). An OS condition is checked against OS hints in the
+      observation's evidence; anything else cannot be seen from outside.
+  CAVIE-BACKPORT-01:
+    title: Distribution package
+    description: >
+      The banner names a Linux distribution. Distributions often backport
+      security fixes without changing the upstream version number.
+  CAVIE-LEAD-01:
+    title: Scanner lead
+    description: A scanner run by Vers (Retire.js, WPScan) reported the same CVE.
+  CAVIE-KB-01:
+    title: NVD record status
+    description: The NVD record is rejected.
+
+# OS families recognised in evidence values (case-insensitive substrings) and
+# in platform-condition CPEs (vendor:product prefixes).
+os_families:
+  windows:
+    evidence: ["win32", "win64", "windows", "microsoft-iis"]
+    cpe: ["microsoft:windows"]
+  linux:
+    evidence: ["ubuntu", "debian", "centos", "red hat", "redhat", "rhel", "fedora",
+               "rocky", "almalinux", "alpine", "suse", "amazon linux", "linux", "unix"]
+    cpe: ["linux:linux_kernel", "canonical:ubuntu_linux", "debian:debian_linux",
+          "redhat:enterprise_linux", "fedoraproject:fedora", "opensuse:", "suse:"]
+  macos:
+    evidence: ["darwin", "mac os", "macos"]
+    cpe: ["apple:macos", "apple:mac_os_x"]
+
+# Banner words that indicate a distribution package (CAVIE-BACKPORT-01).
+distribution_markers: ["ubuntu", "debian", "centos", "red hat", "redhat", "rhel",
+                       "fedora", "rocky", "almalinux", "alpine", "suse", "amazon linux"]
+
+# Decision table. Conditions:
+#   all:  every listed fact is present
+#   any:  at least one listed fact is present
+#   none: no listed fact is present
+decision:
+  - state: not_applicable
+    any: [kb_rejected, platform_mismatch]
+    because: NVD rejects the record, or a required platform is contradicted by the observation.
+
+  - state: applicable_strong_evidence
+    all: [version_in_range, version_confidence_high, product_curated]
+    none: [platform_condition_open, backport_possible]
+    because: >
+      The version is inside a specific NVD range with high confidence, the
+      product mapping is reviewed, and nothing observed argues against it.
+
+  - state: likely_applicable
+    all: [version_in_range]
+    none: [version_confidence_low]
+    because: >
+      The version is inside a specific NVD range, but some evidence that would
+      make it strong cannot be checked from outside.
+
+  - state: potentially_applicable
+    any: [version_in_range, version_unbounded, scanner_lead]
+    because: >
+      The product matches, but the version evidence is weak or NVD gives no
+      version range.
+
+  - state: unknown
+    because: There is not enough evidence to judge applicability.

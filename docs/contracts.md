@@ -64,6 +64,16 @@ One of exactly five states, with labelled evidence:
 
 Each evidence item is `supporting`, `contradictory` or `missing`.
 
+## TechnologyAbstention (CAVIE output, decision D2)
+
+Decision D2 (Nour, 2026-12-21): when the product is identified but its version
+is not usable (no version, major only, a range, low confidence, conflicting or
+uncomparable versions), CAVIE abstains **once per technology** with state
+Unknown instead of listing every CVE of the product as "Potentially
+applicable". The record names the missing evidence and the NVD products the
+technology maps to. The evaluation counts these as abstentions, never as
+correct negatives. Unidentified products stay on the coverage list only.
+
 ## VulnerabilityFinding
 
 A candidate plus its CAVIE state, the NVD CVSS score (if NVD has one), a risk
@@ -88,6 +98,7 @@ by changing one validator and its test.
 | 7 | Unknown must name at least one missing item | `ApplicabilityEvaluation` | Proposal |
 | 8 | Rationale may not use "confirm/confirmed/confirmation" | `ApplicabilityEvaluation` | Project rule (wording) |
 | 9 | Versions are never invented; Unknown means `None` | `TechnologyObservation` | Project rule |
+| 10 | An abstention is always Unknown, names missing evidence and needs an identified product | `TechnologyAbstention` | Team decision (D2) |
 | 10 | CPE-ready implies the CPE carries the observed version unchanged | `TechnologyObservation` | Project rule |
 | 11 | Upgrade advice only from an NVD `versionEndExcluding` bound | `Remediation` | Project rule (no invented fixed versions) |
 | 12 | Every risk score carries factors and a formula version | `RiskScore` | Proposal (from the risk scoring design) |
