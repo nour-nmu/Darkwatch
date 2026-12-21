@@ -118,6 +118,7 @@ class NvdClient:
         backoff_max: float = 120.0,
         timeout: float = 60.0,
         page_size: int = PAGE_SIZE,
+        key_added_by_proxy: bool = False,
     ) -> None:
         headers = {"User-Agent": "darkwatch-kb-sync/0.1"}
         if api_key:
@@ -125,7 +126,10 @@ class NvdClient:
         self._http = httpx.Client(
             base_url=BASE_URL, headers=headers, timeout=timeout, transport=transport
         )
-        self._limiter = rate_limiter or RateLimiter(45 if api_key else 5)
+        # With a key NVD allows 50 requests / 30 s, without one 5. Stay a little under.
+        # key_added_by_proxy: the cloud environment injects the apiKey header itself.
+        keyed = bool(api_key) or key_added_by_proxy
+        self._limiter = rate_limiter or RateLimiter(45 if keyed else 5)
         self._retrying = Retrying(
             retry=retry_if_exception(_is_retryable),
             stop=stop_after_attempt(max_attempts),

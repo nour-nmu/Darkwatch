@@ -9,8 +9,12 @@
     darkwatch-kb export DIR                       frozen snapshot for evaluation
     darkwatch-kb import DIR                       load a snapshot into an empty database
 
-Database: --database-url or DARKWATCH_DATABASE_URL.
-NVD API key (optional, raises the rate limit tenfold): NVD_API_KEY.
+Settings come from the environment or a git-ignored .env file in the current
+folder (the environment wins):
+  DARKWATCH_DATABASE_URL   database (or pass --database-url)
+  NVD_API_KEY              optional; raises NVD's limit from 5 to 50 requests / 30 s
+  NVD_API_KEY_FROM_PROXY=1 cloud sessions only: the key is a network secret that
+                           the environment's proxy adds, so use the higher limit
 This product uses the NVD API but is not endorsed or certified by the NVD.
 """
 
@@ -18,7 +22,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -28,6 +31,7 @@ from alembic.config import Config
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from darkwatch.config import load_dotenv, nvd_settings
 from darkwatch.kb.catalog import MVP_CATALOG, get_product
 from darkwatch.kb.db import database_url, make_engine, make_sessionmaker
 from darkwatch.kb.models import KbCpeMatch, KbCve, KbSyncRun
@@ -135,6 +139,7 @@ def main(argv: list[str] | None = None) -> int:
     p_import.add_argument("directory", type=Path)
     args = parser.parse_args(argv)
 
+    load_dotenv()
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING)
     try:
         url = database_url(args.database_url)
@@ -155,7 +160,9 @@ def main(argv: list[str] | None = None) -> int:
         since = args.since
         if since is not None and since.tzinfo is None:
             since = since.replace(tzinfo=UTC)
-        with NvdClient(api_key=os.environ.get("NVD_API_KEY") or None) as client:
+        nvd = nvd_settings()
+        print(nvd.describe(), file=sys.stderr)
+        with NvdClient(api_key=nvd.api_key, key_added_by_proxy=nvd.key_added_by_proxy) as client:
             summary = sync_products(
                 sessions, client, products, since=since, incremental=args.incremental
             )

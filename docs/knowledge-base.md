@@ -34,11 +34,37 @@ Vendor and product keep NVD's CPE escaping, e.g. `joomla\!`.
 The schema is managed with Alembic (`src/darkwatch/migrations`). A test fails
 if a model changes without a matching migration.
 
+## NVD API key
+
+| | Without a key | With a free key |
+| --- | --- | --- |
+| NVD limit | 5 requests per rolling 30 s | 50 requests per rolling 30 s |
+| Our client | 5 / 30 s | 45 / 30 s (a little under the limit) |
+
+Each request returns up to 2,000 CVEs, so the 7-product catalog takes about 13
+requests either way. The key matters for bigger catalogs, frequent incremental
+runs and full re-syncs. Request one at
+https://nvd.nist.gov/developers/request-an-api-key. It arrives by email and
+must be activated from the link in that email.
+
+Where it goes (never in git, never in chat):
+
+- **Your machine:** put `NVD_API_KEY=...` in `.env` in the repo folder
+  (copy `.env.example`). `.env` is git-ignored, and `darkwatch-kb` loads it
+  automatically. A variable set in the shell wins over the file.
+- **Claude cloud sessions:** add a *network secret* in the cloud environment's
+  settings with host `services.nvd.nist.gov`, header `apiKey`, and the key as
+  value. The environment's proxy adds the header itself, and the session never
+  sees the key. Also set the non-secret variable `NVD_API_KEY_FROM_PROXY=1`,
+  so the client uses the higher rate limit.
+- **CI:** not needed. The tests never call NVD.
+
+`darkwatch-kb sync` prints which mode it is using, without the key.
+
 ## Sync
 
 ```bash
 export DARKWATCH_DATABASE_URL=postgresql+psycopg://darkwatch:PASSWORD@127.0.0.1:5432/darkwatch
-export NVD_API_KEY=...            # optional; raises the rate limit tenfold
 darkwatch-kb migrate
 darkwatch-kb sync                 # full sync of the MVP catalog
 darkwatch-kb sync --incremental   # only CVEs modified since the last good run (1-day overlap)
