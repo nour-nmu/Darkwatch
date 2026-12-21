@@ -8,14 +8,17 @@ be added later without touching the matcher (option C in the EASM plan).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime
-from typing import Protocol
+from datetime import UTC, date, datetime
+from typing import Any, Protocol
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from darkwatch.contracts.common import cpe23_components
 from darkwatch.kb.models import KbConfigNode, KbCpeMatch, KbCve
-from darkwatch.kb.snapshot import kb_fingerprint
+from darkwatch.kb.nvd_models import parse_cve
+from darkwatch.kb.snapshot import fingerprint, kb_fingerprint
+from darkwatch.kb.store import raw_sha256
 
 
 @dataclass(frozen=True)
@@ -191,3 +194,91 @@ class LocalKbSource:
     def get_cve(self, cve_id: str) -> KbCveRecord | None:
         row = self._session.scalar(select(KbCve).where(KbCve.cve_id == cve_id).options(*_LOAD))
         return _record(row) if row else None
+
+
+def _utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value
+
+
+def record_from_raw(raw: dict[str, Any]) -> KbCveRecord:
+    """Build a KbCveRecord straight from an NVD CVE object (no database)."""
+    cve = parse_cve(raw)
+    configurations = []
+    for ci, conf in enumerate(cve.configurations):
+        nodes = []
+        for ni, node in enumerate(conf.nodes):
+            matches = []
+            for m in node.cpe_match:
+                p = cpe23_components(m.criteria)
+                matches.append(
+                    KbMatch(
+                        criteria=m.criteria,
+                        match_criteria_id=m.match_criteria_id,
+                        vulnerable=m.vulnerable,
+                        part=p[2],
+                        vendor=p[3],
+                        product=p[4],
+                        version=p[5],
+                        update=p[6],
+                        target_sw=p[10],
+                        start_including=m.version_start_including,
+                        start_excluding=m.version_start_excluding,
+                        end_including=m.version_end_including,
+                        end_excluding=m.version_end_excluding,
+                    )
+                )
+            nodes.append(KbNode(ni, node.operator, node.negate, tuple(matches)))
+        configurations.append(KbConfiguration(ci, conf.operator, conf.negate, tuple(nodes)))
+    return KbCveRecord(
+        cve_id=cve.id,
+        vuln_status=cve.vuln_status,
+        published=_utc(cve.published),
+        last_modified=_utc(cve.last_modified),
+        description=cve.description_en(),
+        configurations=tuple(configurations),
+        cvss=tuple(
+            KbCvssRecord(
+                m.cvss_data.version,
+                m.source,
+                m.type,
+                m.cvss_data.vector_string,
+                m.cvss_data.base_score,
+                m.cvss_data.base_severity or m.base_severity,
+            )
+            for m in cve.metrics.all()
+        ),
+        cwe_ids=tuple(
+            dict.fromkeys(d.value for w in cve.weaknesses for d in w.description if d.lang == "en")
+        ),
+        references=tuple(KbReferenceRecord(r.url, r.source, tuple(r.tags)) for r in cve.references),
+        cisa_exploit_add=cve.cisa_exploit_add,
+        cisa_required_action=cve.cisa_required_action,
+    )
+
+
+class InMemoryKbSource:
+    """Knowledge base held in memory, e.g. loaded from a snapshot file or test fixtures.
+
+    Gives the same snapshot_id as the database it was exported from.
+    """
+
+    def __init__(self, raw_cves: list[dict[str, Any]]) -> None:
+        self._records = {r.cve_id: r for r in map(record_from_raw, raw_cves)}
+        self._snapshot_id = fingerprint((c["id"], raw_sha256(c)) for c in raw_cves)
+        self._index: dict[tuple[str, str], set[str]] = {}
+        for record in self._records.values():
+            for conf in record.configurations:
+                for node in conf.nodes:
+                    for m in node.matches:
+                        if m.vulnerable:
+                            self._index.setdefault((m.vendor, m.product), set()).add(record.cve_id)
+
+    @property
+    def snapshot_id(self) -> str:
+        return self._snapshot_id
+
+    def cves_for_product(self, vendor: str, product: str) -> list[KbCveRecord]:
+        return [self._records[i] for i in sorted(self._index.get((vendor, product), ()))]
+
+    def get_cve(self, cve_id: str) -> KbCveRecord | None:
+        return self._records.get(cve_id)

@@ -52,3 +52,7 @@ def cpe23_unescape(component: str) -> str:
 
 # Confidence levels as emitted by Vers 3.0.
 ConfidenceLevel = Literal["high", "medium", "low", "none"]
+
+# How sure we are that an observed product is the NVD product we matched:
+# curated = team-reviewed alias, vers_map = Vers's own CPE guess, none = no mapping.
+ProductMapping = Literal["curated", "vers_map", "none"]

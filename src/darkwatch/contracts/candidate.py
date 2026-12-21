@@ -15,7 +15,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, Field, model_validator
 
-from darkwatch.contracts.common import Contract, Cpe23, CveId, NonEmptyStr
+from darkwatch.contracts.common import Contract, Cpe23, CveId, NonEmptyStr, ProductMapping
 
 
 class VersionBounds(Contract):
@@ -81,6 +81,9 @@ class CandidateMatch(Contract):
     cve_id: CveId
 
     observed_cpe23: Cpe23 = Field(description="The CPE built from the observation.")
+    product_mapping: ProductMapping = Field(
+        description="How the observed product was mapped to the matched NVD vendor:product."
+    )
     matched: MatchedCriterion
     path: ConfigurationPath
     platform_conditions: tuple[PlatformCondition, ...] = Field(
@@ -93,6 +96,12 @@ class CandidateMatch(Contract):
     )
     matcher_version: NonEmptyStr
     matched_at: AwareDatetime
+
+    @model_validator(mode="after")
+    def _mapped_product(self) -> Self:
+        if self.product_mapping == "none":
+            raise ValueError("a candidate needs a product mapping")
+        return self
 
     @model_validator(mode="after")
     def _and_conditions(self) -> Self:

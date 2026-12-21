@@ -17,6 +17,7 @@ import gzip
 import hashlib
 import io
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -42,14 +43,29 @@ class SnapshotManifest:
         return json.dumps(self.__dict__, indent=2) + "\n"
 
 
-def kb_fingerprint(session: Session) -> str:
-    """Content id of the live KB: changes whenever any CVE record changes."""
+def fingerprint(pairs: Iterable[tuple[str, str]]) -> str:
+    """Content id from (cve_id, raw_sha256) pairs, in any order."""
     h = hashlib.sha256()
-    for cve_id, digest in session.execute(
-        select(KbCve.cve_id, KbCve.raw_sha256).order_by(KbCve.cve_id)
-    ):
+    for cve_id, digest in sorted(pairs):
         h.update(f"{cve_id}:{digest}\n".encode())
     return "nvd-" + h.hexdigest()[:16]
+
+
+def kb_fingerprint(session: Session) -> str:
+    """Content id of the live KB: changes whenever any CVE record changes."""
+    rows = session.execute(select(KbCve.cve_id, KbCve.raw_sha256))
+    return fingerprint((cve_id, digest) for cve_id, digest in rows)
+
+
+def read_snapshot_records(directory: Path) -> tuple[SnapshotManifest, list[dict[str, Any]]]:
+    """Read and verify a snapshot without a database (for offline evaluation)."""
+    manifest = read_manifest(directory)
+    data = (directory / manifest.data_file).read_bytes()
+    if hashlib.sha256(data).hexdigest() != manifest.sha256:
+        raise ValueError("snapshot file does not match its manifest sha256")
+    with gzip.open(io.BytesIO(data), "rt", encoding="utf-8") as fh:
+        records = [json.loads(line) for line in fh]
+    return manifest, records
 
 
 def export_snapshot(session: Session, directory: Path) -> SnapshotManifest:
