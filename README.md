@@ -39,6 +39,11 @@ tests/                     pytest suite; tests/fixtures/vers holds Vers sample o
 scripts/export_schemas.py  regenerates schemas/ (CI checks it is up to date)
 ```
 
+## Try it on Windows
+
+Step-by-step PowerShell guide: [docs/windows-setup.md](docs/windows-setup.md).
+Everything except running Vers itself works on native Windows; Vers needs WSL.
+
 ## Development
 
 Requires Python 3.12+.

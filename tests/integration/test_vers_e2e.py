@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import shutil
 import stat
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -40,7 +41,7 @@ FAKE_TOOLS = [
 ]
 
 pytestmark = pytest.mark.skipif(
-    not VERS_REPO or shutil.which("jq") is None,
+    not VERS_REPO or shutil.which("jq") is None or sys.platform == "win32",
     reason="set VERS_REPO to a Vers checkout (needs bash and jq)",
 )
 

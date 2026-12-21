@@ -3,6 +3,7 @@
 from darkwatch.scanner.vers_runner import (
     ScanAuthorization,
     ScanRefusedError,
+    UnsupportedPlatformError,
     VersRunConfig,
     VersRunResult,
     build_command,
@@ -12,6 +13,7 @@ from darkwatch.scanner.vers_runner import (
 __all__ = [
     "ScanAuthorization",
     "ScanRefusedError",
+    "UnsupportedPlatformError",
     "VersRunConfig",
     "VersRunResult",
     "build_command",
