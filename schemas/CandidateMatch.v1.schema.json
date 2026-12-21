@@ -246,6 +246,16 @@
       },
       "title": "Platform Conditions",
       "type": "array"
+    },
+    "product_mapping": {
+      "description": "How the observed product was mapped to the matched NVD vendor:product.",
+      "enum": [
+        "curated",
+        "vers_map",
+        "none"
+      ],
+      "title": "Product Mapping",
+      "type": "string"
     }
   },
   "required": [
@@ -254,6 +264,7 @@
     "organization_id",
     "cve_id",
     "observed_cpe23",
+    "product_mapping",
     "matched",
     "path",
     "kb_snapshot_id",

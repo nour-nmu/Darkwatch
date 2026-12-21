@@ -1,0 +1,154 @@
+"""Baseline matcher: CPE-ready observations -> CandidateMatch records.
+
+This is the evaluation BASELINE: plain version-to-CVE matching with no
+applicability step. CAVIE (Phase 4) takes exactly these candidates as input,
+so both systems always see the same observations and the same KB snapshot.
+
+`use_aliases=False` gives the naive variant that trusts Vers's CPE as-is. It
+exists so the evaluation can measure what product normalization adds.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
+
+from darkwatch.contracts import CandidateMatch, CoverageEntry, TechnologyObservation
+from darkwatch.contracts.candidate import (
+    ConfigurationPath,
+    MatchedCriterion,
+    PlatformCondition,
+    VersionBounds,
+)
+from darkwatch.kb.source import KbMatch, VulnKnowledgeSource
+from darkwatch.matching.evaluator import ObservedProduct, evaluate_cve
+from darkwatch.matching.normalize import MappedProduct, ProductNormalizer
+from darkwatch.matching.version import is_comparable
+
+MATCHER_VERSION = "baseline-1.0"
+
+
+@dataclass
+class ObservationMatch:
+    observation: TechnologyObservation
+    mapping: MappedProduct
+    candidates: list[CandidateMatch] = field(default_factory=list)
+    undecidable_cves: list[str] = field(default_factory=list)
+    negated_skips: int = 0
+
+
+@dataclass
+class MatchRun:
+    kb_snapshot_id: str
+    use_aliases: bool
+    results: list[ObservationMatch] = field(default_factory=list)
+    coverage: list[CoverageEntry] = field(default_factory=list)
+
+    @property
+    def candidates(self) -> list[CandidateMatch]:
+        return [c for r in self.results for c in r.candidates]
+
+
+def _bounds(m: KbMatch) -> VersionBounds:
+    return VersionBounds(
+        start_including=m.start_including,
+        start_excluding=m.start_excluding,
+        end_including=m.end_including,
+        end_excluding=m.end_excluding,
+    )
+
+
+def match_observations(
+    observations: Iterable[TechnologyObservation],
+    kb: VulnKnowledgeSource,
+    *,
+    use_aliases: bool = True,
+    normalizer: ProductNormalizer | None = None,
+    now: datetime | None = None,
+) -> MatchRun:
+    now = now or datetime.now(UTC)
+    normalizer = normalizer or ProductNormalizer()
+    run = MatchRun(kb.snapshot_id, use_aliases)
+
+    for obs in observations:
+        if not obs.cpe.ready or obs.version is None:
+            continue  # ingest already put it on the coverage list with Vers's reason
+
+        mapping = normalizer.map(obs, use_aliases=use_aliases)
+        result = ObservationMatch(obs, mapping)
+        run.results.append(result)
+
+        if mapping.confidence == "none":
+            run.coverage.append(_coverage(obs, "unmapped_product", mapping.reason, now))
+            continue
+        if not is_comparable(obs.version):
+            run.coverage.append(
+                _coverage(obs, "unsafe_version_for_cpe", "version cannot be ordered", now)
+            )
+            continue
+
+        observed = ObservedProduct(frozenset(mapping.nvd_products), obs.version)
+        records = {}
+        for vendor, product in mapping.nvd_products:
+            for record in kb.cves_for_product(vendor, product):
+                records[record.cve_id] = record
+
+        for cve_id in sorted(records):
+            evaluation = evaluate_cve(records[cve_id], observed)
+            result.negated_skips += evaluation.skipped_negated
+            hit = evaluation.best_hit
+            if hit is None:
+                if evaluation.undecidable:
+                    result.undecidable_cves.append(cve_id)
+                continue
+            result.candidates.append(
+                CandidateMatch(
+                    candidate_id=uuid4(),
+                    observation_id=obs.observation_id,
+                    organization_id=obs.organization_id,
+                    cve_id=cve_id,
+                    observed_cpe23=obs.cpe.cpe23 or "",
+                    product_mapping=mapping.confidence,
+                    matched=MatchedCriterion(
+                        criteria=hit.match.criteria,
+                        match_criteria_id=UUID(hit.match.match_criteria_id),
+                        bounds=_bounds(hit.match),
+                    ),
+                    path=ConfigurationPath(
+                        configuration_index=hit.configuration.index,
+                        node_index=hit.node.index,
+                        configuration_operator="AND"
+                        if hit.configuration.operator == "AND"
+                        else "OR",
+                        node_operator="AND" if hit.node.operator == "AND" else "OR",
+                    ),
+                    platform_conditions=tuple(
+                        PlatformCondition(
+                            criteria=m.criteria,
+                            match_criteria_id=UUID(m.match_criteria_id),
+                            negate=negated,
+                            bounds=_bounds(m),
+                        )
+                        for m, negated in hit.conditions
+                    ),
+                    kb_snapshot_id=kb.snapshot_id,
+                    matcher_version=MATCHER_VERSION,
+                    matched_at=now,
+                )
+            )
+    return run
+
+
+def _coverage(obs: TechnologyObservation, reason: str, detail: str, now: datetime) -> CoverageEntry:
+    return CoverageEntry(
+        observation_id=obs.observation_id,
+        organization_id=obs.organization_id,
+        scan_id=obs.scan_id,
+        technology=obs.technology,
+        version=obs.version,
+        reason=reason,  # type: ignore[arg-type]
+        detail=detail,
+        recorded_at=now,
+    )

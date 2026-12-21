@@ -1,0 +1,149 @@
+"""Evaluate one NVD configuration against one observed product and version.
+
+NVD describes affected software as configurations: a list of nodes joined by
+the configuration operator (AND/OR), each node a list of CPE criteria joined by
+the node operator, optionally negated. Criteria marked `vulnerable` name the
+affected software; non-vulnerable criteria in an AND configuration are
+platform conditions ("only when running on X").
+
+From the outside we only see one product and version. So the evaluator answers:
+does a VULNERABLE criterion match it, and if so, which other conditions would
+also have to hold? It never decides those conditions: they are handed to CAVIE
+as evidence to look for. That is what separates the baseline (which stops
+here) from CAVIE.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import Enum
+
+from darkwatch.kb.source import KbConfiguration, KbCveRecord, KbMatch, KbNode
+from darkwatch.matching.version import UncomparableVersionError, compare
+
+_ANY = "*"
+_NA = "-"
+
+
+class CriterionResult(Enum):
+    MATCH = "match"
+    NO_MATCH = "no_match"
+    UNDECIDABLE = "undecidable"  # a version or bound could not be compared
+
+
+@dataclass(frozen=True)
+class ObservedProduct:
+    nvd_products: frozenset[tuple[str, str]]
+    version: str
+
+
+def _split_update(version: str, update: str) -> tuple[str, str] | None:
+    """Split '9.5.0-rc1' into ('9.5.0', 'rc1') when the criterion names an update."""
+    for sep in ("-", "_", ".", ""):
+        suffix = f"{sep}{update}".casefold()
+        if update and version.casefold().endswith(suffix) and len(version) > len(suffix):
+            return version[: -len(suffix)], update
+    return None
+
+
+def criterion_matches(m: KbMatch, observed: ObservedProduct) -> CriterionResult:
+    """Does this single CPE criterion cover the observed product and version?"""
+    if m.part != "a" or (m.vendor, m.product) not in observed.nvd_products:
+        return CriterionResult.NO_MATCH
+    version = observed.version
+    try:
+        if m.update not in (_ANY, _NA):
+            # Criterion names a specific update, e.g. 8.1.2 + "alpha1".
+            split = _split_update(version, m.update)
+            if split is None:
+                return CriterionResult.NO_MATCH
+            base, _ = split
+            if m.version in (_ANY, _NA):
+                return CriterionResult.UNDECIDABLE
+            return (
+                CriterionResult.MATCH if compare(base, m.version) == 0 else CriterionResult.NO_MATCH
+            )
+
+        if m.version == _NA:
+            return CriterionResult.NO_MATCH  # "not applicable": no versioned release matches
+        if m.version != _ANY:
+            return (
+                CriterionResult.MATCH
+                if compare(version, m.version) == 0
+                else CriterionResult.NO_MATCH
+            )
+
+        if m.start_including is not None and compare(version, m.start_including) < 0:
+            return CriterionResult.NO_MATCH
+        if m.start_excluding is not None and compare(version, m.start_excluding) <= 0:
+            return CriterionResult.NO_MATCH
+        if m.end_including is not None and compare(version, m.end_including) > 0:
+            return CriterionResult.NO_MATCH
+        if m.end_excluding is not None and compare(version, m.end_excluding) >= 0:
+            return CriterionResult.NO_MATCH
+        # Inside every bound (or no bounds at all: "every version").
+        return CriterionResult.MATCH
+    except UncomparableVersionError:
+        return CriterionResult.UNDECIDABLE
+
+
+@dataclass(frozen=True)
+class ConfigurationHit:
+    """A vulnerable criterion in one configuration matched the observation."""
+
+    configuration: KbConfiguration
+    node: KbNode
+    match: KbMatch
+    conditions: tuple[tuple[KbMatch, bool], ...]  # (criterion, node negated) that must also hold
+
+
+@dataclass
+class CveEvaluation:
+    cve_id: str
+    hits: list[ConfigurationHit] = field(default_factory=list)
+    undecidable: list[KbMatch] = field(default_factory=list)
+    skipped_negated: int = 0
+
+    @property
+    def best_hit(self) -> ConfigurationHit | None:
+        """The hit needing the fewest extra conditions (an unconditional one if any)."""
+        if not self.hits:
+            return None
+        return min(self.hits, key=lambda h: (len(h.conditions), h.configuration.index))
+
+
+def evaluate_cve(record: KbCveRecord, observed: ObservedProduct) -> CveEvaluation:
+    result = CveEvaluation(record.cve_id)
+    for conf in record.configurations:
+        for node in conf.nodes:
+            for m in node.matches:
+                if not m.vulnerable:
+                    continue
+                outcome = criterion_matches(m, observed)
+                if outcome is CriterionResult.UNDECIDABLE:
+                    result.undecidable.append(m)
+                    continue
+                if outcome is CriterionResult.NO_MATCH:
+                    continue
+                if node.negate or conf.negate:
+                    # "NOT this product": a match here argues against the CVE.
+                    result.skipped_negated += 1
+                    continue
+                result.hits.append(ConfigurationHit(conf, node, m, _conditions(conf, node, m)))
+                break  # one hit per node is enough
+    return result
+
+
+def _conditions(
+    conf: KbConfiguration, node: KbNode, hit: KbMatch
+) -> tuple[tuple[KbMatch, bool], ...]:
+    conditions: list[tuple[KbMatch, bool]] = []
+    if node.operator == "AND":
+        conditions += [(m, node.negate) for m in node.matches if m is not hit]
+    if conf.operator == "AND":
+        for other in conf.nodes:
+            if other is node:
+                continue
+            # In an OR node any one criterion would do; record them all as options.
+            conditions += [(m, other.negate) for m in other.matches]
+    return tuple(conditions)

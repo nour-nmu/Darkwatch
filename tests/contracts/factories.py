@@ -74,6 +74,7 @@ def candidate(**overrides: Any) -> dict[str, Any]:
         "organization_id": ORG,
         "cve_id": "CVE-2021-41773",
         "observed_cpe23": "cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*",
+        "product_mapping": "curated",
         "matched": {
             "criteria": "cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*",
             "match_criteria_id": uuid4(),

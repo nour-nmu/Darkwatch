@@ -24,7 +24,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, Field, field_validator, model_validator
 
-from darkwatch.contracts.common import Contract, CveId, NonEmptyStr
+from darkwatch.contracts.common import Contract, CveId, NonEmptyStr, ProductMapping
 
 
 class ApplicabilityState(StrEnum):
@@ -60,8 +60,6 @@ EvidenceKind = Literal[
     "vendor_backport",  # distribution or vendor patch without a version bump
     "scanner_lead",  # Retire.js / WPScan reported the same CVE
 ]
-
-ProductMapping = Literal["curated", "vers_map", "none"]
 
 
 class EvidenceItem(Contract):

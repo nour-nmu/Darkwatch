@@ -1,0 +1,178 @@
+"""Normalizer, matcher and CLI on the real Vers sample and real NVD fixtures."""
+
+from __future__ import annotations
+
+import gzip
+import hashlib
+import io
+import json
+from pathlib import Path
+
+import pytest
+
+from darkwatch.contracts import TechnologyObservation
+from darkwatch.ingest import IngestResult
+from darkwatch.kb.snapshot import SnapshotManifest
+from darkwatch.kb.source import InMemoryKbSource
+from darkwatch.matching.__main__ import main
+from darkwatch.matching.matcher import MATCHER_VERSION, match_observations
+from darkwatch.matching.normalize import ProductNormalizer
+
+from .conftest import SAMPLE_REPORT, all_raw_fixtures
+
+
+def _by_tech(ingest: IngestResult, name: str) -> TechnologyObservation:
+    return next(o for o in ingest.observations if o.technology == name)
+
+
+def _candidates(run: object) -> dict[str, list[str]]:
+    return {r.observation.technology: [c.cve_id for c in r.candidates] for r in run.results}  # type: ignore[attr-defined]
+
+
+# --- normalizer -------------------------------------------------------------
+
+
+def test_curated_alias_expands_nginx(sample_ingest: IngestResult) -> None:
+    mapped = ProductNormalizer().map(_by_tech(sample_ingest, "Nginx"))
+    assert mapped.confidence == "curated"
+    assert ("f5", "nginx") in mapped.nvd_products
+    assert ("nginx", "nginx") in mapped.nvd_products
+
+
+def test_aliases_off_trusts_vers(sample_ingest: IngestResult) -> None:
+    mapped = ProductNormalizer().map(_by_tech(sample_ingest, "Nginx"), use_aliases=False)
+    assert mapped.confidence == "vers_map"
+    assert mapped.nvd_products == (("nginx", "nginx"),)
+
+
+def test_unknown_product_falls_back_to_vers(sample_ingest: IngestResult) -> None:
+    obs = _by_tech(sample_ingest, "Apache")
+    other = obs.model_copy(
+        update={
+            "technology": "Tomcat",
+            "cpe": obs.cpe.model_copy(update={"vendor": "apache", "product": "tomcat"}),
+        }
+    )
+    mapped = ProductNormalizer().map(other)
+    assert (mapped.confidence, mapped.nvd_products) == ("vers_map", (("apache", "tomcat"),))
+
+
+def test_no_vendor_is_none(sample_ingest: IngestResult) -> None:
+    obs = _by_tech(sample_ingest, "Apache")
+    other = obs.model_copy(
+        update={
+            "technology": "Mystery",
+            "cpe": obs.cpe.model_copy(update={"vendor": None, "product": None}),
+        }
+    )
+    assert ProductNormalizer().map(other).confidence == "none"
+
+
+# --- matcher ----------------------------------------------------------------
+
+
+def test_matcher_with_aliases(sample_ingest: IngestResult, fixture_kb: InMemoryKbSource) -> None:
+    run = match_observations(sample_ingest.observations, fixture_kb)
+    found = _candidates(run)
+    assert found["Apache"] == ["CVE-2021-41773", "CVE-2021-42013"]
+    assert found["Nginx"] == ["CVE-2021-23017"]
+    assert found["PHP"] == []  # CVE-2019-11043 is PHP 7.x only
+    assert found["OpenSSL"] == []  # 1.1.1k is outside Heartbleed's 1.0.1-1.0.1f
+    for c in run.candidates:
+        assert c.kb_snapshot_id == fixture_kb.snapshot_id
+        assert c.matcher_version == MATCHER_VERSION
+        assert c.product_mapping == "curated"
+
+
+def test_matcher_without_aliases_misses_nginx(
+    sample_ingest: IngestResult, fixture_kb: InMemoryKbSource
+) -> None:
+    run = match_observations(sample_ingest.observations, fixture_kb, use_aliases=False)
+    found = _candidates(run)
+    assert found["Nginx"] == []  # NVD files it under f5:nginx
+    assert found["Apache"] == ["CVE-2021-41773", "CVE-2021-42013"]
+    assert {c.product_mapping for c in run.candidates} == {"vers_map"}
+
+
+def test_only_cpe_ready_observations_are_matched(
+    sample_ingest: IngestResult, fixture_kb: InMemoryKbSource
+) -> None:
+    run = match_observations(sample_ingest.observations, fixture_kb)
+    assert all(r.observation.cpe.ready for r in run.results)
+    assert len(run.results) == sum(o.cpe.ready for o in sample_ingest.observations)
+
+
+def test_uncomparable_version_goes_to_coverage(
+    sample_ingest: IngestResult, fixture_kb: InMemoryKbSource
+) -> None:
+    obs = _by_tech(sample_ingest, "Apache").model_copy(update={"version": "2.4.x"})
+    run = match_observations([obs], fixture_kb)
+    assert run.candidates == []
+    assert [c.reason for c in run.coverage] == ["unsafe_version_for_cpe"]
+
+
+def test_fixed_version_has_no_candidates(
+    sample_ingest: IngestResult, fixture_kb: InMemoryKbSource
+) -> None:
+    obs = _by_tech(sample_ingest, "Apache").model_copy(update={"version": "2.4.51"})
+    assert match_observations([obs], fixture_kb).candidates == []
+
+
+def test_candidate_records_matched_criterion(
+    sample_ingest: IngestResult, fixture_kb: InMemoryKbSource
+) -> None:
+    run = match_observations([_by_tech(sample_ingest, "Nginx")], fixture_kb)
+    (c,) = run.candidates
+    assert c.matched.criteria == "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*"
+    assert c.matched.bounds.start_including == "0.6.18"
+    assert c.matched.bounds.end_excluding == "1.20.1"
+    assert c.platform_conditions == ()
+
+
+# --- CLI --------------------------------------------------------------------
+
+
+def _write_snapshot(directory: Path, kb: InMemoryKbSource) -> None:
+    buffer = io.BytesIO()
+    with gzip.GzipFile(filename="", mode="wb", fileobj=buffer, mtime=0) as gz:
+        for raw in all_raw_fixtures():
+            gz.write(json.dumps(raw).encode() + b"\n")
+    data = buffer.getvalue()
+    (directory / "snapshot.jsonl.gz").write_bytes(data)
+    manifest = SnapshotManifest(
+        snapshot_id=kb.snapshot_id,
+        sha256=hashlib.sha256(data).hexdigest(),
+        cve_count=5,
+        created_at="2026-12-21T00:00:00+00:00",
+        sync_run_ids=[1],
+        data_file="snapshot.jsonl.gz",
+    )
+    (directory / "snapshot.json").write_text(manifest.to_json(), encoding="utf-8")
+
+
+def test_cli_with_snapshot(
+    tmp_path: Path, fixture_kb: InMemoryKbSource, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write_snapshot(tmp_path, fixture_kb)
+    args = [str(SAMPLE_REPORT), "--host", "example.com", "--snapshot", str(tmp_path)]
+    assert main(args) == 0
+    text = capsys.readouterr().out
+    assert "CVE-2021-23017" in text
+    assert "Candidates are not confirmed vulnerabilities." in text
+
+    assert main([*args, "--json", "--no-aliases"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["kb_snapshot_id"] == fixture_kb.snapshot_id
+    assert data["use_aliases"] is False
+    assert sorted(c["cve_id"] for c in data["candidates"]) == ["CVE-2021-41773", "CVE-2021-42013"]
+
+
+def test_cli_rejects_tampered_snapshot(tmp_path: Path, fixture_kb: InMemoryKbSource) -> None:
+    _write_snapshot(tmp_path, fixture_kb)
+    (tmp_path / "snapshot.jsonl.gz").write_bytes(b"tampered")
+    with pytest.raises(ValueError, match="sha256"):
+        main([str(SAMPLE_REPORT), "--host", "example.com", "--snapshot", str(tmp_path)])
+
+
+def test_cli_missing_report(tmp_path: Path) -> None:
+    assert main([str(tmp_path / "nope.json"), "--host", "x", "--snapshot", str(tmp_path)]) == 2

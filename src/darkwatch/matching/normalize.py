@@ -1,0 +1,64 @@
+"""Product normalization: map what Vers observed to every NVD vendor:product.
+
+Lookup order (EASM plan 6.2):
+
+1. Vers's CPE vendor:product is a curated catalog alias -> all NVD names of that
+   product, confidence "curated".
+2. Vers's technology name is a curated catalog name -> same, "curated".
+3. Otherwise Vers's own CPE vendor:product, unreviewed -> confidence "vers_map".
+4. No vendor/product at all -> "none" (the technology cannot be matched).
+
+Only "curated" mappings may support "Applicable with strong evidence" later.
+
+STATUS: the alias data lives in the catalog (open decision D4). Moving it to
+the Product / Product Alias tables from the ERD is planned once the catalog is
+agreed.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from darkwatch.contracts.common import ProductMapping
+from darkwatch.contracts.observation import TechnologyObservation
+from darkwatch.kb.catalog import MVP_CATALOG, CatalogProduct
+
+
+@dataclass(frozen=True)
+class MappedProduct:
+    confidence: ProductMapping
+    nvd_products: tuple[tuple[str, str], ...]
+    catalog_key: str | None
+    reason: str
+
+
+def _norm(text: str) -> str:
+    return "".join(ch for ch in text.casefold() if ch.isalnum())
+
+
+class ProductNormalizer:
+    def __init__(self, catalog: tuple[CatalogProduct, ...] = MVP_CATALOG) -> None:
+        self._by_cpe = {p.vers_cpe: p for p in catalog}
+        self._by_name = {_norm(name): p for p in catalog for name in p.vers_names}
+
+    def map(self, obs: TechnologyObservation, *, use_aliases: bool = True) -> MappedProduct:
+        vendor, product = obs.cpe.vendor, obs.cpe.product
+        if use_aliases:
+            hit = self._by_cpe.get((vendor, product)) if vendor and product else None
+            if hit is None:
+                hit = self._by_name.get(_norm(obs.technology))
+            if hit is not None:
+                return MappedProduct(
+                    "curated",
+                    hit.nvd_products,
+                    hit.key,
+                    f"catalog product {hit.key!r}",
+                )
+        if vendor and product:
+            return MappedProduct(
+                "vers_map",
+                ((vendor, product),),
+                None,
+                "Vers CPE mapping, not reviewed" if use_aliases else "aliases disabled",
+            )
+        return MappedProduct("none", (), None, "no CPE vendor/product")

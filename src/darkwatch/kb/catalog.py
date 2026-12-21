@@ -28,6 +28,7 @@ class CatalogProduct:
     display_name: str
     nvd_products: tuple[tuple[str, str], ...]  # (vendor, product) as written in NVD CPEs
     vers_names: tuple[str, ...]  # technology names Vers reports
+    vers_cpe: tuple[str, str]  # vendor, product that Vers writes in its CPE
 
     def match_strings(self) -> list[str]:
         """NVD virtualMatchString values selecting every CVE for this product."""
@@ -36,21 +37,54 @@ class CatalogProduct:
 
 MVP_CATALOG: tuple[CatalogProduct, ...] = (
     CatalogProduct(
-        "apache_http_server", "Apache HTTP Server", (("apache", "http_server"),), ("Apache",)
+        key="apache_http_server",
+        display_name="Apache HTTP Server",
+        nvd_products=(("apache", "http_server"),),
+        vers_names=("Apache",),
+        vers_cpe=("apache", "http_server"),
     ),
     CatalogProduct(
-        "nginx",
-        "nginx",
-        (("nginx", "nginx"), ("f5", "nginx"), ("f5", "nginx_open_source")),
-        ("Nginx",),
+        key="nginx",
+        display_name="nginx",
+        nvd_products=(("nginx", "nginx"), ("f5", "nginx"), ("f5", "nginx_open_source")),
+        vers_names=("Nginx",),
+        vers_cpe=("nginx", "nginx"),
     ),
-    CatalogProduct("php", "PHP", (("php", "php"),), ("PHP",)),
     CatalogProduct(
-        "joomla", "Joomla!", (("joomla", "joomla\\!"), ("joomla", "joomla")), ("Joomla",)
+        key="php",
+        display_name="PHP",
+        nvd_products=(("php", "php"),),
+        vers_names=("PHP",),
+        vers_cpe=("php", "php"),
     ),
-    CatalogProduct("wordpress", "WordPress", (("wordpress", "wordpress"),), ("WordPress",)),
-    CatalogProduct("jquery", "jQuery", (("jquery", "jquery"),), ("jQuery",)),
-    CatalogProduct("openssl", "OpenSSL", (("openssl", "openssl"),), ("OpenSSL",)),
+    CatalogProduct(
+        key="joomla",
+        display_name="Joomla!",
+        nvd_products=(("joomla", "joomla\\!"), ("joomla", "joomla")),
+        vers_names=("Joomla",),
+        vers_cpe=("joomla", "joomla"),
+    ),
+    CatalogProduct(
+        key="wordpress",
+        display_name="WordPress",
+        nvd_products=(("wordpress", "wordpress"),),
+        vers_names=("WordPress",),
+        vers_cpe=("wordpress", "wordpress"),
+    ),
+    CatalogProduct(
+        key="jquery",
+        display_name="jQuery",
+        nvd_products=(("jquery", "jquery"),),
+        vers_names=("jQuery",),
+        vers_cpe=("jquery", "jquery"),
+    ),
+    CatalogProduct(
+        key="openssl",
+        display_name="OpenSSL",
+        nvd_products=(("openssl", "openssl"),),
+        vers_names=("OpenSSL",),
+        vers_cpe=("openssl", "openssl"),
+    ),
 )
 
 

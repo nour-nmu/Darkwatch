@@ -45,6 +45,11 @@ sits in the configuration tree, any AND-ed platform conditions, and the
 knowledge base snapshot used. The evaluation baseline is the set of
 CandidateMatch records with no applicability step.
 
+`product_mapping` says how the observed product was tied to NVD names:
+`curated` (reviewed catalog alias) or `vers_map` (Vers's own CPE, unreviewed).
+`none` is rejected: an unmapped product cannot produce a candidate. Only
+`curated` may later support "Applicable with strong evidence".
+
 ## ApplicabilityEvaluation (CAVIE output)
 
 One of exactly five states, with labelled evidence:
