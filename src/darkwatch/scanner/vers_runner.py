@@ -23,6 +23,7 @@ import os
 import re
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
@@ -39,6 +40,10 @@ Mode = Literal["passive", "standard", "deep"]
 # Same shape Vers itself accepts (validate_target in vers).
 _VERS_URL = re.compile(r"^https?://[A-Za-z0-9._~-]+(:[0-9]+)?(/.*)?$")
 _OUTPUT_TAIL = 4000
+
+
+class UnsupportedPlatformError(RuntimeError):
+    """The runner was started on an OS it cannot run Vers on (native Windows)."""
 
 
 class ScanRefusedError(Exception):
@@ -181,6 +186,11 @@ def run_vers(
         home = work / "home"
         home.mkdir()
         cmd = build_command(target_url, mode, auth, config, output, artifacts)
+        if sys.platform == "win32":
+            # Vers is a Bash tool and the timeout kills a POSIX process group.
+            raise UnsupportedPlatformError(
+                "the Vers runner needs Linux, macOS or WSL; on Windows run it inside WSL"
+            )
 
         start = time.monotonic()
         timed_out = False

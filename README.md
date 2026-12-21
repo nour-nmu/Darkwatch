@@ -14,9 +14,9 @@ external tool.
 
 | Phase | Content | State |
 | --- | --- | --- |
-| 0 | Project setup and data contracts | In review |
-| 1 | Reading Vers output, coverage list, Vers runner | In review |
-| 2 | Local CVE knowledge base synced from NVD | Not started |
+| 0 | Project setup and data contracts | Done |
+| 1 | Reading Vers output, coverage list, Vers runner | Done |
+| 2 | Local CVE knowledge base synced from NVD | In review |
 | 3 | Product mapping, version comparator, baseline matcher | Not started |
 | 4 | CAVIE v1 applicability rules | Not started |
 | 5 | Risk score | Not started |
@@ -28,13 +28,21 @@ external tool.
 src/darkwatch/contracts/   data contracts shared by every module (Pydantic v2)
 src/darkwatch/ingest/      Vers report -> observations, coverage list, scanner leads
 src/darkwatch/scanner/     runs Vers safely against authorized targets (no DB access)
+src/darkwatch/kb/          local NVD knowledge base: sync, snapshots, VulnKnowledgeSource
+src/darkwatch/migrations/  Alembic migrations
 lab/                       intentionally vulnerable lab targets, localhost only
 schemas/                   JSON Schemas exported from the contracts
 docs/contracts.md          what each contract means and which rules it enforces
 docs/vers-runner.md        how Vers is run and how its reports are read
+docs/knowledge-base.md     the NVD knowledge base, sync and snapshots
 tests/                     pytest suite; tests/fixtures/vers holds Vers sample output
 scripts/export_schemas.py  regenerates schemas/ (CI checks it is up to date)
 ```
+
+## Try it on Windows
+
+Step-by-step PowerShell guide: [docs/windows-setup.md](docs/windows-setup.md).
+Everything except running Vers itself works on native Windows; Vers needs WSL.
 
 ## Development
 
@@ -52,12 +60,17 @@ mypy src scripts                     # types
 python scripts/export_schemas.py     # after changing a contract
 ```
 
-Local PostgreSQL (used from Phase 2):
+Local PostgreSQL and the knowledge base:
 
 ```bash
-cp .env.example .env    # then set POSTGRES_PASSWORD
+cp .env.example .env    # then set POSTGRES_PASSWORD (and optionally NVD_API_KEY)
 docker compose up -d
+export DARKWATCH_DATABASE_URL=postgresql+psycopg://darkwatch:PASSWORD@127.0.0.1:5432/darkwatch
+darkwatch-kb migrate && darkwatch-kb sync && darkwatch-kb stats
 ```
+
+Database tests run when `DARKWATCH_TEST_DATABASE_URL` points to a disposable
+PostgreSQL database (CI provides one); otherwise they are skipped.
 
 ## Ground rules
 
@@ -66,3 +79,5 @@ docker compose up -d
 - A candidate CVE is not a confirmed vulnerability. CAVIE uses exactly five
   applicability states and never says "confirmed".
 - Versions and fixed versions are never invented.
+
+This product uses the NVD API but is not endorsed or certified by the NVD.

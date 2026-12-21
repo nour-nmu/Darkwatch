@@ -11,6 +11,7 @@ import pytest
 from darkwatch.scanner import (
     ScanAuthorization,
     ScanRefusedError,
+    UnsupportedPlatformError,
     VersRunConfig,
     build_command,
     run_vers,
@@ -18,6 +19,9 @@ from darkwatch.scanner import (
 from tests.contracts.factories import ASSET, FIXTURES
 
 VERIFIED = datetime(2026, 12, 1, tzinfo=UTC)
+
+# Running Vers needs bash and POSIX process groups: Linux, macOS or WSL.
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason="Vers runs only on POSIX/WSL")
 
 
 def auth(**overrides: object) -> ScanAuthorization:
@@ -46,7 +50,13 @@ def cmd(
 
 def test_default_command_is_conservative() -> None:
     c = cmd()
-    assert c[:5] == ["/opt/vers/vers", "--url", "https://example.com", "--mode", "standard"]
+    assert c[:5] == [
+        str(Path("/opt/vers/vers")),
+        "--url",
+        "https://example.com",
+        "--mode",
+        "standard",
+    ]
     assert "--no-nmap" in c
     for forbidden in ("--include-discovered", "--force-intrusive", "--force-nmap"):
         assert forbidden not in c
@@ -121,6 +131,7 @@ print("args:", " ".join(args))
 """
 
 
+@posix_only
 def test_run_returns_report_and_passes_safe_environment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -141,6 +152,7 @@ def test_run_returns_report_and_passes_safe_environment(
     assert not any(p.name.startswith("vers-run-") for p in tmp_path.iterdir())
 
 
+@posix_only
 def test_missing_report_is_not_ok(tmp_path: Path) -> None:
     config = VersRunConfig(vers_path=_fake_vers(tmp_path, "import sys; sys.exit(0)\n"))
     result = run_vers("https://example.com", "standard", auth(), config)
@@ -149,6 +161,7 @@ def test_missing_report_is_not_ok(tmp_path: Path) -> None:
     assert not result.ok
 
 
+@posix_only
 def test_failure_exit_code_is_reported(tmp_path: Path) -> None:
     body = "import sys; print('boom', file=sys.stderr); sys.exit(3)\n"
     config = VersRunConfig(vers_path=_fake_vers(tmp_path, body))
@@ -158,6 +171,7 @@ def test_failure_exit_code_is_reported(tmp_path: Path) -> None:
     assert not result.ok
 
 
+@posix_only
 @pytest.mark.skipif(shutil.which("sleep") is None, reason="needs sleep")
 def test_timeout_kills_the_process_group(tmp_path: Path) -> None:
     # The fake Vers starts a child that would outlive it if only the parent died.
@@ -168,6 +182,13 @@ def test_timeout_kills_the_process_group(tmp_path: Path) -> None:
     assert result.exit_code is None
     assert result.report is None
     assert result.duration_s < 10
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows-only behaviour")
+def test_native_windows_is_refused_with_a_clear_message(tmp_path: Path) -> None:
+    config = VersRunConfig(vers_path=_fake_vers(tmp_path, "pass\n"))
+    with pytest.raises(UnsupportedPlatformError, match="WSL"):
+        run_vers("https://example.com", "standard", auth(), config)
 
 
 def test_refused_scan_runs_nothing(tmp_path: Path) -> None:
