@@ -6,10 +6,11 @@
 # The decision table then maps the set of facts to exactly one of the five
 # applicability states. The first row whose conditions hold wins.
 #
-# STATUS: assistant proposal (Phase 4). The thresholds and the decision table
-# are judgement calls for the team to review; see docs/cavie.md.
+# The table follows section 6.5 of the approved EASM plan and section 6.2 of the
+# risk scoring design: a version match alone is never strong evidence.
+# STATUS: proposal for the team to review and tune; see docs/cavie.md.
 
-version: "cavie-1.0"
+version: "cavie-1.1"
 
 rules:
   CAVIE-VER-01:
@@ -34,6 +35,11 @@ rules:
       The NVD configuration needs another product or OS as well (an AND
       condition). An OS condition is checked against OS hints in the
       observation's evidence; anything else cannot be seen from outside.
+  CAVIE-COND-01:
+    title: Curated conditions
+    description: >
+      A reviewed entry in conditions.yaml says which feature, module, setting
+      or OS the CVE needs. Most of these cannot be seen from outside.
   CAVIE-BACKPORT-01:
     title: Distribution package
     description: >
@@ -75,24 +81,24 @@ decision:
     because: NVD rejects the record, or a required platform is contradicted by the observation.
 
   - state: applicable_strong_evidence
-    all: [version_in_range, version_confidence_high, product_curated]
-    none: [platform_condition_open, backport_possible]
+    all: [version_in_range, version_confidence_high, product_curated, conditions_met]
+    none: [condition_open, platform_condition_open, backport_possible]
     because: >
-      The version is inside a specific NVD range with high confidence, the
-      product mapping is reviewed, and nothing observed argues against it.
+      The version is inside a specific NVD range with high confidence, and every
+      curated condition for this CVE is supported by the observation.
 
   - state: likely_applicable
-    all: [version_in_range]
-    none: [version_confidence_low]
+    all: [version_in_range, version_confidence_high]
+    none: [condition_open, platform_condition_open, backport_possible]
     because: >
-      The version is inside a specific NVD range, but some evidence that would
-      make it strong cannot be checked from outside.
+      The version is inside a specific NVD range with high confidence and
+      nothing observed argues against it, but no curated rule supports more.
 
   - state: potentially_applicable
     any: [version_in_range, version_unbounded, scanner_lead]
     because: >
-      The product matches, but the version evidence is weak or NVD gives no
-      version range.
+      The version matches what NVD lists, but the evidence is incomplete. See
+      the missing evidence for what would settle it.
 
   - state: unknown
     because: There is not enough evidence to judge applicability.

@@ -14,8 +14,14 @@ makes no predictions. It never confirms a vulnerability: every state describes
 how well the external evidence supports applicability. "Applicable with strong
 evidence" is not proof that exploitation is possible.
 
-Status: the rules and the decision table are an **assistant proposal** for the
-team to review. Decision D2 is a **team decision** (Nour, 2026-12-21).
+The decision table follows section 6.5 of the approved EASM plan and section
+6.2 of the risk scoring design: **a version match alone is never strong
+evidence**. The curated conditions are an **assistant proposal** for the team to
+review. Decision D2 is a **team decision** (Nour, 2026-12-21).
+
+> `cavie-1.0` (Phase 4) did not follow the plan: it rated a version match with
+> high confidence as "strong", and possible backports as "likely". `cavie-1.1`
+> corrects this. Do not use results produced by `cavie-1.0`.
 
 ## Inputs
 
@@ -31,6 +37,7 @@ snapshot), so the two systems can be compared fairly in the evaluation.
 | CAVIE-VER-03 | version_match | supporting if Vers's version confidence is high, else missing | `version_confidence_{high,medium,low}` |
 | CAVIE-PROD-01 | product_identity | supporting if the alias is curated, missing if it is Vers's guess | `product_curated` / `product_unreviewed` |
 | CAVIE-PLAT-01 | platform_condition | see below | `platform_condition_open` / `platform_mismatch` |
+| CAVIE-COND-01 | configuration / platform_condition | curated condition for this CVE: supporting, contradictory or missing (see below) | `conditions_met` / `condition_open` / `platform_mismatch` |
 | CAVIE-BACKPORT-01 | vendor_backport | missing: the banner names a Linux distribution (fixes may be backported) | `backport_possible` |
 | CAVIE-LEAD-01 | scanner_lead | supporting: a scanner run by Vers reported the same CVE | `scanner_lead` |
 | CAVIE-KB-01 | nvd_status | contradictory: NVD rejected the record | `kb_rejected` |
@@ -47,6 +54,13 @@ compares OS conditions with OS hints in the observation's own evidence
   missing, because conditions from an OR node are alternatives and one we
   cannot see may still hold.
 
+**Curated conditions.** `cavie/conditions.yaml` lists, per CVE, what must be
+true for it to apply (for example "nginx is configured with a resolver" for
+CVE-2021-23017), with the exact words from the NVD description as the basis.
+OS conditions are compared with the observation. Everything else, such as
+modules and server directives, cannot be seen from outside without
+exploitation, so it is recorded as missing evidence.
+
 The word lists are in `rules.yaml` (`os_families`, `distribution_markers`).
 
 ## Decision table (`cavie/rules.yaml`)
@@ -56,8 +70,8 @@ First matching row wins.
 | # | State | Condition |
 | --- | --- | --- |
 | 1 | Not applicable | `kb_rejected` or `platform_mismatch` |
-| 2 | Applicable with strong evidence | `version_in_range` + `version_confidence_high` + `product_curated`, and no `platform_condition_open`, no `backport_possible` |
-| 3 | Likely applicable | `version_in_range`, and not `version_confidence_low` |
+| 2 | Applicable with strong evidence | `version_in_range` + `version_confidence_high` + `product_curated` + `conditions_met`, and nothing open (`condition_open`, `platform_condition_open`, `backport_possible`) |
+| 3 | Likely applicable | `version_in_range` + `version_confidence_high`, and nothing open |
 | 4 | Potentially applicable | `version_in_range` or `version_unbounded` or `scanner_lead` |
 | 5 | Unknown | default |
 
@@ -83,13 +97,13 @@ baseline:
 
 | Technology | Strong | Likely | Potentially | Not applicable |
 | --- | --- | --- | --- | --- |
-| Apache 2.4.49 (banner `(Ubuntu)`) | 0 | 85 | 0 | 3 |
-| nginx 1.18.0 | 31 | 0 | 0 | 0 |
-| PHP 8.1.2 (medium confidence) | 0 | 44 | 1 | 0 |
-| Joomla 4.2.0 | 90 | 0 | 23 | 0 |
-| WordPress 6.4.2 | 4 | 0 | 1 | 0 |
-| OpenSSL 1.1.1k | 49 | 0 | 0 | 0 |
-| **Total** | **174** | **129** | **25** | **3** |
+| Apache 2.4.49 (banner `(Ubuntu)`) | 0 | 0 | 85 | 3 |
+| nginx 1.18.0 | 0 | 28 | 3 | 0 |
+| PHP 8.1.2 (medium confidence) | 0 | 0 | 45 | 0 |
+| Joomla 4.2.0 | 0 | 90 | 23 | 0 |
+| WordPress 6.4.2 | 0 | 4 | 1 | 0 |
+| OpenSSL 1.1.1k | 0 | 49 | 0 | 0 |
+| **Total** | **0** | **171** | **157** | **3** |
 
 Abstentions (Unknown): Drupal (range 9.5.0–9.5.11), Tailwind CSS, Cloudflare.
 
@@ -100,8 +114,13 @@ Examples:
   baseline reports them; CAVIE does not.
 - Joomla's 23 "Potentially applicable" results are the unbounded `*` criteria
   noted in `docs/matching.md`, including 2006–2008 CVEs.
-- Apache stays "Likely", not "Strong", because the Ubuntu banner means fixes
-  may have been backported.
+- Apache is capped at "Potentially" because the Ubuntu banner means fixes may
+  have been backported.
+- nginx CVE-2021-23017 is "Potentially applicable", with the `resolver`
+  directive named as missing evidence. This is the plan's worked example.
+
+"Strong" is empty on purpose. It needs a curated rule whose conditions are all
+visible from outside, and most conditions are not.
 
 These numbers describe CAVIE's output, not its accuracy. Precision, recall,
 F1, false-positive rate and abstention rate need the ground truth set defined
@@ -109,11 +128,8 @@ before the evaluation runs.
 
 ## Limitations (v1)
 
-- **Configuration dependencies** that NVD does not encode (for example
-  CVE-2023-44487 needs HTTP/2 enabled; many Apache CVEs need a specific
-  module) are not checked yet. The `configuration` and `exposure` evidence
-  kinds exist in the contract for this; candidates where they matter can be
-  rated higher than they deserve.
+- **Curated conditions cover 10 CVEs.** Other CVEs that depend on a module or
+  setting can still be rated "Likely" when the version evidence is strong.
 - OS hints come only from the observation's own evidence strings.
 - The decision table is hand-written. Weights and thresholds are judgement
   calls to review with the team, and later to check against the evaluation.

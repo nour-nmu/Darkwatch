@@ -72,25 +72,20 @@ the priority score.
 
 | Band | Findings |
 | --- | --- |
-| Critical | 3 |
-| High | 36 |
-| Medium | 231 |
-| Low | 58 |
-| Informational | 0 |
+| Critical | 0 |
+| High | 2 |
+| Medium | 156 |
+| Low | 168 |
+| Informational | 2 |
 
-Top of the list: two WordPress CVEs and nginx CVE-2023-44487 (Strong, KEV),
-then Apache CVE-2021-41773 / CVE-2021-42013 (CVSS 9.8, KEV, Likely because of
-the Ubuntu banner) at 79.8.
+(Computed with `cavie-1.1`. The numbers in the Phase 5 pull request used
+`cavie-1.0`, which rated applicability too high.)
 
-Two cases that show the limits of v1:
-
-- **CVE-2023-44487** (HTTP/2 Rapid Reset) is Critical on nginx, but it needs
-  HTTP/2 to be enabled, which CAVIE v1 does not check (see `docs/cavie.md`).
-- **CVE-2024-4577** (PHP-CGI) only affects Windows setups with certain
-  locales, but NVD's configuration does not encode Windows, so the OS rule
-  cannot catch it.
-
-These are known v1 gaps for configuration evidence, not scoring errors.
+**To review during tuning.** Apache CVE-2021-41773 (CVSS 9.8, in KEV) scores
+56.3, *Medium*, because its applicability is only "Potentially" (× 0.6). That
+follows the formula, but a known-exploited CVE on an exactly matching version
+may deserve a higher band. Options are a higher "Potentially" multiplier or a
+minimum band for KEV entries. CVSS and KEV are always shown next to the score.
 
 ## Usage
 
