@@ -56,14 +56,17 @@ rules:
 # in platform-condition CPEs (vendor:product prefixes).
 os_families:
   windows:
+    label: Windows
     evidence: ["win32", "win64", "windows", "microsoft-iis"]
     cpe: ["microsoft:windows"]
   linux:
+    label: Linux or Unix
     evidence: ["ubuntu", "debian", "centos", "red hat", "redhat", "rhel", "fedora",
                "rocky", "almalinux", "alpine", "suse", "amazon linux", "linux", "unix"]
     cpe: ["linux:linux_kernel", "canonical:ubuntu_linux", "debian:debian_linux",
           "redhat:enterprise_linux", "fedoraproject:fedora", "opensuse:", "suse:"]
   macos:
+    label: macOS
     evidence: ["darwin", "mac os", "macos"]
     cpe: ["apple:macos", "apple:mac_os_x"]
 

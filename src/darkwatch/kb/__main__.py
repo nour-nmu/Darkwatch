@@ -135,6 +135,7 @@ def main(argv: list[str] | None = None) -> int:
     p_show.add_argument("cve_id")
     p_export = sub.add_parser("export")
     p_export.add_argument("directory", type=Path)
+    p_export.add_argument("--product", action="append", help="only this catalog product")
     p_import = sub.add_parser("import")
     p_import.add_argument("directory", type=Path)
     args = parser.parse_args(argv)
@@ -178,7 +179,12 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "show":
             print(_show(session, args.cve_id))
         elif args.cmd == "export":
-            m = export_snapshot(session, args.directory)
+            pairs = (
+                [pair for key in args.product for pair in get_product(key).nvd_products]
+                if args.product
+                else None
+            )
+            m = export_snapshot(session, args.directory, pairs)
             print(f"snapshot {m.snapshot_id}: {m.cve_count} CVEs, sha256 {m.sha256}")
         elif args.cmd == "import":
             m = import_snapshot(session, args.directory)

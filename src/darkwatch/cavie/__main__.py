@@ -16,14 +16,20 @@ import json
 import sys
 from collections import Counter
 
-from darkwatch.cavie.engine import AssessmentRun, assess_run
+from darkwatch.cavie.engine import AssessmentRun
 from darkwatch.config import load_dotenv
 from darkwatch.contracts import ApplicabilityState, VulnerabilityFinding
 from darkwatch.contracts.finding import RiskBand
 from darkwatch.ingest import IngestError
-from darkwatch.matching.__main__ import add_common_arguments, open_kb, read_report
-from darkwatch.matching.matcher import MatchRun, match_observations
-from darkwatch.scoring import AssetContext, build_findings
+from darkwatch.matching.__main__ import (
+    add_asset_arguments,
+    add_common_arguments,
+    open_kb,
+    read_report,
+)
+from darkwatch.matching.matcher import MatchRun
+from darkwatch.pipeline import run_pipeline
+from darkwatch.scoring import AssetContext
 
 _ORDER = list(ApplicabilityState)
 
@@ -85,8 +91,8 @@ def main(argv: list[str] | None = None) -> int:
         prog="darkwatch-assess", description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
     add_common_arguments(parser)
-    parser.add_argument("--criticality", type=int, choices=(1, 2, 3), default=2)
-    parser.add_argument("--internal", action="store_true", help="asset is not internet-facing")
+    add_asset_arguments(parser)
+    parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     load_dotenv()
 
@@ -97,14 +103,13 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         with open_kb(args.snapshot, args.database_url) as kb:
-            match = match_observations(ingest.observations, kb)
-            run = assess_run(match, ingest, kb)
             asset = AssetContext(criticality=args.criticality, internet_facing=not args.internal)
-            findings = build_findings(run, match, ingest, kb, asset=asset)
+            result = run_pipeline(ingest, kb, asset)
     except RuntimeError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
+    run, findings = result.assessment, result.findings
     if args.json:
         payload = {
             "engine_version": run.engine_version,
@@ -115,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
         }
         print(json.dumps(payload, indent=2))
     else:
-        print(_summary(match, run, findings))
+        print(_summary(result.match, run, findings))
     return 0
 
 

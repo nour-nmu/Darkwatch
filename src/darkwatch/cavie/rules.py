@@ -71,6 +71,7 @@ class DecisionRow:
 class RuleSet:
     version: str
     rule_titles: dict[str, str]
+    os_labels: dict[str, str]
     os_evidence: dict[str, tuple[str, ...]]
     os_cpe: dict[str, tuple[str, ...]]
     distribution_markers: tuple[str, ...]
@@ -129,6 +130,7 @@ def parse_rule_set(data: dict[str, Any], curated: dict[str, Any] | None = None) 
         rule_set = RuleSet(
             version=str(data["version"]),
             rule_titles={k: str(v["title"]) for k, v in data["rules"].items()},
+            os_labels={k: str(v["label"]) for k, v in families.items()},
             os_evidence={k: _words(v["evidence"], k) for k, v in families.items()},
             os_cpe={k: _words(v["cpe"], k) for k, v in families.items()},
             distribution_markers=_words(data["distribution_markers"], "distribution_markers"),

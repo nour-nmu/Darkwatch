@@ -1,0 +1,62 @@
+# Milestone demo (about 10 minutes)
+
+Shows the full path from a scan to a report on lab servers. It runs offline,
+without PostgreSQL. Commands are the same on Windows (use `\` in paths).
+
+**Say this first:** the scans are real Vers output, recorded on 21 December
+2026 against servers we built and ran on 127.0.0.1. They are replayed here; the
+scan itself is not live. See "Live scan" below to change that.
+
+## 1. nginx 1.18.0: matching is not the same as applying (4 min)
+
+```bash
+darkwatch-report demo/scans/t2-nginx-1.18.0.json --host 127.0.0.1 --snapshot demo/kb --detail CVE-2021-23017
+```
+
+Open `reports/t2-nginx-1.18.0.html`.
+
+- 31 CVEs match the version. All 31 are only *Potentially applicable*.
+- Go to **CVE-2021-23017** under "Also in detail". The version is inside the
+  NVD range, but the CVE needs the `resolver` directive, which cannot be seen
+  from outside. The report lists it as missing evidence instead of guessing.
+- "Why this priority" shows every point of the score.
+- CVE-2019-20372 is absent: it was fixed in 1.17.7, before this version.
+
+## 2. Apache httpd 2.4.49: ruling out and prioritizing (3 min)
+
+```bash
+darkwatch-report demo/scans/t1-httpd-2.4.49.json --host 127.0.0.1 --snapshot demo/kb
+```
+
+- 88 CVEs match by version. 3 are **ruled out** because NVD limits them to
+  Windows and the banner says Unix.
+- CVE-2021-41773 comes first: it is in CISA's Known Exploited list.
+
+## 3. Hidden version: an honest Unknown (2 min)
+
+```bash
+darkwatch-report demo/scans/t5-nginx-version-hidden.json --host 127.0.0.1 --snapshot demo/kb
+```
+
+The same nginx with `server_tokens off`. There is no version, so there is one
+Unknown and no CVE list. Dark Watch never invents a version.
+
+## Questions to expect
+
+- **Why is nothing "strong"?** Vers gives a version from a banner medium
+  confidence, and a version alone is never strong evidence.
+- **Is this AI?** No. CAVIE is a set of written evidence rules (`docs/cavie.md`).
+- **How accurate is it?** Not measured yet. That is the evaluation phase.
+
+## Live scan (Linux or WSL, with Docker and the Vers tools)
+
+```bash
+docker compose -f lab/docker-compose.lab.yml up -d
+darkwatch-scan http://127.0.0.1:8082 --vers ../vers/vers --out scans/t2.json
+darkwatch-report scans/t2.json --host 127.0.0.1 --snapshot demo/kb
+docker compose -f lab/docker-compose.lab.yml down
+```
+
+`darkwatch-scan` accepts only loopback addresses. **It has been tested with a
+stand-in for Vers, not yet with the real scanners**, so rehearse it before the
+milestone and keep the recorded scans as the fallback.

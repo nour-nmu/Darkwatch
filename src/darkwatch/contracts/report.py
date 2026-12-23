@@ -1,0 +1,88 @@
+"""AssessmentReport v1: everything one scan produced, ready to render.
+
+The JSON file is this contract. The HTML and PDF reports are views of it, so
+the web dashboard and the PDF can never disagree. It keeps every baseline
+candidate with its CAVIE evaluation, including the excluded ones, plus the
+abstentions and the coverage list: silence must never read as "no
+vulnerabilities".
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Literal, Self
+from uuid import UUID
+
+from pydantic import AwareDatetime, Field, model_validator
+
+from darkwatch.contracts.applicability import (
+    ApplicabilityEvaluation,
+    ApplicabilityState,
+    TechnologyAbstention,
+)
+from darkwatch.contracts.candidate import CandidateMatch
+from darkwatch.contracts.common import Contract, NonEmptyStr
+from darkwatch.contracts.finding import VulnerabilityFinding
+from darkwatch.contracts.observation import CoverageEntry
+
+
+class ReportScan(Contract):
+    """Where the fingerprints came from."""
+
+    target: NonEmptyStr
+    host: NonEmptyStr
+    mode: NonEmptyStr
+    started_at: AwareDatetime | None = None
+    finished_at: AwareDatetime
+    vers_version: NonEmptyStr
+    technologies_seen: int = Field(ge=0)
+
+
+class ReportItem(Contract):
+    """One baseline candidate, its CAVIE evaluation, and its finding if it has one."""
+
+    technology: NonEmptyStr
+    version: NonEmptyStr
+    description: str = Field(default="", description="NVD description, unchanged.")
+    kev_added: date | None = Field(default=None, description="Date added to CISA KEV, from NVD.")
+    candidate: CandidateMatch
+    evaluation: ApplicabilityEvaluation
+    finding: VulnerabilityFinding | None = Field(description="None when Not applicable.")
+
+    @model_validator(mode="after")
+    def _belongs_together(self) -> Self:
+        if self.evaluation.candidate_id != self.candidate.candidate_id:
+            raise ValueError("evaluation and candidate do not belong together")
+        excluded = self.evaluation.state is ApplicabilityState.NOT_APPLICABLE
+        if excluded != (self.finding is None):
+            raise ValueError("exactly the Not applicable candidates have no finding")
+        if self.finding and self.finding.evaluation_id != self.evaluation.evaluation_id:
+            raise ValueError("finding and evaluation do not belong together")
+        return self
+
+
+class AssessmentReport(Contract):
+    contract: Literal["AssessmentReport"] = "AssessmentReport"
+    contract_version: Literal["1.0"] = "1.0"
+
+    report_id: UUID
+    organization_id: UUID
+    asset_id: UUID
+    scan_id: UUID
+    generated_at: AwareDatetime
+
+    scan: ReportScan
+    asset_criticality: int = Field(ge=1, le=3)
+    internet_facing: bool
+
+    kb_snapshot_id: NonEmptyStr
+    kb_as_of: AwareDatetime | None = Field(
+        description="When the NVD data was last synced or frozen. None if not recorded."
+    )
+    matcher_version: NonEmptyStr
+    engine_version: NonEmptyStr
+    formula_version: int = Field(ge=1)
+
+    items: tuple[ReportItem, ...] = Field(description="Highest priority first, excluded last.")
+    abstentions: tuple[TechnologyAbstention, ...]
+    coverage: tuple[CoverageEntry, ...] = Field(description="Technologies not checked, and why.")
