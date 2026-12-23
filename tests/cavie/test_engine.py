@@ -260,6 +260,7 @@ def test_cli(
     data = json.loads(capsys.readouterr().out)
     assert len(data["evaluations"]) == 3
     assert len(data["abstentions"]) == 3
+    assert data["findings"][0]["cve_id"] == "CVE-2021-41773"
 
 
 def test_abstention_contract_rules(sample_ingest: IngestResult) -> None:
