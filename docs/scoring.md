@@ -67,19 +67,19 @@ the priority score.
 ## Results on the real knowledge base
 
 `darkwatch-assess tests/fixtures/vers/sample-output.json`, KB
-`nvd-83c78434b9f848b2`, default asset (criticality 2, internet-facing):
-328 findings (331 candidates minus 3 Not applicable).
+`nvd-0e65f786157585f9`, default asset (criticality 2, internet-facing):
+327 findings (330 candidates minus 3 Not applicable).
 
 | Band | Findings |
 | --- | --- |
 | Critical | 0 |
 | High | 2 |
-| Medium | 156 |
-| Low | 168 |
+| Medium | 144 |
+| Low | 179 |
 | Informational | 2 |
 
-(Computed with `cavie-1.1`. The numbers in the Phase 5 pull request used
-`cavie-1.0`, which rated applicability too high.)
+(Computed with `cavie-1.2`. Earlier pull requests show higher numbers, because
+older rule sets rated applicability too high.)
 
 **To review during tuning.** Apache CVE-2021-41773 (CVSS 9.8, in KEV) scores
 56.3, *Medium*, because its applicability is only "Potentially" (× 0.6). That

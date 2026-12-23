@@ -22,6 +22,11 @@ review. Decision D2 is a **team decision** (Nour, 2026-12-21).
 > `cavie-1.0` (Phase 4) did not follow the plan: it rated a version match with
 > high confidence as "strong", and possible backports as "likely". `cavie-1.1`
 > corrects this. Do not use results produced by `cavie-1.0`.
+>
+> `cavie-1.2` came out of a full review. It no longer treats a general banner as
+> proof of a specific system, it sees Windows-only editions, and it names
+> optional modules as missing evidence. Results from `cavie-1.1` rate some CVEs
+> too high.
 
 ## Inputs
 
@@ -38,21 +43,28 @@ snapshot), so the two systems can be compared fairly in the evaluation.
 | CAVIE-PROD-01 | product_identity | supporting if the alias is curated, missing if it is Vers's guess | `product_curated` / `product_unreviewed` |
 | CAVIE-PLAT-01 | platform_condition | see below | `platform_condition_open` / `platform_mismatch` |
 | CAVIE-COND-01 | configuration / platform_condition | curated condition for this CVE: supporting, contradictory or missing (see below) | `conditions_met` / `condition_open` / `platform_mismatch` |
+| CAVIE-COND-02 | configuration | missing: no curated entry, but the NVD text names an optional module (`ngx_*_module`, `mod_*`) or HTTP/2, HTTP/3 | `condition_open` |
 | CAVIE-BACKPORT-01 | vendor_backport | missing: the banner names a Linux distribution (fixes may be backported) | `backport_possible` |
 | CAVIE-LEAD-01 | scanner_lead | supporting: a scanner run by Vers reported the same CVE | `scanner_lead` |
 | CAVIE-KB-01 | nvd_status | contradictory: NVD rejected the record | `kb_rejected` |
 
-**Platform conditions.** NVD sometimes says a CVE applies only together with
-another product, usually an operating system (an AND configuration). CAVIE
-compares OS conditions with OS hints in the observation's own evidence
-(`(Ubuntu)`, `(Win64)`, ...). It is deliberately conservative:
+**Platform conditions.** NVD limits some CVEs to a platform in one of two ways:
+another product in an AND configuration, or an edition inside the matched
+criterion itself (`...:2.2.2:*:win32:...`). CAVIE compares both with the OS named
+in the server banner (`(Ubuntu)`, `(Win64)`, ...). It is deliberately
+conservative:
 
-- every condition is an OS condition and all contradict the observation →
-  contradictory → **Not applicable**;
-- every condition matches the observation → supporting;
-- anything else (no OS hint, a non-OS condition such as a database, a mix) →
-  missing, because conditions from an OR node are alternatives and one we
-  cannot see may still hold.
+- every way NVD lists for the CVE to apply names an OS that contradicts the
+  banner → contradictory → **Not applicable**. NVD configurations are
+  alternatives, so one that still fits keeps the CVE open;
+- every condition matches the banner → supporting;
+- anything else (no OS in the banner, a non-OS condition such as a database, a
+  mix) → missing.
+
+What a banner says is taken literally. `(Unix)` rules out Windows, but does not
+show whether the system is Linux or macOS. `(Fedora)` does not support a CVE that
+NVD lists for Ubuntu. OS words are read only from response headers and service
+banners, never from script names or certificate issuers.
 
 **Curated conditions.** `cavie/conditions.yaml` lists, per CVE, what must be
 true for it to apply (for example "nginx is configured with a resolver" for
@@ -61,7 +73,8 @@ OS conditions are compared with the observation. Everything else, such as
 modules and server directives, cannot be seen from outside without
 exploitation, so it is recorded as missing evidence.
 
-The word lists are in `rules.yaml` (`os_families`, `distribution_markers`).
+The word lists are in `rules.yaml` (`os_families`,
+`distributions`, `optional_features`).
 
 ## Decision table (`cavie/rules.yaml`)
 
@@ -92,18 +105,18 @@ negatives. Products that cannot be identified at all stay on the coverage list.
 ## Results on the real knowledge base
 
 `darkwatch-assess` on `tests/fixtures/vers/sample-output.json`, KB
-`nvd-83c78434b9f848b2` (7 products, 3,015 CVEs), same 331 candidates as the
-baseline:
+`nvd-0e65f786157585f9` (7 products, 3,015 CVEs, synced 2026-12-23), same 330
+candidates as the baseline:
 
 | Technology | Strong | Likely | Potentially | Not applicable |
 | --- | --- | --- | --- | --- |
-| Apache 2.4.49 (banner `(Ubuntu)`) | 0 | 0 | 85 | 3 |
-| nginx 1.18.0 | 0 | 28 | 3 | 0 |
+| Apache 2.4.49 (banner `(Ubuntu)`) | 0 | 0 | 84 | 3 |
+| nginx 1.18.0 | 0 | 8 | 23 | 0 |
 | PHP 8.1.2 (medium confidence) | 0 | 0 | 45 | 0 |
-| Joomla 4.2.0 | 0 | 90 | 23 | 0 |
+| Joomla 4.2.0 | 0 | 89 | 24 | 0 |
 | WordPress 6.4.2 | 0 | 4 | 1 | 0 |
 | OpenSSL 1.1.1k | 0 | 49 | 0 | 0 |
-| **Total** | **0** | **171** | **157** | **3** |
+| **Total** | **0** | **150** | **177** | **3** |
 
 Abstentions (Unknown): Drupal (range 9.5.0–9.5.11), Tailwind CSS, Cloudflare.
 
@@ -112,10 +125,12 @@ Examples:
 - The 3 Apache "Not applicable" results (CVE-2022-28330, CVE-2024-40898,
   CVE-2024-43394) are Windows-only in NVD, and the banner says Ubuntu. The
   baseline reports them; CAVIE does not.
-- Joomla's 23 "Potentially applicable" results are the unbounded `*` criteria
+- 23 of Joomla's 24 "Potentially applicable" results are the unbounded `*` criteria
   noted in `docs/matching.md`, including 2006–2008 CVEs.
 - Apache is capped at "Potentially" because the Ubuntu banner means fixes may
   have been backported.
+- 20 nginx CVEs moved from "Likely" to "Potentially" in `cavie-1.2`, because
+  they need a module or HTTP/2 that cannot be seen from outside.
 - nginx CVE-2021-23017 is "Potentially applicable", with the `resolver`
   directive named as missing evidence. This is the plan's worked example.
 
@@ -128,8 +143,11 @@ before the evaluation runs.
 
 ## Limitations (v1)
 
-- **Curated conditions cover 10 CVEs.** Other CVEs that depend on a module or
-  setting can still be rated "Likely" when the version evidence is strong.
+- **Curated conditions cover 18 CVEs.** CAVIE-COND-02 catches others only when the
+  NVD text names the module in a known form. A CVE that needs a setting described
+  in other words can still be rated "Likely".
+- CAVIE-COND-02 reads words, not meaning: it also fires when the text mentions a
+  module that is not a requirement. It can only lower a rating to "Potentially".
 - OS hints come only from the observation's own evidence strings.
 - The decision table is hand-written. Weights and thresholds are judgement
   calls to review with the team, and later to check against the evaluation.

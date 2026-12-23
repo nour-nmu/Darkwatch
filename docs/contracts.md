@@ -41,7 +41,8 @@ confused with "not checked".
 A candidate CVE: the observed CPE falls inside a vulnerable NVD match
 criterion. It is **not** a confirmed vulnerability and carries no verdict. It
 records the exact NVD criterion (`matchCriteriaId`, version bounds), where it
-sits in the configuration tree, any AND-ed platform conditions, and the
+sits in the configuration tree, any AND-ed platform conditions, the other
+criteria that also matched when all of them have conditions, and the
 knowledge base snapshot used. The evaluation baseline is the set of
 CandidateMatch records with no applicability step.
 

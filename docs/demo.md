@@ -28,7 +28,7 @@ Open `reports/t2-nginx-1.18.0.html`.
 darkwatch-report demo/scans/t1-httpd-2.4.49.json --host 127.0.0.1 --snapshot demo/kb
 ```
 
-- 88 CVEs match by version. 3 are **ruled out** because NVD limits them to
+- 87 CVEs match by version. 3 are **ruled out** because NVD limits them to
   Windows and the banner says Unix.
 - CVE-2021-41773 comes first: it is in CISA's Known Exploited list.
 
@@ -57,6 +57,11 @@ darkwatch-report scans/t2.json --host 127.0.0.1 --snapshot demo/kb
 docker compose -f lab/docker-compose.lab.yml down
 ```
 
-`darkwatch-scan` accepts only loopback addresses. **It has been tested with a
-stand-in for Vers, not yet with the real scanners**, so rehearse it before the
-milestone and keep the recorded scans as the fallback.
+`darkwatch-scan` accepts only loopback addresses. It was run on 2026-12-23
+with real httpx, WhatWeb, Retire.js and nuclei against a stock nginx 1.24.0
+serving jQuery 3.6.1: both versions were read correctly in 16 seconds. **It has
+not been run against the two lab containers above**, which need Docker, so
+rehearse it before the milestone and keep the recorded scans as the fallback.
+
+If the scanners are not on your `PATH`, add `--tools DIR`. nuclei finds its
+templates in `~/nuclei-templates`; use `--tool-home DIR` if they are elsewhere.

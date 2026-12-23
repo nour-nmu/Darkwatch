@@ -74,11 +74,14 @@ darkwatch-kb show CVE-2021-23017
 
 - The client queries NVD with `virtualMatchString=cpe:2.3:a:<vendor>:<product>`
   for each catalog entry, 2,000 results per page, and stops with an error if
-  `totalResults` changes during pagination.
+  `totalResults` changes during pagination or a page is empty before the end.
 - It retries on network errors, HTTP 403/429 (NVD's rate-limit answers) and
   5xx, with exponential backoff. Other errors stop the run.
 - Writes are idempotent. A record with the same SHA-256 is skipped, and a
   changed record replaces its old rows completely.
+- A full sync also re-reads stored CVEs that NVD no longer lists for a product.
+  NVD removes the products of a rejected CVE, so the normal query never returns it
+  again. `--incremental` does not check this; run a full sync now and then.
 - Every run is recorded. A failed run is marked `failed` with its error, keeps
   what it already committed, and can safely be re-run.
 - The API key goes in the `apiKey` header. It never appears in URLs or logs.
@@ -127,6 +130,8 @@ darkwatch-kb import snapshots/2026-03-14   # into a fresh, migrated database
 - The snapshot ID comes from the content (`nvd-` plus a hash of every CVE ID
   and record hash). The same data always gives the same ID and the same file
   bytes.
+- The manifest records `data_as_of`, the date NVD was read: the oldest successful
+  sync among the exported products. Reports print this date.
 - Import checks the file's SHA-256 against the manifest, refuses a non-empty
   database, and checks that the loaded KB reproduces the snapshot ID.
 - Checked on the real data: export, then import into an empty database, gave

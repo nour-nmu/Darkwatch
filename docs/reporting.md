@@ -30,7 +30,12 @@ The JSON file is the record: an `AssessmentReport`
 | Ruled out | CVEs that matched by version but do not apply, with the reason |
 | Unknown | technologies CAVIE abstained on (decision D2) |
 | Not checked | detected technologies that could not be looked up, with the reason |
+| Reported by scanners, not matched | CVE IDs that Retire.js or WPScan reported but the knowledge base did not match. Leads to review, never scored |
 | All findings | every scored CVE |
+
+CVEs whose NVD version could not be compared with the observed one are listed too.
+The report prints when the data was read from NVD, not when the snapshot was
+exported.
 
 Ruled-out, Unknown and unchecked items are always shown, so a short list of
 findings cannot be mistaken for a clean result.
