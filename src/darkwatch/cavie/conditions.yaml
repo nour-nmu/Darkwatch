@@ -32,6 +32,9 @@ conditions:
   CVE-2021-23017:
     - needs: nginx is configured with a resolver (the "resolver" directive)
       basis: A security issue in nginx resolver was identified
+  CVE-2019-20372:
+    - needs: nginx uses certain error_page configurations and sits behind a load balancer
+      basis: with certain error_page configurations
   CVE-2022-41741:
     - needs: the ngx_http_mp4_module is built in and the "mp4" directive is used
       basis: when the mp4 directive is used in the configuration file
@@ -47,3 +50,24 @@ conditions:
       os: windows
     - needs: PHP runs in CGI mode under an affected Windows code page
       basis: if the system is set up to use certain code pages
+  CVE-2014-0160:
+    - needs: OpenSSL is built with the TLS heartbeat extension
+      basis: do not properly handle Heartbeat Extension packets
+  CVE-2022-3602:
+    - needs: the application verifies X.509 certificates that an attacker can supply
+      basis: A buffer overrun can be triggered in X.509 certificate verification
+  CVE-2022-21661:
+    - needs: a plugin or theme passes untrusted input to WP_Query
+      basis: through plugins or themes that use it in a certain way
+  CVE-2023-23752:
+    - needs: the Joomla web services API is reachable
+      basis: allows unauthorized access to webservice endpoints
+  CVE-2020-11022:
+    - needs: the site passes untrusted HTML to a jQuery DOM manipulation method
+      basis: passing HTML from untrusted sources
+  CVE-2020-11023:
+    - needs: the site passes untrusted HTML with option elements to a jQuery DOM manipulation method
+      basis: passing HTML containing <option> elements from untrusted sources
+  CVE-2019-11358:
+    - needs: the site deep-copies untrusted objects with jQuery.extend
+      basis: If an unsanitized source object contained an enumerable __proto__ property

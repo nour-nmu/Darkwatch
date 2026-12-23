@@ -1,5 +1,27 @@
 {
   "$defs": {
+    "AlternativeMatch": {
+      "additionalProperties": false,
+      "description": "Another NVD criterion of the same CVE that also covers the observation.\n\nAlternatives are joined by OR: the CVE is ruled out only if all of them are.",
+      "properties": {
+        "matched": {
+          "$ref": "#/$defs/MatchedCriterion"
+        },
+        "platform_conditions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PlatformCondition"
+          },
+          "title": "Platform Conditions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "matched"
+      ],
+      "title": "AlternativeMatch",
+      "type": "object"
+    },
     "ApplicabilityEvaluation": {
       "additionalProperties": false,
       "description": "CAVIE's verdict on one CandidateMatch (contract v1, tightened revision).",
@@ -122,6 +144,15 @@
       "additionalProperties": false,
       "description": "A candidate CVE for one observation (contract v1). Not a confirmed vulnerability.",
       "properties": {
+        "alternatives": {
+          "default": [],
+          "description": "Other matching criteria. Listed only when `matched` is conditional.",
+          "items": {
+            "$ref": "#/$defs/AlternativeMatch"
+          },
+          "title": "Alternatives",
+          "type": "array"
+        },
         "candidate_id": {
           "format": "uuid",
           "title": "Candidate Id",
@@ -832,6 +863,50 @@
       "title": "RiskScore",
       "type": "object"
     },
+    "SourceReportedLead": {
+      "additionalProperties": false,
+      "description": "CVE ids a scanner reported that did not match the knowledge base. Never a finding.",
+      "properties": {
+        "ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Ids",
+          "type": "array"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "technology": {
+          "minLength": 1,
+          "title": "Technology",
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "required": [
+        "technology",
+        "source",
+        "ids"
+      ],
+      "title": "SourceReportedLead",
+      "type": "object"
+    },
     "TechnologyAbstention": {
       "additionalProperties": false,
       "description": "CAVIE abstains once for a known product whose version is not usable (D2).\n\nThe product is identified, so it is not silently \"not checked\", but no CVE\nis listed for it: every CVE of the product would match, which says nothing.\nThe state is always Unknown and names the missing evidence.",
@@ -962,6 +1037,38 @@
         "evaluated_at"
       ],
       "title": "TechnologyAbstention",
+      "type": "object"
+    },
+    "UncomparedCves": {
+      "additionalProperties": false,
+      "description": "CVEs whose NVD version could not be ordered against the observed one.",
+      "properties": {
+        "cve_ids": {
+          "items": {
+            "pattern": "^CVE-\\d{4}-\\d{4,}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Cve Ids",
+          "type": "array"
+        },
+        "technology": {
+          "minLength": 1,
+          "title": "Technology",
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "technology",
+        "version",
+        "cve_ids"
+      ],
+      "title": "UncomparedCves",
       "type": "object"
     },
     "VersionBounds": {
@@ -1234,6 +1341,15 @@
       "title": "Matcher Version",
       "type": "string"
     },
+    "not_compared": {
+      "default": [],
+      "description": "CVEs left undecided because a version could not be ordered.",
+      "items": {
+        "$ref": "#/$defs/UncomparedCves"
+      },
+      "title": "Not Compared",
+      "type": "array"
+    },
     "organization_id": {
       "format": "uuid",
       "title": "Organization Id",
@@ -1251,6 +1367,15 @@
       "format": "uuid",
       "title": "Scan Id",
       "type": "string"
+    },
+    "unmatched_leads": {
+      "default": [],
+      "description": "Scanner-reported ids without a match, for analyst review.",
+      "items": {
+        "$ref": "#/$defs/SourceReportedLead"
+      },
+      "title": "Unmatched Leads",
+      "type": "array"
     }
   },
   "required": [

@@ -21,7 +21,7 @@ from darkwatch.contracts.applicability import (
     TechnologyAbstention,
 )
 from darkwatch.contracts.candidate import CandidateMatch
-from darkwatch.contracts.common import Contract, NonEmptyStr
+from darkwatch.contracts.common import Contract, CveId, NonEmptyStr
 from darkwatch.contracts.finding import VulnerabilityFinding
 from darkwatch.contracts.observation import CoverageEntry
 
@@ -36,6 +36,23 @@ class ReportScan(Contract):
     finished_at: AwareDatetime
     vers_version: NonEmptyStr
     technologies_seen: int = Field(ge=0)
+
+
+class SourceReportedLead(Contract):
+    """CVE ids a scanner reported that did not match the knowledge base. Never a finding."""
+
+    technology: NonEmptyStr
+    version: str | None = None
+    source: NonEmptyStr
+    ids: tuple[NonEmptyStr, ...] = Field(min_length=1)
+
+
+class UncomparedCves(Contract):
+    """CVEs whose NVD version could not be ordered against the observed one."""
+
+    technology: NonEmptyStr
+    version: NonEmptyStr
+    cve_ids: tuple[CveId, ...] = Field(min_length=1)
 
 
 class ReportItem(Contract):
@@ -86,3 +103,9 @@ class AssessmentReport(Contract):
     items: tuple[ReportItem, ...] = Field(description="Highest priority first, excluded last.")
     abstentions: tuple[TechnologyAbstention, ...]
     coverage: tuple[CoverageEntry, ...] = Field(description="Technologies not checked, and why.")
+    unmatched_leads: tuple[SourceReportedLead, ...] = Field(
+        default=(), description="Scanner-reported ids without a match, for analyst review."
+    )
+    not_compared: tuple[UncomparedCves, ...] = Field(
+        default=(), description="CVEs left undecided because a version could not be ordered."
+    )

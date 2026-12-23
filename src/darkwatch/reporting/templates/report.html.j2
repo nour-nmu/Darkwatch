@@ -166,6 +166,21 @@ a { color:#1a5a96; }
 {% else %}
 <p>Every technology the scan detected was checked.</p>
 {% endif %}
+{% for u in report.not_compared %}
+<p>{{ u.technology }} {{ u.version }}: the version could not be compared with what NVD lists for {{ u.cve_ids | join(", ") }}.</p>
+{% endfor %}
+
+{% if report.unmatched_leads %}
+<h2>Reported by scanners, not matched</h2>
+<p>A scanning tool named these ids, but they did not match our NVD data for a product we check. They are leads to review, not findings, and have no score.</p>
+<table>
+<thead><tr><th>Technology</th><th>Reported by</th><th>Ids</th></tr></thead>
+<tbody>
+{% for l in report.unmatched_leads %}
+<tr><td>{{ l.technology }}{% if l.version %} {{ l.version }}{% endif %}</td><td>{{ l.source }}</td><td>{{ l.ids | join(", ") }}</td></tr>
+{% endfor %}
+</tbody></table>
+{% endif %}
 
 {% if findings | length > detailed | length %}
 <h2>All {{ findings | length }} findings</h2>

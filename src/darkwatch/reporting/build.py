@@ -6,11 +6,33 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from darkwatch.contracts import AssessmentReport, ReportItem, ReportScan
+from darkwatch.contracts.report import SourceReportedLead, UncomparedCves
 from darkwatch.ingest import ScanContext
 from darkwatch.kb.source import VulnKnowledgeSource
 from darkwatch.matching.matcher import MATCHER_VERSION
 from darkwatch.pipeline import PipelineResult
 from darkwatch.scoring import FORMULA_VERSION
+
+
+def _unmatched_leads(result: PipelineResult) -> tuple[SourceReportedLead, ...]:
+    """Scanner-reported ids with no candidate for the same technology, merged per source."""
+    observations = {o.observation_id: o for o in result.ingest.observations}
+    matched = {
+        (observations[c.observation_id].technology.casefold(), c.cve_id)
+        for c in result.match.candidates
+    }
+    grouped: dict[tuple[str, str | None, str], dict[str, None]] = {}
+    for lead in result.ingest.scanner_leads:
+        # A scanner gives one advisory several ids (CVE and GHSA). The CVE ids are enough.
+        ids = lead.cve_ids or lead.other_ids
+        left = [i for i in ids if (lead.technology.casefold(), i) not in matched]
+        if left:
+            key = (lead.technology, lead.version, lead.source)
+            grouped.setdefault(key, {}).update(dict.fromkeys(left))
+    return tuple(
+        SourceReportedLead(technology=technology, version=version, source=source, ids=tuple(ids))
+        for (technology, version, source), ids in grouped.items()
+    )
 
 
 def build_report(
@@ -69,4 +91,14 @@ def build_report(
         items=tuple(items),
         abstentions=tuple(result.assessment.abstentions),
         coverage=tuple([*result.ingest.coverage, *result.match.coverage]),
+        unmatched_leads=_unmatched_leads(result),
+        not_compared=tuple(
+            UncomparedCves(
+                technology=r.observation.technology,
+                version=r.observation.version or "",
+                cve_ids=tuple(r.undecidable_cves),
+            )
+            for r in result.match.results
+            if r.undecidable_cves
+        ),
     )

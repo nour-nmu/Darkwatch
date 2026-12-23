@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -12,7 +13,7 @@ from pydantic import ValidationError
 
 from darkwatch.contracts import ApplicabilityState, AssessmentReport
 from darkwatch.contracts.observation import ObservedEvidence
-from darkwatch.ingest import IngestResult
+from darkwatch.ingest import IngestResult, ScannerLead
 from darkwatch.kb.source import InMemoryKbSource
 from darkwatch.matching.__main__ import demo_context
 from darkwatch.pipeline import run_pipeline
@@ -171,3 +172,49 @@ def test_demo_manifest_matches_its_records() -> None:
     assert InMemoryKbSource(records).snapshot_id == manifest.snapshot_id
     assert len(records) == manifest.cve_count
     assert json.loads((DEMO / "kb/snapshot.json").read_text("utf-8"))["cve_count"] == 430
+
+
+def test_unmatched_scanner_leads_are_listed_not_scored(
+    sample_ingest: IngestResult, fixture_kb: InMemoryKbSource
+) -> None:
+    """Risk design, section 5: a lead with no match is for review, never a finding."""
+
+    def lead(technology: str, cves: tuple[str, ...], other: tuple[str, ...] = ()) -> ScannerLead:
+        scan = demo_context("example.com")
+        return ScannerLead(
+            organization_id=scan.organization_id,
+            scan_id=scan.scan_id,
+            technology=technology,
+            version="3.3.6",
+            source="retire",
+            cve_ids=cves,
+            other_ids=other,
+        )
+
+    leads = [
+        lead("Nginx", ("CVE-2021-23017",)),  # already a candidate
+        lead("Bootstrap", ("CVE-2018-14041",), ("GHSA-pj7m-g53m-7638",)),
+        lead("Bootstrap", ("CVE-2018-14041", "CVE-2019-8331")),
+    ]
+    ingest = replace(sample_ingest, scanner_leads=leads)
+    result = run_pipeline(ingest, fixture_kb)
+    report = build_report(result, fixture_kb, demo_context("example.com"))
+    (left,) = report.unmatched_leads
+    assert (left.technology, left.ids) == ("Bootstrap", ("CVE-2018-14041", "CVE-2019-8331"))
+    assert "CVE-2018-14041" not in {i.evaluation.cve_id for i in report.items}
+    assert "leads to review, not findings" in render_html(report)
+
+
+def test_uncompared_cves_are_shown(
+    sample_ingest: IngestResult, fixture_kb: InMemoryKbSource
+) -> None:
+    result = run_pipeline(sample_ingest, fixture_kb)
+    result.match.results[0].undecidable_cves.append("CVE-2000-0001")
+    html = render_html(build_report(result, fixture_kb, demo_context("example.com")))
+    assert "could not be compared" in html
+    assert "CVE-2000-0001" in html
+
+
+def test_unknown_detail_id_is_reported(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _demo_report("t2-nginx-1.18.0", tmp_path, "--detail", "CVE-1999-0001")
+    assert "no finding to detail for: CVE-1999-0001" in capsys.readouterr().err

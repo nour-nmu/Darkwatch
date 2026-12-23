@@ -17,17 +17,18 @@ from uuid import UUID, uuid4
 
 from darkwatch.contracts import CandidateMatch, CoverageEntry, TechnologyObservation
 from darkwatch.contracts.candidate import (
+    AlternativeMatch,
     ConfigurationPath,
     MatchedCriterion,
     PlatformCondition,
     VersionBounds,
 )
 from darkwatch.kb.source import KbMatch, VulnKnowledgeSource
-from darkwatch.matching.evaluator import ObservedProduct, evaluate_cve
+from darkwatch.matching.evaluator import ConfigurationHit, ObservedProduct, evaluate_cve
 from darkwatch.matching.normalize import MappedProduct, ProductNormalizer
 from darkwatch.matching.version import is_comparable
 
-MATCHER_VERSION = "baseline-1.0"
+MATCHER_VERSION = "baseline-1.1"
 
 
 @dataclass
@@ -57,6 +58,26 @@ def _bounds(m: KbMatch) -> VersionBounds:
         start_excluding=m.start_excluding,
         end_including=m.end_including,
         end_excluding=m.end_excluding,
+    )
+
+
+def _criterion(hit: ConfigurationHit) -> MatchedCriterion:
+    return MatchedCriterion(
+        criteria=hit.match.criteria,
+        match_criteria_id=UUID(hit.match.match_criteria_id),
+        bounds=_bounds(hit.match),
+    )
+
+
+def _platform_conditions(hit: ConfigurationHit) -> tuple[PlatformCondition, ...]:
+    return tuple(
+        PlatformCondition(
+            criteria=m.criteria,
+            match_criteria_id=UUID(m.match_criteria_id),
+            negate=negated,
+            bounds=_bounds(m),
+        )
+        for m, negated in hit.conditions
     )
 
 
@@ -111,11 +132,7 @@ def match_observations(
                     cve_id=cve_id,
                     observed_cpe23=obs.cpe.cpe23 or "",
                     product_mapping=mapping.confidence,
-                    matched=MatchedCriterion(
-                        criteria=hit.match.criteria,
-                        match_criteria_id=UUID(hit.match.match_criteria_id),
-                        bounds=_bounds(hit.match),
-                    ),
+                    matched=_criterion(hit),
                     path=ConfigurationPath(
                         configuration_index=hit.configuration.index,
                         node_index=hit.node.index,
@@ -124,14 +141,13 @@ def match_observations(
                         else "OR",
                         node_operator="AND" if hit.node.operator == "AND" else "OR",
                     ),
-                    platform_conditions=tuple(
-                        PlatformCondition(
-                            criteria=m.criteria,
-                            match_criteria_id=UUID(m.match_criteria_id),
-                            negate=negated,
-                            bounds=_bounds(m),
+                    platform_conditions=_platform_conditions(hit),
+                    alternatives=tuple(
+                        AlternativeMatch(
+                            matched=_criterion(other),
+                            platform_conditions=_platform_conditions(other),
                         )
-                        for m, negated in hit.conditions
+                        for other in evaluation.alternatives
                     ),
                     kb_snapshot_id=kb.snapshot_id,
                     matcher_version=MATCHER_VERSION,

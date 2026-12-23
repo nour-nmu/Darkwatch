@@ -18,6 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 
+from darkwatch.contracts.common import cpe23_qualifiers
 from darkwatch.kb.source import KbConfiguration, KbCveRecord, KbMatch, KbNode
 from darkwatch.matching.version import UncomparableVersionError, compare
 
@@ -96,6 +97,17 @@ class ConfigurationHit:
     match: KbMatch
     conditions: tuple[tuple[KbMatch, bool], ...]  # (criterion, node negated) that must also hold
 
+    @property
+    def constraints(self) -> int:
+        """How much else must be true: AND conditions plus edition/target qualifiers."""
+        return len(self.conditions) + len(cpe23_qualifiers(self.match.criteria))
+
+    @property
+    def unbounded(self) -> bool:
+        m = self.match
+        bounds = (m.start_including, m.start_excluding, m.end_including, m.end_excluding)
+        return m.version == _ANY and not any(bounds)
+
 
 @dataclass
 class CveEvaluation:
@@ -106,10 +118,30 @@ class CveEvaluation:
 
     @property
     def best_hit(self) -> ConfigurationHit | None:
-        """The hit needing the fewest extra conditions (an unconditional one if any)."""
+        """The hit with the fewest constraints, then the one with a real version range."""
         if not self.hits:
             return None
-        return min(self.hits, key=lambda h: (len(h.conditions), h.configuration.index))
+        return min(self.hits, key=lambda h: (h.constraints, h.unbounded, h.configuration.index))
+
+    @property
+    def alternatives(self) -> list[ConfigurationHit]:
+        """The other hits, one per distinct set of constraints.
+
+        Empty when the best hit is unconditional: nothing else can matter then.
+        """
+        best = self.best_hit
+        if best is None or best.constraints == 0:
+            return []
+        distinct = {_constraint_key(h): h for h in reversed(self.hits)}
+        distinct.pop(_constraint_key(best), None)
+        return list(reversed(distinct.values()))
+
+
+def _constraint_key(hit: ConfigurationHit) -> tuple[object, ...]:
+    return (
+        cpe23_qualifiers(hit.match.criteria),
+        frozenset((m.criteria, negated) for m, negated in hit.conditions),
+    )
 
 
 def evaluate_cve(record: KbCveRecord, observed: ObservedProduct) -> CveEvaluation:
@@ -130,7 +162,6 @@ def evaluate_cve(record: KbCveRecord, observed: ObservedProduct) -> CveEvaluatio
                     result.skipped_negated += 1
                     continue
                 result.hits.append(ConfigurationHit(conf, node, m, _conditions(conf, node, m)))
-                break  # one hit per node is enough
     return result
 
 

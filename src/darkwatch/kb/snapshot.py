@@ -26,6 +26,7 @@ from typing import Any
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
+from darkwatch.kb.catalog import MVP_CATALOG
 from darkwatch.kb.models import KbCpeMatch, KbCve, KbSyncRun
 from darkwatch.kb.store import canonical_json, write_cve
 
@@ -38,6 +39,7 @@ class SnapshotManifest:
     created_at: str
     sync_run_ids: list[int]
     data_file: str
+    data_as_of: str | None = None  # when NVD was read, not when the file was written
 
     def to_json(self) -> str:
         return json.dumps(self.__dict__, indent=2) + "\n"
@@ -55,6 +57,23 @@ def kb_fingerprint(session: Session) -> str:
     """Content id of the live KB: changes whenever any CVE record changes."""
     rows = session.execute(select(KbCve.cve_id, KbCve.raw_sha256))
     return fingerprint((cve_id, digest) for cve_id, digest in rows)
+
+
+def data_as_of(session: Session) -> datetime | None:
+    """The date the whole KB is current to: the oldest of the products' last syncs."""
+    synced: dict[str, datetime] = {}
+    runs = select(KbSyncRun).where(KbSyncRun.status == "succeeded").order_by(KbSyncRun.id.desc())
+    for run in session.scalars(runs):
+        if "snapshot_id" in run.scope:  # everything not synced since is as old as the snapshot
+            stamp = run.scope.get("data_as_of")
+            if not stamp:
+                return None
+            return min([datetime.fromisoformat(stamp), *synced.values()])
+        for key in run.scope.get("products", []):
+            synced.setdefault(key, run.started_at)
+        if len(synced) == len(MVP_CATALOG):
+            break
+    return min(synced.values(), default=None)
 
 
 def read_snapshot_records(directory: Path) -> tuple[SnapshotManifest, list[dict[str, Any]]]:
@@ -94,6 +113,7 @@ def export_snapshot(
     data = buffer.getvalue()
     data_path.write_bytes(data)
 
+    as_of = data_as_of(session)
     runs = sorted(session.scalars(select(rows.c.sync_run_id).distinct()).all())
     manifest = SnapshotManifest(
         snapshot_id=fingerprint(
@@ -105,6 +125,7 @@ def export_snapshot(
         created_at=datetime.now(UTC).isoformat(),
         sync_run_ids=list(runs),
         data_file=data_path.name,
+        data_as_of=as_of.isoformat() if as_of else None,
     )
     (directory / "snapshot.json").write_text(manifest.to_json(), encoding="utf-8")
     return manifest
@@ -130,7 +151,11 @@ def import_snapshot(session: Session, directory: Path) -> SnapshotManifest:
         started_at=now,
         finished_at=now,
         status="succeeded",
-        scope={"snapshot_id": manifest.snapshot_id, "sha256": manifest.sha256},
+        scope={
+            "snapshot_id": manifest.snapshot_id,
+            "sha256": manifest.sha256,
+            "data_as_of": manifest.data_as_of,
+        },
         cves_seen=manifest.cve_count,
         cves_written=0,
     )

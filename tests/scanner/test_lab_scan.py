@@ -54,3 +54,14 @@ def test_scan_saves_the_report(tmp_path: Path) -> None:
         )
         == 1
     )
+
+
+@posix_only
+def test_vers_warnings_are_shown(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    body = (
+        'import sys; a = sys.argv; open(a[a.index("--output") + 1], "w").write("{}")\n'
+        'print("[2026-12-23] [WARN] Target redirects to another host", file=sys.stderr)'
+    )
+    args = ["http://127.0.0.1:8082", "--vers", str(_fake_vers(tmp_path, body))]
+    assert main([*args, "--out", str(tmp_path / "r.json")]) == 0
+    assert "vers: Target redirects to another host" in capsys.readouterr().err

@@ -1,5 +1,27 @@
 {
   "$defs": {
+    "AlternativeMatch": {
+      "additionalProperties": false,
+      "description": "Another NVD criterion of the same CVE that also covers the observation.\n\nAlternatives are joined by OR: the CVE is ruled out only if all of them are.",
+      "properties": {
+        "matched": {
+          "$ref": "#/$defs/MatchedCriterion"
+        },
+        "platform_conditions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PlatformCondition"
+          },
+          "title": "Platform Conditions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "matched"
+      ],
+      "title": "AlternativeMatch",
+      "type": "object"
+    },
     "ConfigurationPath": {
       "additionalProperties": false,
       "description": "Where in the CVE's NVD configuration list the match was found.",
@@ -178,6 +200,15 @@
   "additionalProperties": false,
   "description": "A candidate CVE for one observation (contract v1). Not a confirmed vulnerability.",
   "properties": {
+    "alternatives": {
+      "default": [],
+      "description": "Other matching criteria. Listed only when `matched` is conditional.",
+      "items": {
+        "$ref": "#/$defs/AlternativeMatch"
+      },
+      "title": "Alternatives",
+      "type": "array"
+    },
     "candidate_id": {
       "format": "uuid",
       "title": "Candidate Id",

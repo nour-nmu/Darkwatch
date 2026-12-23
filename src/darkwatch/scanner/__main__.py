@@ -48,6 +48,15 @@ def lab_authorization(url: str) -> ScanAuthorization:
     )
 
 
+def _warnings(log: str) -> list[str]:
+    """Vers's warnings, e.g. a missing tool or a redirect it did not follow."""
+    return [
+        "vers: " + line.partition("[WARN]")[2].strip()
+        for line in log.splitlines()
+        if "[WARN]" in line
+    ]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="darkwatch-scan", description=__doc__, formatter_class=argparse.RawTextHelpFormatter
@@ -57,10 +66,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, required=True, help="where to save the JSON report")
     parser.add_argument("--mode", choices=("passive", "standard"), default="standard")
     parser.add_argument("--tools", action="append", default=[], help="extra folder with scanners")
+    parser.add_argument(
+        "--tool-home",
+        type=Path,
+        default=Path.home(),
+        help="HOME for the scanners: nuclei-templates/ and .wpscan/ live there (default: yours)",
+    )
     args = parser.parse_args(argv)
 
     try:
-        config = VersRunConfig(vers_path=args.vers.resolve(), extra_path=tuple(args.tools))
+        config = VersRunConfig(
+            vers_path=args.vers.resolve(), extra_path=tuple(args.tools), tool_home=args.tool_home
+        )
         result = run_vers(args.url, args.mode, lab_authorization(args.url), config)
     except (OSError, ScanRefusedError, UnsupportedPlatformError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -69,6 +86,8 @@ def main(argv: list[str] | None = None) -> int:
         reason = "timed out" if result.timed_out else f"exit code {result.exit_code}"
         print(f"error: Vers failed ({reason})\n{result.stderr_tail}", file=sys.stderr)
         return 1
+    for line in dict.fromkeys(_warnings(result.stderr_tail)):
+        print(line, file=sys.stderr)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_bytes(result.report)
     print(f"wrote {args.out} ({result.duration_s:.0f} s)")

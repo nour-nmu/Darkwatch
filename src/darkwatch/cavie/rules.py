@@ -7,10 +7,11 @@ the evidence code in engine.py.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from functools import cache
 from importlib.resources import files
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 
@@ -52,6 +53,39 @@ class CuratedCondition:
 
 
 @dataclass(frozen=True)
+class OsFamily:
+    label: str
+    evidence: tuple[str, ...]
+    cpe: tuple[str, ...]
+    qualifiers: tuple[str, ...] = ()
+    covers: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class Distribution:
+    evidence: tuple[str, ...]
+    cpe: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class OptionalFeature:
+    pattern: re.Pattern[str]
+    needs: str
+
+
+@dataclass(frozen=True)
+class ObservedOs:
+    """What the server banners say about the operating system. Empty if nothing."""
+
+    families: frozenset[str] = frozenset()
+    distributions: frozenset[str] = frozenset()
+
+
+# How a required OS relates to the observed one.
+OsRelation = Literal["met", "open", "contradicted"]
+
+
+@dataclass(frozen=True)
 class DecisionRow:
     state: ApplicabilityState
     all: frozenset[str]
@@ -71,10 +105,11 @@ class DecisionRow:
 class RuleSet:
     version: str
     rule_titles: dict[str, str]
-    os_labels: dict[str, str]
-    os_evidence: dict[str, tuple[str, ...]]
-    os_cpe: dict[str, tuple[str, ...]]
-    distribution_markers: tuple[str, ...]
+    os_evidence_types: tuple[str, ...]
+    ignored_evidence_types: tuple[str, ...]
+    os_families: dict[str, OsFamily]
+    distributions: dict[str, Distribution]
+    optional_features: tuple[OptionalFeature, ...]
     decision: tuple[DecisionRow, ...]
     conditions: dict[str, tuple[CuratedCondition, ...]] = field(default_factory=dict)
 
@@ -84,11 +119,70 @@ class RuleSet:
                 return row
         raise RuleSetError("decision table has no default row")  # validated at load
 
+    def distributions_in(self, text: str) -> frozenset[str]:
+        text = text.casefold()
+        return frozenset(
+            name for name, d in self.distributions.items() if any(w in text for w in d.evidence)
+        )
+
+    def observed_os(self, banner: str) -> ObservedOs:
+        text = banner.casefold()
+        families = {n for n, f in self.os_families.items() if any(w in text for w in f.evidence)}
+        distributions = self.distributions_in(text)
+        if distributions:
+            families.add("linux")
+        return ObservedOs(frozenset(families), distributions)
+
+    def os_of_cpe(self, vendor_product: str) -> tuple[str | None, str | None]:
+        """(family, distribution) that a platform CPE stands for. None where it is neither."""
+        key = vendor_product.casefold()
+        for name, d in self.distributions.items():
+            if key.startswith(d.cpe):
+                return "linux", name
+        for name, f in self.os_families.items():
+            if key.startswith(f.cpe):
+                return name, None
+        return None, None
+
+    def os_of_qualifier(self, value: str) -> str | None:
+        folded = value.casefold()
+        return next((n for n, f in self.os_families.items() if folded in f.qualifiers), None)
+
+    def os_relation(
+        self, family: str | None, distribution: str | None, seen: ObservedOs
+    ) -> OsRelation:
+        if family is None or not seen.families:
+            return "open"
+        if seen.families & ({family} | self.os_families[family].covers):
+            return "open" if distribution and distribution not in seen.distributions else "met"
+        if any(family in self.os_families[f].covers for f in seen.families):
+            return "open"  # e.g. Linux is required and the banner only says "Unix"
+        return "contradicted"
+
 
 def _words(value: Any, where: str) -> tuple[str, ...]:
     if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
         raise RuleSetError(f"{where} must be a list of non-empty strings")
     return tuple(v.casefold() for v in value)
+
+
+def _os_families(data: dict[str, Any]) -> dict[str, OsFamily]:
+    families = {
+        name: OsFamily(
+            label=str(v["label"]),
+            evidence=_words(v["evidence"], f"{name}.evidence"),
+            cpe=_words(v["cpe"], f"{name}.cpe"),
+            qualifiers=_words(v.get("qualifiers", []), f"{name}.qualifiers"),
+            covers=frozenset(_words(v.get("covers", []), f"{name}.covers")),
+        )
+        for name, v in data.items()
+    }
+    for name, f in families.items():
+        if f.covers - set(families):
+            raise RuleSetError(f"{name}.covers names an unknown os family")
+    if "linux" not in families:
+        raise RuleSetError("os_families must define linux: distributions belong to it")
+    return families
 
 
 def _facts(row: dict[str, Any], key: str, index: int) -> frozenset[str]:
@@ -126,18 +220,25 @@ def parse_rule_set(data: dict[str, Any], curated: dict[str, Any] | None = None) 
                     because=" ".join(str(row["because"]).split()),
                 )
             )
-        families = data["os_families"]
+        families = _os_families(data["os_families"])
         rule_set = RuleSet(
             version=str(data["version"]),
             rule_titles={k: str(v["title"]) for k, v in data["rules"].items()},
-            os_labels={k: str(v["label"]) for k, v in families.items()},
-            os_evidence={k: _words(v["evidence"], k) for k, v in families.items()},
-            os_cpe={k: _words(v["cpe"], k) for k, v in families.items()},
-            distribution_markers=_words(data["distribution_markers"], "distribution_markers"),
+            os_evidence_types=_words(data["os_evidence_types"], "os_evidence_types"),
+            ignored_evidence_types=_words(data["ignored_evidence_types"], "ignored_evidence_types"),
+            os_families=families,
+            distributions={
+                k: Distribution(_words(v["evidence"], k), _words(v["cpe"], k))
+                for k, v in data["distributions"].items()
+            },
+            optional_features=tuple(
+                OptionalFeature(re.compile(f["pattern"], re.IGNORECASE), str(f["needs"]))
+                for f in data["optional_features"]
+            ),
             decision=tuple(rows),
             conditions=_conditions(curated, set(families)) if curated else {},
         )
-    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+    except (AttributeError, KeyError, TypeError, ValueError, re.error) as exc:
         if isinstance(exc, RuleSetError):
             raise
         raise RuleSetError(f"invalid CAVIE rule set: {exc!r}") from exc

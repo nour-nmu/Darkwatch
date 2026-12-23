@@ -22,16 +22,17 @@ from datetime import UTC, datetime
 from typing import get_args
 from uuid import uuid4
 
-from darkwatch.cavie.rules import RuleSet, default_rule_set
+from darkwatch.cavie.rules import ObservedOs, OsRelation, RuleSet, default_rule_set
 from darkwatch.contracts import (
     ApplicabilityEvaluation,
     CandidateMatch,
     EvidenceItem,
+    PlatformCondition,
     TechnologyAbstention,
     TechnologyObservation,
 )
 from darkwatch.contracts.applicability import AbstentionReason, EvidenceKind, EvidenceRole
-from darkwatch.contracts.common import cpe23_components, cpe23_unescape
+from darkwatch.contracts.common import cpe23_components, cpe23_qualifiers, cpe23_unescape
 from darkwatch.ingest import IngestResult, ScannerLead
 from darkwatch.kb.source import KbCveRecord, VulnKnowledgeSource
 from darkwatch.matching.matcher import MatchRun
@@ -62,6 +63,7 @@ class _Context:
     record: KbCveRecord | None
     leads: tuple[ScannerLead, ...]
     rules: RuleSet
+    seen_os: ObservedOs
 
 
 def _range_text(c: CandidateMatch) -> str:
@@ -148,97 +150,128 @@ def rule_product_identity(ctx: _Context, out: _Collector) -> None:
         )
 
 
-def _os_family_of_cpe(criteria: str, rules: RuleSet) -> str | None:
-    parts = cpe23_components(criteria)
-    key = f"{cpe23_unescape(parts[3])}:{cpe23_unescape(parts[4])}".casefold()
-    for family, prefixes in rules.os_cpe.items():
-        if any(key.startswith(p) for p in prefixes):
-            return family
-    return None
+def _observed_os(obs: TechnologyObservation, rules: RuleSet) -> ObservedOs:
+    banners = (e.value for e in obs.evidence if e.type.casefold() in rules.os_evidence_types)
+    return rules.observed_os("\n".join(banners))
 
 
-def _observed_os_families(obs: TechnologyObservation, rules: RuleSet) -> set[str]:
-    text = " ".join(e.value for e in obs.evidence).casefold()
-    return {f for f, words in rules.os_evidence.items() if any(w in text for w in words)}
+def _labels(families: Iterable[str], rules: RuleSet) -> str:
+    return ", ".join(sorted({rules.os_families[f].label for f in families}))
 
 
-def _os_names(families: set[str], rules: RuleSet) -> str:
-    return ", ".join(sorted(rules.os_labels[f] for f in families))
+@dataclass
+class _Constraints:
+    """What one matching criterion requires besides product and version."""
+
+    relation: OsRelation
+    contradicted: set[str] = field(default_factory=set)  # OS families that are ruled out
+    unseen: list[str] = field(default_factory=list)  # what could not be checked
+
+
+def _constraints(
+    criteria: str, conditions: Iterable[PlatformCondition], ctx: _Context
+) -> _Constraints | None:
+    """Compare one criterion's edition and AND conditions with the observed OS.
+
+    None if it has no constraints. NVD joins the conditions of one node by OR,
+    so they are contradicted only when every one of them is. The edition belongs
+    to the criterion itself, so a contradicted edition is enough.
+    """
+    out = _Constraints("met")
+
+    def relation(family: str | None, distribution: str | None, name: str) -> OsRelation:
+        result = ctx.rules.os_relation(family, distribution, ctx.seen_os)
+        if result == "contradicted" and family:
+            out.contradicted.add(family)
+        elif result == "open":
+            out.unseen.append(name)
+        return result
+
+    editions = [
+        relation(ctx.rules.os_of_qualifier(q), None, f"the {q!r} edition")
+        for q in cpe23_qualifiers(criteria)
+    ]
+    platforms = []
+    for p in conditions:
+        if p.negate:
+            continue
+        parts = cpe23_components(p.criteria)
+        vendor, product = cpe23_unescape(parts[3]), cpe23_unescape(parts[4])
+        family, distribution = ctx.rules.os_of_cpe(f"{vendor}:{product}")
+        platforms.append(relation(family, distribution, f"{vendor} {product}".replace("_", " ")))
+
+    if not editions and not platforms:
+        return None
+    if "contradicted" in editions or (platforms and set(platforms) == {"contradicted"}):
+        out.relation = "contradicted"
+    elif set(editions + platforms) != {"met"}:
+        out.relation = "open"
+    return out
 
 
 def rule_platform_conditions(ctx: _Context, out: _Collector) -> None:
     """CAVIE-PLAT-01.
 
-    Conservative by design: "Not applicable" only when every condition is an
-    OS condition and the observation points to a different OS. Conditions from
-    an OR node are alternatives, so one unknown or satisfied condition keeps
-    the candidate open.
+    Conservative by design: the CVE is ruled out only when every NVD criterion
+    that covers this version is contradicted by the observed OS.
     """
-    conditions = [p for p in ctx.candidate.platform_conditions if not p.negate]
-    if not conditions:
-        return
-    seen = _observed_os_families(ctx.observation, ctx.rules)
-    satisfied, mismatched, unknown = [], [], []
-    for p in conditions:
-        family = _os_family_of_cpe(p.criteria, ctx.rules)
-        if family is None or not seen:
-            unknown.append(p.criteria)
-        elif family in seen:
-            satisfied.append(p.criteria)
-        else:
-            mismatched.append((p.criteria, family))
+    c = ctx.candidate
+    found = [_constraints(c.matched.criteria, c.platform_conditions, ctx)] + [
+        _constraints(a.matched.criteria, a.platform_conditions, ctx) for a in c.alternatives
+    ]
+    constrained = [f for f in found if f is not None]
+    if len(constrained) < len(found):
+        return  # some criterion covers this version unconditionally
 
-    if mismatched and not satisfied and not unknown:
+    relations = {f.relation for f in constrained}
+    if relations == {"contradicted"}:
         out.facts.add("platform_mismatch")
-        needs = _os_names({f for _, f in mismatched}, ctx.rules)
+        needs = _labels(set().union(*(f.contradicted for f in constrained)), ctx.rules)
         out.add(
             "CAVIE-PLAT-01",
             "contradictory",
             "platform_condition",
-            f"NVD lists this CVE only for {needs}, but the observation points to "
-            f"{_os_names(seen, ctx.rules)}.",
+            f"NVD lists this CVE only for {needs}, but the server banner points to "
+            f"{_labels(ctx.seen_os.families, ctx.rules)}.",
         )
-        return
-    if satisfied and not unknown and not mismatched:
+    elif "met" in relations:
         out.add(
             "CAVIE-PLAT-01",
             "supporting",
             "platform_condition",
-            "The operating system the CVE requires matches the observation.",
+            "The operating system the CVE requires matches the server banner.",
         )
-        return
-    out.facts.add("platform_condition_open")
-    out.add(
-        "CAVIE-PLAT-01",
-        "missing",
-        "platform_condition",
-        f"The CVE also requires {len(conditions)} other platform condition(s) that cannot "
-        "all be checked from outside.",
-    )
+    else:
+        out.facts.add("platform_condition_open")
+        names = list(dict.fromkeys(n for f in constrained for n in f.unseen))
+        listed = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+        out.add(
+            "CAVIE-PLAT-01",
+            "missing",
+            "platform_condition",
+            f"NVD ties this CVE to {listed}, which cannot be checked from outside.",
+        )
 
 
 def rule_curated_conditions(ctx: _Context, out: _Collector) -> None:
     """CAVIE-COND-01."""
-    conditions = ctx.rules.conditions.get(ctx.candidate.cve_id)
-    if not conditions:
-        return
-    seen = _observed_os_families(ctx.observation, ctx.rules)
+    conditions = ctx.rules.conditions.get(ctx.candidate.cve_id, ())
     met = 0
     for c in conditions:
         kind: EvidenceKind = "platform_condition" if c.os else "configuration"
-        if c.os and seen:
-            if c.os in seen:
-                met += 1
-                out.add("CAVIE-COND-01", "supporting", kind, f"Condition met: {c.needs}.")
-            else:
-                out.facts.add("platform_mismatch")
-                out.add(
-                    "CAVIE-COND-01",
-                    "contradictory",
-                    kind,
-                    f"This CVE applies only if {c.needs}, but the observation points to "
-                    f"{_os_names(seen, ctx.rules)}.",
-                )
+        relation = ctx.rules.os_relation(c.os, None, ctx.seen_os)
+        if relation == "met":
+            met += 1
+            out.add("CAVIE-COND-01", "supporting", kind, f"Condition met: {c.needs}.")
+        elif relation == "contradicted":
+            out.facts.add("platform_mismatch")
+            out.add(
+                "CAVIE-COND-01",
+                "contradictory",
+                kind,
+                f"This CVE applies only if {c.needs}, but the server banner points to "
+                f"{_labels(ctx.seen_os.families, ctx.rules)}.",
+            )
         else:
             out.facts.add("condition_open")
             out.add(
@@ -247,16 +280,33 @@ def rule_curated_conditions(ctx: _Context, out: _Collector) -> None:
                 kind,
                 f"This CVE applies only if {c.needs}. That was not observed from outside.",
             )
-    if met == len(conditions):
+    if conditions and met == len(conditions):
         out.facts.add("conditions_met")
+
+
+def rule_optional_feature(ctx: _Context, out: _Collector) -> None:
+    """CAVIE-COND-02. A curated entry, where there is one, says it better."""
+    if ctx.record is None or ctx.candidate.cve_id in ctx.rules.conditions:
+        return
+    for feature in ctx.rules.optional_features:
+        names = dict.fromkeys(m[0] for m in feature.pattern.finditer(ctx.record.description))
+        if names:
+            out.facts.add("condition_open")
+            out.add(
+                "CAVIE-COND-02",
+                "missing",
+                "configuration",
+                f"The NVD description suggests this CVE matters only if "
+                f"{feature.needs.format(' or '.join(names))}. That was not observed from outside.",
+            )
 
 
 def rule_backport(ctx: _Context, out: _Collector) -> None:
     """CAVIE-BACKPORT-01."""
     for e in ctx.observation.evidence:
-        value = e.value.casefold()
-        marker = next((m for m in ctx.rules.distribution_markers if m in value), None)
-        if marker:
+        if e.type.casefold() in ctx.rules.ignored_evidence_types:
+            continue
+        if ctx.rules.distributions_in(e.value):
             out.facts.add("backport_possible")
             out.add(
                 "CAVIE-BACKPORT-01",
@@ -296,6 +346,7 @@ EVIDENCE_RULES = (
     rule_product_identity,
     rule_platform_conditions,
     rule_curated_conditions,
+    rule_optional_feature,
     rule_backport,
     rule_scanner_lead,
     rule_nvd_status,
@@ -317,7 +368,9 @@ def assess_candidate(
     if candidate.observation_id != observation.observation_id:
         raise ValueError("candidate and observation do not belong together")
     rules = rules or default_rule_set()
-    ctx = _Context(candidate, observation, record, tuple(leads), rules)
+    ctx = _Context(
+        candidate, observation, record, tuple(leads), rules, _observed_os(observation, rules)
+    )
     out = _Collector()
     for rule in EVIDENCE_RULES:
         rule(ctx, out)

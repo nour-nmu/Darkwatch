@@ -10,7 +10,7 @@
 # risk scoring design: a version match alone is never strong evidence.
 # STATUS: proposal for the team to review and tune; see docs/cavie.md.
 
-version: "cavie-1.1"
+version: "cavie-1.2"
 
 rules:
   CAVIE-VER-01:
@@ -32,14 +32,20 @@ rules:
   CAVIE-PLAT-01:
     title: Platform conditions
     description: >
-      The NVD configuration needs another product or OS as well (an AND
-      condition). An OS condition is checked against OS hints in the
-      observation's evidence; anything else cannot be seen from outside.
+      NVD limits the CVE to a platform or edition: another product or OS in an
+      AND condition, or an edition in the matched criterion ("win32"). An OS is
+      checked against the server banner; anything else cannot be seen from
+      outside.
   CAVIE-COND-01:
     title: Curated conditions
     description: >
       A reviewed entry in conditions.yaml says which feature, module, setting
       or OS the CVE needs. Most of these cannot be seen from outside.
+  CAVIE-COND-02:
+    title: Optional feature named by NVD
+    description: >
+      No curated entry exists, but the NVD description names an optional module
+      or protocol. Whether it is in use cannot be seen from outside.
   CAVIE-BACKPORT-01:
     title: Distribution package
     description: >
@@ -52,27 +58,73 @@ rules:
     title: NVD record status
     description: The NVD record is rejected.
 
-# OS families recognised in evidence values (case-insensitive substrings) and
-# in platform-condition CPEs (vendor:product prefixes).
+# Which evidence may name the operating system. Only server banners do so
+# reliably; a file name or a certificate issuer that contains "windows" does not.
+os_evidence_types: ["header", "service_banner"]
+
+# Evidence that is not about the observed software at all. Certificate
+# transparency entries name the certificate issuer (risk design, section 13).
+ignored_evidence_types: ["certificate_transparency"]
+
+# OS families, recognised by case-insensitive words.
+#   evidence    words in a banner
+#   cpe         vendor:product prefixes in an NVD platform condition
+#   qualifiers  edition/target values in the matched NVD criterion itself
+#   covers      families that this one is a general name for. "(Unix)" rules out
+#               Windows, but does not say whether the system is Linux or macOS.
 os_families:
   windows:
     label: Windows
     evidence: ["win32", "win64", "windows", "microsoft-iis"]
     cpe: ["microsoft:windows"]
-  linux:
-    label: Linux or Unix
-    evidence: ["ubuntu", "debian", "centos", "red hat", "redhat", "rhel", "fedora",
-               "rocky", "almalinux", "alpine", "suse", "amazon linux", "linux", "unix"]
-    cpe: ["linux:linux_kernel", "canonical:ubuntu_linux", "debian:debian_linux",
-          "redhat:enterprise_linux", "fedoraproject:fedora", "opensuse:", "suse:"]
+    qualifiers: ["windows", "win32"]
+  linux:   # the distributions below also count as Linux
+    label: Linux
+    evidence: ["linux"]
+    cpe: ["linux:linux_kernel"]
   macos:
     label: macOS
     evidence: ["darwin", "mac os", "macos"]
     cpe: ["apple:macos", "apple:mac_os_x"]
+  netware:
+    label: NetWare
+    evidence: ["netware"]
+    cpe: ["novell:netware"]
+  os2:
+    label: OS/2
+    evidence: ["os/2"]
+    cpe: ["ibm:os2"]
+  unix:
+    label: a Unix-like system
+    evidence: ["unix"]
+    cpe: ["unix:unix"]
+    covers: ["linux", "macos"]
 
-# Banner words that indicate a distribution package (CAVIE-BACKPORT-01).
-distribution_markers: ["ubuntu", "debian", "centos", "red hat", "redhat", "rhel",
-                       "fedora", "rocky", "almalinux", "alpine", "suse", "amazon linux"]
+# Linux distributions. A banner that names one implies Linux, and means security
+# fixes may be backported (CAVIE-BACKPORT-01). A CVE that NVD lists for one
+# distribution is not supported by a banner that names another.
+distributions:
+  ubuntu: {evidence: ["ubuntu"], cpe: ["canonical:ubuntu_linux"]}
+  debian: {evidence: ["debian"], cpe: ["debian:debian_linux"]}
+  redhat: {evidence: ["red hat", "redhat", "rhel"], cpe: ["redhat:enterprise_linux"]}
+  centos: {evidence: ["centos"], cpe: ["centos:centos"]}
+  fedora: {evidence: ["fedora"], cpe: ["fedoraproject:fedora"]}
+  rocky: {evidence: ["rocky"], cpe: ["rocky:linux"]}
+  almalinux: {evidence: ["almalinux"], cpe: ["almalinux:almalinux"]}
+  alpine: {evidence: ["alpine"], cpe: ["alpinelinux:alpine_linux"]}
+  suse: {evidence: ["suse"], cpe: ["opensuse:", "suse:"]}
+  amazon: {evidence: ["amazon linux"], cpe: ["amazon:linux"]}
+  gentoo: {evidence: ["gentoo"], cpe: ["gentoo:linux"]}
+
+# Optional parts that NVD descriptions name (CAVIE-COND-02). Regular
+# expressions, case-insensitive. {0} in `needs` is the matched text.
+optional_features:
+  - pattern: '\bngx_\w+_module\b'
+    needs: the {0} module is built in and used
+  - pattern: '\bmod_\w+'
+    needs: the {0} module is loaded
+  - pattern: '\bHTTP/[23]\b'
+    needs: "{0} is enabled"
 
 # Decision table. Conditions:
 #   all:  every listed fact is present

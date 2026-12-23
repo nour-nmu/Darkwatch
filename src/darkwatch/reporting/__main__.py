@@ -55,6 +55,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
+    unknown = set(args.detail) - {i.evaluation.cve_id for i in report.items if i.finding}
+    if unknown:
+        print(f"no finding to detail for: {', '.join(sorted(unknown))}", file=sys.stderr)
+
     wanted = args.format or FORMATS
     base = args.out / (args.name or args.report.stem)
     args.out.mkdir(parents=True, exist_ok=True)

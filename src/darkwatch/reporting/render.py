@@ -16,6 +16,7 @@ from typing import Any, NoReturn, get_args
 from jinja2 import Environment, PackageLoader, StrictUndefined
 
 from darkwatch.contracts import ApplicabilityState, AssessmentReport, ReportItem
+from darkwatch.contracts.common import cpe23_components, cpe23_unescape
 from darkwatch.contracts.finding import RiskBand
 
 DETAILED_FINDINGS = 10
@@ -81,7 +82,7 @@ def affected_range(item: ReportItem) -> str:
     ]
     if parts:
         return " ".join(parts)
-    version = item.candidate.matched.criteria.split(":")[5].replace("\\", "")
+    version = cpe23_unescape(cpe23_components(item.candidate.matched.criteria)[5])
     return "every version (NVD gives no range)" if version == "*" else f"exactly {version}"
 
 

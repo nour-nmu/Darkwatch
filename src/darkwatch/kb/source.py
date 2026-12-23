@@ -11,13 +11,13 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any, Protocol
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from darkwatch.contracts.common import cpe23_components
-from darkwatch.kb.models import KbConfigNode, KbCpeMatch, KbCve, KbSyncRun
+from darkwatch.kb.models import KbConfigNode, KbCpeMatch, KbCve
 from darkwatch.kb.nvd_models import parse_cve
-from darkwatch.kb.snapshot import fingerprint, kb_fingerprint
+from darkwatch.kb.snapshot import data_as_of, fingerprint, kb_fingerprint
 from darkwatch.kb.store import raw_sha256
 
 
@@ -92,7 +92,7 @@ class VulnKnowledgeSource(Protocol):
 
     @property
     def as_of(self) -> datetime | None:
-        """When the NVD data was last synced or frozen, if recorded."""
+        """When the NVD data was read, if recorded."""
         ...
 
     def cves_for_product(self, vendor: str, product: str) -> list[KbCveRecord]:
@@ -171,11 +171,16 @@ _LOAD = (
 
 
 class LocalKbSource:
-    """Reads the local PostgreSQL knowledge base."""
+    """Reads the local PostgreSQL knowledge base.
+
+    Records are kept once read: matching, CAVIE, scoring and the report all ask
+    for the same CVEs, and one assessment must see one state of the KB.
+    """
 
     def __init__(self, session: Session) -> None:
         self._session = session
         self._snapshot_id = kb_fingerprint(session)
+        self._records: dict[str, KbCveRecord | None] = {}
 
     @property
     def snapshot_id(self) -> str:
@@ -183,9 +188,7 @@ class LocalKbSource:
 
     @property
     def as_of(self) -> datetime | None:
-        return self._session.scalar(
-            select(func.max(KbSyncRun.finished_at)).where(KbSyncRun.status == "succeeded")
-        )
+        return data_as_of(self._session)
 
     def cves_for_product(self, vendor: str, product: str) -> list[KbCveRecord]:
         ids = (
@@ -200,11 +203,15 @@ class LocalKbSource:
         rows = self._session.scalars(
             select(KbCve).where(KbCve.cve_id.in_(ids)).options(*_LOAD).order_by(KbCve.cve_id)
         )
-        return [_record(r) for r in rows]
+        records = [_record(r) for r in rows]
+        self._records.update((r.cve_id, r) for r in records)
+        return records
 
     def get_cve(self, cve_id: str) -> KbCveRecord | None:
-        row = self._session.scalar(select(KbCve).where(KbCve.cve_id == cve_id).options(*_LOAD))
-        return _record(row) if row else None
+        if cve_id not in self._records:
+            row = self._session.scalar(select(KbCve).where(KbCve.cve_id == cve_id).options(*_LOAD))
+            self._records[cve_id] = _record(row) if row else None
+        return self._records[cve_id]
 
 
 def _utc(value: datetime) -> datetime:

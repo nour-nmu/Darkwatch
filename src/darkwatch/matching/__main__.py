@@ -20,6 +20,8 @@ from datetime import datetime
 from pathlib import Path
 from uuid import UUID
 
+from sqlalchemy.exc import SQLAlchemyError
+
 from darkwatch.config import load_dotenv
 from darkwatch.ingest import IngestError, IngestResult, ScanContext, ingest_report
 from darkwatch.kb.source import InMemoryKbSource, LocalKbSource, VulnKnowledgeSource
@@ -43,17 +45,25 @@ def open_kb(snapshot: Path | None, database_url: str | None) -> Iterator[VulnKno
     if snapshot:
         from darkwatch.kb.snapshot import read_snapshot_records
 
-        manifest, records = read_snapshot_records(snapshot)
-        yield InMemoryKbSource(records, datetime.fromisoformat(manifest.created_at))
+        try:
+            manifest, records = read_snapshot_records(snapshot)
+            as_of = manifest.data_as_of
+            source = InMemoryKbSource(records, datetime.fromisoformat(as_of) if as_of else None)
+        except (OSError, ValueError, TypeError) as exc:
+            raise RuntimeError(f"cannot read the snapshot in {snapshot}: {exc}") from exc
+        yield source
         return
-    from darkwatch.kb.db import make_engine, make_sessionmaker
+    from darkwatch.kb.db import describe_error, make_engine, make_sessionmaker
 
     try:
         sessions = make_sessionmaker(make_engine(database_url))
     except RuntimeError as exc:
         raise RuntimeError(f"{exc} (or pass --snapshot DIR)") from exc
-    with sessions() as session:
-        yield LocalKbSource(session)
+    try:
+        with sessions() as session:
+            yield LocalKbSource(session)
+    except SQLAlchemyError as exc:
+        raise RuntimeError(describe_error(exc)) from exc
 
 
 def add_common_arguments(parser: argparse.ArgumentParser) -> None:
