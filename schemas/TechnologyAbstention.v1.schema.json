@@ -1,0 +1,183 @@
+{
+  "$defs": {
+    "EvidenceItem": {
+      "additionalProperties": false,
+      "description": "One labelled piece of evidence for or against applicability.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "version_match",
+            "product_identity",
+            "platform_condition",
+            "configuration",
+            "exposure",
+            "vendor_backport",
+            "scanner_lead",
+            "nvd_status"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "supporting",
+            "contradictory",
+            "missing"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "source": {
+          "default": "",
+          "description": "Where it came from: an observation evidence ref, NVD field, or rule id.",
+          "title": "Source",
+          "type": "string"
+        },
+        "summary": {
+          "description": "One sentence a user can read.",
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "kind",
+        "summary"
+      ],
+      "title": "EvidenceItem",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "CAVIE abstains once for a known product whose version is not usable (D2).\n\nThe product is identified, so it is not silently \"not checked\", but no CVE\nis listed for it: every CVE of the product would match, which says nothing.\nThe state is always Unknown and names the missing evidence.",
+  "properties": {
+    "abstention_id": {
+      "format": "uuid",
+      "title": "Abstention Id",
+      "type": "string"
+    },
+    "contract": {
+      "const": "TechnologyAbstention",
+      "default": "TechnologyAbstention",
+      "title": "Contract",
+      "type": "string"
+    },
+    "contract_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string"
+    },
+    "engine_version": {
+      "minLength": 1,
+      "title": "Engine Version",
+      "type": "string"
+    },
+    "evaluated_at": {
+      "format": "date-time",
+      "title": "Evaluated At",
+      "type": "string"
+    },
+    "evidence": {
+      "items": {
+        "$ref": "#/$defs/EvidenceItem"
+      },
+      "minItems": 1,
+      "title": "Evidence",
+      "type": "array"
+    },
+    "nvd_products": {
+      "description": "NVD vendor:product names the product maps to.",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Nvd Products",
+      "type": "array"
+    },
+    "observation_id": {
+      "format": "uuid",
+      "title": "Observation Id",
+      "type": "string"
+    },
+    "organization_id": {
+      "format": "uuid",
+      "title": "Organization Id",
+      "type": "string"
+    },
+    "product_mapping": {
+      "enum": [
+        "curated",
+        "vers_map",
+        "none"
+      ],
+      "title": "Product Mapping",
+      "type": "string"
+    },
+    "rationale": {
+      "minLength": 1,
+      "title": "Rationale",
+      "type": "string"
+    },
+    "reason": {
+      "enum": [
+        "no_version",
+        "major_only",
+        "range_not_exact",
+        "low_version_confidence",
+        "conflicting_versions",
+        "unsafe_version_for_cpe"
+      ],
+      "title": "Reason",
+      "type": "string"
+    },
+    "scan_id": {
+      "format": "uuid",
+      "title": "Scan Id",
+      "type": "string"
+    },
+    "state": {
+      "const": "unknown",
+      "default": "unknown",
+      "title": "State",
+      "type": "string"
+    },
+    "technology": {
+      "minLength": 1,
+      "title": "Technology",
+      "type": "string"
+    },
+    "version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "What Vers reported, if anything.",
+      "title": "Version"
+    }
+  },
+  "required": [
+    "abstention_id",
+    "observation_id",
+    "organization_id",
+    "scan_id",
+    "technology",
+    "reason",
+    "product_mapping",
+    "nvd_products",
+    "evidence",
+    "rationale",
+    "engine_version",
+    "evaluated_at"
+  ],
+  "title": "TechnologyAbstention",
+  "type": "object"
+}

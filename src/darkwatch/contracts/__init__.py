@@ -2,13 +2,15 @@
 
 Pipeline: TechnologyObservation -> CandidateMatch -> ApplicabilityEvaluation
 -> VulnerabilityFinding. Technologies that cannot be matched produce a
-CoverageEntry instead of a CandidateMatch.
+CoverageEntry instead of a CandidateMatch; a known product without a usable
+version also gets one TechnologyAbstention (state Unknown, decision D2).
 """
 
 from darkwatch.contracts.applicability import (
     ApplicabilityEvaluation,
     ApplicabilityState,
     EvidenceItem,
+    TechnologyAbstention,
 )
 from darkwatch.contracts.candidate import (
     CandidateMatch,
@@ -37,6 +39,7 @@ ALL_CONTRACTS = (
     CoverageEntry,
     CandidateMatch,
     ApplicabilityEvaluation,
+    TechnologyAbstention,
     VulnerabilityFinding,
 )
 
@@ -57,6 +60,7 @@ __all__ = [
     "Remediation",
     "RiskFactor",
     "RiskScore",
+    "TechnologyAbstention",
     "TechnologyObservation",
     "VersionBounds",
     "VulnerabilityFinding",

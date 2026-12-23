@@ -16,12 +16,14 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "httpx>=0.27",
     "tenacity>=9.0",
+    "pyyaml>=6.0",
 ]
 
 [project.scripts]
 darkwatch-ingest = "darkwatch.ingest.__main__:main"
 darkwatch-kb = "darkwatch.kb.__main__:main"
 darkwatch-match = "darkwatch.matching.__main__:main"
+darkwatch-assess = "darkwatch.cavie.__main__:main"
 
 [project.optional-dependencies]
 dev = [
@@ -29,6 +31,7 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
     "hypothesis>=6.100",
+    "types-PyYAML>=6.0",
 ]
 
 [tool.hatch.build.targets.wheel]

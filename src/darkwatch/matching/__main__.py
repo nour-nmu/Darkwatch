@@ -14,15 +14,49 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from uuid import UUID
 
 from darkwatch.config import load_dotenv
-from darkwatch.ingest import IngestError, ScanContext, ingest_report
+from darkwatch.ingest import IngestError, IngestResult, ScanContext, ingest_report
 from darkwatch.kb.source import InMemoryKbSource, LocalKbSource, VulnKnowledgeSource
 from darkwatch.matching.matcher import MatchRun, match_observations
 
-_DEMO = UUID("00000000-0000-4000-8000-00000000d001")
+# Fixed demo tenant/asset/scan ids for command-line runs (no database of tenants yet).
+DEMO_ID = UUID("00000000-0000-4000-8000-00000000d001")
+
+
+def read_report(path: Path, host: str) -> IngestResult:
+    return ingest_report(path.read_bytes(), ScanContext(DEMO_ID, DEMO_ID, DEMO_ID, host))
+
+
+@contextmanager
+def open_kb(snapshot: Path | None, database_url: str | None) -> Iterator[VulnKnowledgeSource]:
+    """KB from a snapshot directory, else from the database. RuntimeError if neither works."""
+    if snapshot:
+        from darkwatch.kb.snapshot import read_snapshot_records
+
+        _, records = read_snapshot_records(snapshot)
+        yield InMemoryKbSource(records)
+        return
+    from darkwatch.kb.db import make_engine, make_sessionmaker
+
+    try:
+        sessions = make_sessionmaker(make_engine(database_url))
+    except RuntimeError as exc:
+        raise RuntimeError(f"{exc} (or pass --snapshot DIR)") from exc
+    with sessions() as session:
+        yield LocalKbSource(session)
+
+
+def add_common_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("report", type=Path)
+    parser.add_argument("--host", required=True)
+    parser.add_argument("--snapshot", type=Path, help="KB snapshot directory instead of the DB")
+    parser.add_argument("--database-url")
+    parser.add_argument("--json", action="store_true")
 
 
 def _summary(run: MatchRun, coverage_count: int) -> str:
@@ -61,41 +95,23 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="darkwatch-match", description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
-    parser.add_argument("report", type=Path)
-    parser.add_argument("--host", required=True)
-    parser.add_argument("--snapshot", type=Path, help="KB snapshot directory instead of the DB")
-    parser.add_argument("--database-url")
+    add_common_arguments(parser)
     parser.add_argument("--no-aliases", action="store_true")
-    parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     load_dotenv()
 
     try:
-        ingest = ingest_report(
-            args.report.read_bytes(), ScanContext(_DEMO, _DEMO, _DEMO, args.host)
-        )
+        ingest = read_report(args.report, args.host)
     except (OSError, IngestError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
-    def run_with(kb: VulnKnowledgeSource) -> MatchRun:
-        return match_observations(ingest.observations, kb, use_aliases=not args.no_aliases)
-
-    if args.snapshot:
-        from darkwatch.kb.snapshot import read_snapshot_records
-
-        _, records = read_snapshot_records(args.snapshot)
-        run = run_with(InMemoryKbSource(records))
-    else:
-        from darkwatch.kb.db import make_engine, make_sessionmaker
-
-        try:
-            sessions = make_sessionmaker(make_engine(args.database_url))
-        except RuntimeError as exc:
-            print(f"error: {exc} (or pass --snapshot DIR)", file=sys.stderr)
-            return 2
-        with sessions() as session:
-            run = run_with(LocalKbSource(session))
+    try:
+        with open_kb(args.snapshot, args.database_url) as kb:
+            run = match_observations(ingest.observations, kb, use_aliases=not args.no_aliases)
+    except RuntimeError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
 
     not_checked = len(ingest.coverage) + len(run.coverage)
     if args.json:

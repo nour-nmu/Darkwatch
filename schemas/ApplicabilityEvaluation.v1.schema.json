@@ -24,7 +24,8 @@
             "configuration",
             "exposure",
             "vendor_backport",
-            "scanner_lead"
+            "scanner_lead",
+            "nvd_status"
           ],
           "title": "Kind",
           "type": "string"
