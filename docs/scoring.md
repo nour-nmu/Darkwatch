@@ -67,30 +67,25 @@ the priority score.
 ## Results on the real knowledge base
 
 `darkwatch-assess tests/fixtures/vers/sample-output.json`, KB
-`nvd-83c78434b9f848b2`, default asset (criticality 2, internet-facing):
-328 findings (331 candidates minus 3 Not applicable).
+`nvd-0e65f786157585f9`, default asset (criticality 2, internet-facing):
+327 findings (330 candidates minus 3 Not applicable).
 
 | Band | Findings |
 | --- | --- |
-| Critical | 3 |
-| High | 36 |
-| Medium | 231 |
-| Low | 58 |
-| Informational | 0 |
+| Critical | 0 |
+| High | 2 |
+| Medium | 144 |
+| Low | 179 |
+| Informational | 2 |
 
-Top of the list: two WordPress CVEs and nginx CVE-2023-44487 (Strong, KEV),
-then Apache CVE-2021-41773 / CVE-2021-42013 (CVSS 9.8, KEV, Likely because of
-the Ubuntu banner) at 79.8.
+(Computed with `cavie-1.2`. Earlier pull requests show higher numbers, because
+older rule sets rated applicability too high.)
 
-Two cases that show the limits of v1:
-
-- **CVE-2023-44487** (HTTP/2 Rapid Reset) is Critical on nginx, but it needs
-  HTTP/2 to be enabled, which CAVIE v1 does not check (see `docs/cavie.md`).
-- **CVE-2024-4577** (PHP-CGI) only affects Windows setups with certain
-  locales, but NVD's configuration does not encode Windows, so the OS rule
-  cannot catch it.
-
-These are known v1 gaps for configuration evidence, not scoring errors.
+**To review during tuning.** Apache CVE-2021-41773 (CVSS 9.8, in KEV) scores
+56.3, *Medium*, because its applicability is only "Potentially" (× 0.6). That
+follows the formula, but a known-exploited CVE on an exactly matching version
+may deserve a higher band. Options are a higher "Potentially" multiplier or a
+minimum band for KEV entries. CVSS and KEV are always shown next to the score.
 
 ## Usage
 

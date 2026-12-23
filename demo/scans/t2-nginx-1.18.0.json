@@ -1,0 +1,173 @@
+{
+  "schema_version": "1.0",
+  "tool": "vers",
+  "version": "3.0.0",
+  "generated_at": "2026-12-21T16:08:47Z",
+  "started_at": "2026-12-21T16:08:42Z",
+  "finished_at": "2026-12-21T16:08:47Z",
+  "target": "http://127.0.0.1:8082",
+  "host": "127.0.0.1",
+  "mode": "standard",
+  "waf_detected": false,
+  "artifacts": "runs/final-t2.artifacts",
+  "technologies": [
+    {
+      "category": "Web Server",
+      "technology": "Nginx",
+      "vendor": "nginx",
+      "product": "nginx",
+      "version": "1.18.0",
+      "version_type": "Exact",
+      "version_confidence": "medium",
+      "detection_confidence": "medium",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "1.18.0"
+      ],
+      "primary_source": "whatweb",
+      "sources": [
+        "whatweb",
+        "httpx"
+      ],
+      "all_sources": [
+        "httpx",
+        "whatweb"
+      ],
+      "source_count": 2,
+      "stage": "probing",
+      "evidence": [
+        {
+          "type": "header",
+          "location": "Server",
+          "value": "nginx/1.18.0",
+          "url": "http://127.0.0.1:8082"
+        },
+        {
+          "type": "technology",
+          "location": "httpx.tech",
+          "value": "Nginx",
+          "url": "http://127.0.0.1:8082"
+        },
+        {
+          "type": "plugin",
+          "location": "nginx",
+          "value": "1.18.0",
+          "url": "http://127.0.0.1:8082"
+        },
+        {
+          "type": "header",
+          "location": "nginx",
+          "value": "nginx/1.18.0",
+          "url": "http://127.0.0.1:8082"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "nginx",
+        "product": "nginx",
+        "cpe23": "cpe:2.3:a:nginx:nginx:1.18.0:*:*:*:*:*:*:*",
+        "ready": true,
+        "reason": "exact_version_with_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    }
+  ],
+  "cve_ready": [
+    {
+      "category": "Web Server",
+      "technology": "Nginx",
+      "vendor": "nginx",
+      "product": "nginx",
+      "version": "1.18.0",
+      "version_type": "Exact",
+      "version_confidence": "medium",
+      "detection_confidence": "medium",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "1.18.0"
+      ],
+      "primary_source": "whatweb",
+      "sources": [
+        "whatweb",
+        "httpx"
+      ],
+      "all_sources": [
+        "httpx",
+        "whatweb"
+      ],
+      "source_count": 2,
+      "stage": "probing",
+      "evidence": [
+        {
+          "type": "header",
+          "location": "Server",
+          "value": "nginx/1.18.0",
+          "url": "http://127.0.0.1:8082"
+        },
+        {
+          "type": "technology",
+          "location": "httpx.tech",
+          "value": "Nginx",
+          "url": "http://127.0.0.1:8082"
+        },
+        {
+          "type": "plugin",
+          "location": "nginx",
+          "value": "1.18.0",
+          "url": "http://127.0.0.1:8082"
+        },
+        {
+          "type": "header",
+          "location": "nginx",
+          "value": "nginx/1.18.0",
+          "url": "http://127.0.0.1:8082"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "nginx",
+        "product": "nginx",
+        "cpe23": "cpe:2.3:a:nginx:nginx:1.18.0:*:*:*:*:*:*:*",
+        "ready": true,
+        "reason": "exact_version_with_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    }
+  ],
+  "vulnerabilities": [],
+  "summary": {
+    "technologies": 1,
+    "exact_versions": 1,
+    "major_versions": 0,
+    "range_versions": 0,
+    "unknown_versions": 0,
+    "with_version": 1,
+    "confirmed_versions": 1,
+    "unresolved": 0,
+    "vulnerable": 0,
+    "conflicts": 0,
+    "cve_ready": 1
+  }
+}

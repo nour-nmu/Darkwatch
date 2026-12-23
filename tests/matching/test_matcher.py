@@ -167,11 +167,22 @@ def test_cli_with_snapshot(
     assert sorted(c["cve_id"] for c in data["candidates"]) == ["CVE-2021-41773", "CVE-2021-42013"]
 
 
-def test_cli_rejects_tampered_snapshot(tmp_path: Path, fixture_kb: InMemoryKbSource) -> None:
+def test_cli_rejects_tampered_snapshot(
+    tmp_path: Path, fixture_kb: InMemoryKbSource, capsys: pytest.CaptureFixture[str]
+) -> None:
     _write_snapshot(tmp_path, fixture_kb)
     (tmp_path / "snapshot.jsonl.gz").write_bytes(b"tampered")
-    with pytest.raises(ValueError, match="sha256"):
-        main([str(SAMPLE_REPORT), "--host", "example.com", "--snapshot", str(tmp_path)])
+    args = [str(SAMPLE_REPORT), "--host", "example.com"]
+    assert main([*args, "--snapshot", str(tmp_path)]) == 2
+    assert "sha256" in capsys.readouterr().err
+
+
+def test_cli_unreachable_database_is_one_line(capsys: pytest.CaptureFixture[str]) -> None:
+    url = "postgresql+psycopg://user:hunter2@127.0.0.1:1/none"
+    assert main([str(SAMPLE_REPORT), "--host", "example.com", "--database-url", url]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("error: cannot reach the database")
+    assert "hunter2" not in err
 
 
 def test_cli_missing_report(tmp_path: Path) -> None:
