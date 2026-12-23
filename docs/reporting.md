@@ -1,0 +1,56 @@
+# Reports
+
+`darkwatch-report` runs the whole pipeline on one Vers report and writes the
+result as JSON, HTML and PDF.
+
+```bash
+darkwatch-report scan.json --host example.com                     # synced database
+darkwatch-report scan.json --host 127.0.0.1 --snapshot demo/kb    # frozen snapshot, no database
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--criticality 1..3`, `--internal` | asset context for the risk score |
+| `--format json\|html\|pdf` | repeat to choose; default is all three |
+| `--detail CVE-…` | also explain this CVE in full; repeatable |
+| `--out DIR`, `--name NAME` | where to write; default `reports/<scan name>` |
+
+Exit codes: 0 written, 2 bad input, 3 a PDF was asked for by name but
+WeasyPrint is not available.
+
+## What is in it
+
+The JSON file is the record: an `AssessmentReport`
+(`schemas/AssessmentReport.v1.schema.json`). HTML and PDF are views of it.
+
+| Section | Content |
+| --- | --- |
+| Summary | counts per technology, priority and applicability state |
+| Top findings | the 10 highest scores, with evidence for, evidence against, what is not known, points per factor and fix references |
+| Ruled out | CVEs that matched by version but do not apply, with the reason |
+| Unknown | technologies CAVIE abstained on (decision D2) |
+| Not checked | detected technologies that could not be looked up, with the reason |
+| All findings | every scored CVE |
+
+Ruled-out, Unknown and unchecked items are always shown, so a short list of
+findings cannot be mistaken for a clean result.
+
+## PDF
+
+PDF output uses WeasyPrint: `pip install -e ".[pdf]"` plus the Pango system
+library. Without it the command still writes JSON and HTML and says so; the
+HTML has print styles, so a browser's "Save as PDF" works too.
+
+## Safety
+
+Banners and technology names come from the scanned server, so they are treated
+as hostile: everything is HTML-escaped, the page has no scripts and a
+Content-Security-Policy that blocks them, and PDF rendering cannot fetch any
+URL. Reports list weaknesses of real systems: `reports/` and `scans/` are
+git-ignored and should be shared with care.
+
+## Choices to review
+
+- 10 findings in detail (`DETAILED_FINDINGS`).
+- The commands use the standard library's `argparse`. The EASM plan proposed
+  Typer; `argparse` did the job without another dependency.

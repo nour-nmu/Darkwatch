@@ -1,0 +1,49 @@
+# Curated per-CVE conditions (CAVIE-COND-01).
+#
+# Some CVEs only matter when a feature, module or setting is in use. NVD often
+# says so in the description but not in the machine-readable configuration, so
+# the condition is written down here after reading the record.
+#
+# needs   what must be true for the CVE to apply (shown to the user)
+# basis   exact words from the NVD description that say so
+# os      optional: the condition is an operating system family from
+#         rules.yaml, which can be compared with the observation. Without it,
+#         the condition cannot be seen from outside and stays missing evidence.
+#
+# STATUS: assistant proposal, to be reviewed by the team with the curated CVE
+# list (open decision D4). Only add an entry after reading the NVD record.
+
+conditions:
+  CVE-2021-41773:
+    - needs: files outside the aliased directories are not protected by "require all denied"
+      basis: not protected by the usual default configuration "require all denied"
+  CVE-2021-42013:
+    - needs: files outside the aliased directories are not protected by "require all denied"
+      basis: not protected by the usual default configuration "require all denied"
+  CVE-2021-40438:
+    - needs: mod_proxy is in use
+      basis: can cause mod_proxy to forward the request
+  CVE-2021-44224:
+    - needs: httpd is configured as a forward proxy (ProxyRequests on)
+      basis: httpd configured as a forward proxy (ProxyRequests on)
+  CVE-2021-44790:
+    - needs: mod_lua is enabled and a Lua script parses request bodies
+      basis: buffer overflow in the mod_lua multipart parser
+  CVE-2021-23017:
+    - needs: nginx is configured with a resolver (the "resolver" directive)
+      basis: A security issue in nginx resolver was identified
+  CVE-2022-41741:
+    - needs: the ngx_http_mp4_module is built in and the "mp4" directive is used
+      basis: when the mp4 directive is used in the configuration file
+  CVE-2023-44487:
+    - needs: HTTP/2 is enabled
+      basis: The HTTP/2 protocol allows a denial of service
+  CVE-2019-11043:
+    - needs: PHP runs through FPM with an affected web server configuration
+      basis: in certain configurations of FPM setup
+  CVE-2024-4577:
+    - needs: PHP runs on Windows
+      basis: when using Apache and PHP-CGI on Windows
+      os: windows
+    - needs: PHP runs in CGI mode under an affected Windows code page
+      basis: if the system is set up to use certain code pages

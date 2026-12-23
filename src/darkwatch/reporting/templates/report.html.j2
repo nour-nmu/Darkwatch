@@ -1,0 +1,186 @@
+{% macro evidence(item, role, title) %}
+{% set rows = item.evaluation.evidence | selectattr("role", "equalto", role) | list %}
+{% if rows %}
+<h4>{{ title }}</h4>
+<ul class="evidence {{ role }}">
+{% for e in rows %}<li>{{ e.summary }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% endmacro %}
+{% macro cvss(finding) %}{{ finding.cvss.base_score if finding.cvss else "not scored" }}{% endmacro %}
+{% macro band(finding) %}<span class="band {{ finding.risk.band }}">{{ finding.risk.band | capitalize }}</span>{% endmacro %}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dark Watch vulnerability assessment: {{ report.scan.host }}</title>
+<style>
+:root { --ink:#17212b; --muted:#566573; --line:#d5dde5; --navy:#12355b; --tint:#eef4fa; }
+* { box-sizing:border-box; }
+body { font:10.5pt/1.5 Inter,"Segoe UI","Liberation Sans",Arial,sans-serif; color:var(--ink); max-width:900px; margin:0 auto; padding:32px 24px; }
+h1 { font-size:22pt; line-height:1.2; margin:0 0 4px; color:var(--navy); }
+h2 { font-size:14pt; margin:30px 0 8px; color:var(--navy); break-after:avoid; }
+h3 { font-size:11.5pt; margin:0; break-after:avoid; }
+h4 { font-size:9.5pt; margin:10px 0 2px; break-after:avoid; }
+p { margin:6px 0; }
+.muted { color:var(--muted); }
+table { width:100%; border-collapse:collapse; margin:8px 0; font-size:9.5pt; }
+th { text-align:left; font-weight:600; border-bottom:1.5px solid var(--navy); padding:5px 8px 5px 0; vertical-align:bottom; }
+td { border-bottom:1px solid var(--line); padding:5px 8px 5px 0; vertical-align:top; }
+tr { break-inside:avoid; }
+thead { display:table-header-group; }
+.num { text-align:right; font-variant-numeric:tabular-nums; }
+.meta th { width:27%; border:0; padding:2px 8px 2px 0; font-weight:600; vertical-align:top; }
+.meta td { border:0; padding:2px 0; }
+.note { background:var(--tint); padding:10px 14px; margin:14px 0; }
+.wide { overflow-x:auto; }
+.finding { border:1px solid var(--line); padding:12px 16px; margin:12px 0; }
+.finding header { display:flex; justify-content:space-between; gap:16px; align-items:baseline; break-after:avoid; }
+.score { white-space:nowrap; font-weight:600; }
+.band { display:inline-block; padding:0 7px; border-radius:3px; font-size:8.5pt; font-weight:600; white-space:nowrap; }
+.critical { background:#8c1d18; color:#fff; } .high { background:#c2410c; color:#fff; }
+.medium { background:#f3c969; color:#3d2c00; } .low { background:#d6e4f0; color:#12355b; }
+.informational { background:#e8ebee; color:#3b4650; }
+.evidence { margin:2px 0; padding-left:18px; }
+.even { table-layout:fixed; min-width:560px; }
+.nowrap { white-space:nowrap; }
+.cve { white-space:nowrap; font-weight:600; }
+.num + :not(.num) { padding-left:18px; }
+.factors { break-inside:avoid; }
+.links { margin:2px 0; padding-left:18px; }
+.links li { overflow-wrap:anywhere; }
+a { color:#1a5a96; }
+@page { size:A4; margin:18mm 16mm; @bottom-left { content:"Dark Watch · {{ report.kb_snapshot_id }}"; font:8pt "Liberation Sans",Arial,sans-serif; color:#566573; } @bottom-right { content:"Page " counter(page) " of " counter(pages); font:8pt "Liberation Sans",Arial,sans-serif; color:#566573; } }
+@media print { body { max-width:none; padding:0; } }
+</style>
+</head>
+<body>
+<h1>Vulnerability assessment</h1>
+<p class="muted">{{ report.scan.target }}</p>
+
+<table class="meta">
+<tr><th>Scanned</th><td>{{ report.scan.finished_at | when }} ({{ report.scan.mode }} mode, Vers {{ report.scan.vers_version }})</td></tr>
+<tr><th>Vulnerability data</th><td>NVD, {{ report.kb_as_of | day if report.kb_as_of else "date not recorded" }} (snapshot {{ report.kb_snapshot_id }})</td></tr>
+<tr><th>Asset</th><td>Criticality {{ report.asset_criticality }} of 3, {{ "internet-facing" if report.internet_facing else "internal" }}</td></tr>
+<tr><th>Report generated</th><td>{{ report.generated_at | when }}</td></tr>
+</table>
+
+<h2>Summary</h2>
+{% if findings %}
+<p>{{ findings | length }} CVE{{ "" if findings | length == 1 else "s" }} may apply to this asset.
+{{ known_exploited }} of them {{ "is" if known_exploited == 1 else "are" }} in CISA's Known Exploited Vulnerabilities (KEV) catalog.
+{% if excluded %}CAVIE ruled out {{ excluded | length }} more that version matching alone would have listed.{% endif %}</p>
+{% elif report.items %}
+<p>Version matching found {{ report.items | length }} CVEs, and CAVIE ruled out all of them.</p>
+{% else %}
+<p>No CVE matched the technologies that could be checked. See "Not checked" for what this report does not cover.</p>
+{% endif %}
+<p class="note">This report assesses, from the outside only, how well the evidence supports each CVE. It does not prove that any vulnerability is present or exploitable, and nothing was exploited.</p>
+
+{% if technologies %}
+<div class="wide"><table>
+<thead><tr><th>Technology</th><th class="num">Matched by version</th><th class="num">Ruled out</th><th class="num">Known exploited</th><th>Highest priority</th></tr></thead>
+<tbody>
+{% for t in technologies %}
+<tr><td>{{ t.technology }} {{ t.version }}</td><td class="num">{{ t.baseline }}</td><td class="num">{{ t.excluded }}</td><td class="num">{{ t.known_exploited }}</td><td>{% if t.top %}{{ band(t.top.finding) }} <span class="nowrap">{{ t.top.finding.risk.score }} · {{ t.top.evaluation.cve_id }}</span>{% else %}None{% endif %}</td></tr>
+{% endfor %}
+</tbody></table></div>
+
+<div class="wide"><table class="even">
+<thead><tr><th>Priority</th>{% for b in band_order %}<th class="num">{{ b | capitalize }}</th>{% endfor %}</tr></thead>
+<tbody><tr><td>CVEs</td>{% for b in band_order %}<td class="num">{{ bands[b] }}</td>{% endfor %}</tr></tbody></table></div>
+
+<div class="wide"><table class="even">
+<thead><tr><th>Applicability</th>{% for s in state_order %}<th class="num">{{ s.label }}</th>{% endfor %}</tr></thead>
+<tbody><tr><td>CVEs</td>{% for s in state_order %}<td class="num">{{ states[s] }}</td>{% endfor %}</tr></tbody></table></div>
+{% endif %}
+
+{% if detailed %}
+<h2>{% if findings | length > detailed | length %}Top {{ top_count }} findings{% else %}Findings{% endif %}</h2>
+{% for item in detailed %}
+{% if loop.index0 == top_count %}
+<h2>Also in detail</h2>
+{% endif %}
+{% set f = item.finding %}
+<section class="finding">
+<header><h3>{{ f.cve_id }} in {{ f.technology }} {{ f.version }}</h3><span class="score">{{ band(f) }} {{ f.risk.score }}/100</span></header>
+<p><strong>{{ f.applicability.label }}.</strong> CVSS {{ cvss(f) }}{% if f.cvss and f.cvss.severity %} ({{ f.cvss.severity | lower }}){% endif %}.{% if item.kev_added %} Known to be exploited (CISA KEV, {{ item.kev_added | day }}).{% endif %}</p>
+<p>{{ item.description }}</p>
+<p class="muted">NVD lists as affected: {{ affected_range(item) }}.</p>
+{{ evidence(item, "supporting", "Evidence for") }}
+{{ evidence(item, "contradictory", "Evidence against") }}
+{{ evidence(item, "missing", "Not known from outside") }}
+<div class="factors">
+<h4>Why this priority</h4>
+<table>
+<thead><tr><th>Factor</th><th>Value</th><th class="num">Points</th></tr></thead>
+<tbody>
+{% for x in f.risk.factors %}
+<tr><td>{{ x.name | capitalize }}</td><td>{{ x.note }}</td><td class="num">{% if x.contribution is not none %}{{ "%.1f" | format(x.contribution) }}{% else %}× {{ x.value }}, included above{% endif %}</td></tr>
+{% endfor %}
+</tbody></table>
+</div>
+{% if f.remediation %}
+<h4>What NVD offers for a fix</h4>
+<ul class="links">
+{% for r in f.remediation %}
+<li>{% if r.url %}{{ "Vendor advisory" if r.kind == "vendor_advisory" else "Patch reference" }}: <a href="{{ r.url }}">{{ r.url }}</a>{% else %}{{ r.note }}{% endif %}</li>
+{% endfor %}
+</ul>
+{% else %}
+<p class="muted">NVD gives no advisory, patch link or upper version limit for this match.</p>
+{% endif %}
+</section>
+{% endfor %}
+{% endif %}
+
+{% if excluded %}
+<h2>Ruled out</h2>
+<p>These CVEs match the version, but the evidence contradicts them.</p>
+<table>
+<thead><tr><th>CVE</th><th>Technology</th><th>Why</th></tr></thead>
+<tbody>
+{% for item in excluded %}
+<tr><td class="cve">{{ item.evaluation.cve_id }}</td><td>{{ item.technology }} {{ item.version }}</td><td>{{ item.evaluation.evidence | selectattr("role", "equalto", "contradictory") | map(attribute="summary") | join(" ") }}</td></tr>
+{% endfor %}
+</tbody></table>
+{% endif %}
+
+<h2>Not checked</h2>
+{% if report.abstentions or report.coverage %}
+<p>No CVEs are listed for these technologies. That does not mean they have none.</p>
+{% set abstained = report.abstentions | map(attribute="observation_id") | list %}
+<table>
+<thead><tr><th>Technology</th><th>Result</th><th>Why</th></tr></thead>
+<tbody>
+{% for a in report.abstentions %}
+<tr><td>{{ a.technology }}</td><td>Unknown</td><td>{{ coverage_reasons[a.reason] }}{% if a.version %} Seen: {{ a.version }}.{% endif %}</td></tr>
+{% endfor %}
+{% for c in report.coverage if c.observation_id not in abstained %}
+<tr><td>{{ c.technology }}{% if c.version %} {{ c.version }}{% endif %}</td><td>Not assessed</td><td>{{ coverage_reasons[c.reason] }}</td></tr>
+{% endfor %}
+</tbody></table>
+{% else %}
+<p>Every technology the scan detected was checked.</p>
+{% endif %}
+
+{% if findings | length > detailed | length %}
+<h2>All {{ findings | length }} findings</h2>
+<table>
+<thead><tr><th class="num">Score</th><th>Priority</th><th>CVE</th><th>Technology</th><th>Applicability</th><th class="num">CVSS</th><th>KEV</th></tr></thead>
+<tbody>
+{% for item in findings %}
+<tr><td class="num">{{ item.finding.risk.score }}</td><td>{{ band(item.finding) }}</td><td class="cve">{{ item.evaluation.cve_id }}</td><td>{{ item.technology }} {{ item.version }}</td><td>{{ item.evaluation.state.label }}</td><td class="num">{{ cvss(item.finding) }}</td><td>{{ "Yes" if item.kev_added else "" }}</td></tr>
+{% endfor %}
+</tbody></table>
+{% endif %}
+
+<h2>How to read this report</h2>
+<p><strong>Applicability</strong> comes from CAVIE, a set of written evidence rules ({{ report.engine_version }}), not a trained model. <strong>Priority</strong> (formula v{{ report.formula_version }}) combines the CVSS score, known exploitation, asset criticality and exposure, then scales the total by applicability. The weights are provisional until they are tuned on labelled cases.</p>
+<p>Many conditions, such as enabled modules and server settings, cannot be seen from outside. Distributions also ship security fixes without changing the version number. Check the installed package and its configuration before acting on a finding.</p>
+<p class="muted">Matcher {{ report.matcher_version }}. Report {{ report.report_id }}. This product uses the NVD API but is not endorsed or certified by the NVD.</p>
+</body>
+</html>

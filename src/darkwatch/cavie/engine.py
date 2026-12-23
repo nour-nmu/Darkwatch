@@ -162,6 +162,10 @@ def _observed_os_families(obs: TechnologyObservation, rules: RuleSet) -> set[str
     return {f for f, words in rules.os_evidence.items() if any(w in text for w in words)}
 
 
+def _os_names(families: set[str], rules: RuleSet) -> str:
+    return ", ".join(sorted(rules.os_labels[f] for f in families))
+
+
 def rule_platform_conditions(ctx: _Context, out: _Collector) -> None:
     """CAVIE-PLAT-01.
 
@@ -186,13 +190,13 @@ def rule_platform_conditions(ctx: _Context, out: _Collector) -> None:
 
     if mismatched and not satisfied and not unknown:
         out.facts.add("platform_mismatch")
-        needs = ", ".join(sorted({f for _, f in mismatched}))
+        needs = _os_names({f for _, f in mismatched}, ctx.rules)
         out.add(
             "CAVIE-PLAT-01",
             "contradictory",
             "platform_condition",
             f"NVD lists this CVE only for {needs}, but the observation points to "
-            f"{', '.join(sorted(seen))}.",
+            f"{_os_names(seen, ctx.rules)}.",
         )
         return
     if satisfied and not unknown and not mismatched:
@@ -211,6 +215,40 @@ def rule_platform_conditions(ctx: _Context, out: _Collector) -> None:
         f"The CVE also requires {len(conditions)} other platform condition(s) that cannot "
         "all be checked from outside.",
     )
+
+
+def rule_curated_conditions(ctx: _Context, out: _Collector) -> None:
+    """CAVIE-COND-01."""
+    conditions = ctx.rules.conditions.get(ctx.candidate.cve_id)
+    if not conditions:
+        return
+    seen = _observed_os_families(ctx.observation, ctx.rules)
+    met = 0
+    for c in conditions:
+        kind: EvidenceKind = "platform_condition" if c.os else "configuration"
+        if c.os and seen:
+            if c.os in seen:
+                met += 1
+                out.add("CAVIE-COND-01", "supporting", kind, f"Condition met: {c.needs}.")
+            else:
+                out.facts.add("platform_mismatch")
+                out.add(
+                    "CAVIE-COND-01",
+                    "contradictory",
+                    kind,
+                    f"This CVE applies only if {c.needs}, but the observation points to "
+                    f"{_os_names(seen, ctx.rules)}.",
+                )
+        else:
+            out.facts.add("condition_open")
+            out.add(
+                "CAVIE-COND-01",
+                "missing",
+                kind,
+                f"This CVE applies only if {c.needs}. That was not observed from outside.",
+            )
+    if met == len(conditions):
+        out.facts.add("conditions_met")
 
 
 def rule_backport(ctx: _Context, out: _Collector) -> None:
@@ -257,6 +295,7 @@ EVIDENCE_RULES = (
     rule_version_confidence,
     rule_product_identity,
     rule_platform_conditions,
+    rule_curated_conditions,
     rule_backport,
     rule_scanner_lead,
     rule_nvd_status,

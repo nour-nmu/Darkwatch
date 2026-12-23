@@ -99,17 +99,14 @@ by changing one validator and its test.
 | 8 | Rationale may not use "confirm/confirmed/confirmation" | `ApplicabilityEvaluation` | Project rule (wording) |
 | 9 | Versions are never invented; Unknown means `None` | `TechnologyObservation` | Project rule |
 | 10 | An abstention is always Unknown, names missing evidence and needs an identified product | `TechnologyAbstention` | Team decision (D2) |
-| 10 | CPE-ready implies the CPE carries the observed version unchanged | `TechnologyObservation` | Project rule |
-| 11 | Upgrade advice only from an NVD `versionEndExcluding` bound | `Remediation` | Project rule (no invented fixed versions) |
-| 12 | Every risk score carries factors and a formula version | `RiskScore` | Proposal (from the risk scoring design) |
+| 11 | CPE-ready implies the CPE carries the observed version unchanged | `TechnologyObservation` | Project rule |
+| 12 | Upgrade advice only from an NVD `versionEndExcluding` bound | `Remediation` | Project rule (no invented fixed versions) |
+| 13 | Every risk score carries factors and a formula version | `RiskScore` | Proposal (from the risk scoring design) |
+| 14 | A report item's candidate, evaluation and finding must belong together; ruled-out CVEs have no finding | `ReportItem` | Proposal |
 
 ## Open decisions these contracts do not settle
 
-- **D2:** when the product is known but the version is not, does CAVIE abstain
-  once with Unknown, or list candidates as Potentially applicable? Both are
-  representable. v1 matching only runs on Exact versions, so this does not
-  block the first milestone, but the evaluation chapter must define how either
-  choice is counted.
 - **NVD access:** local synced knowledge base (recommended) or live API. The
   contracts only record `kb_snapshot_id`; either source can fill it.
-- **Risk formula and bands:** defined in Phase 5.
+- **Risk formula and bands:** implemented in Phase 5 (`docs/scoring.md`), still a
+  proposal for the team to review.

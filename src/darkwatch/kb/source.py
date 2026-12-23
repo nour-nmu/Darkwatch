@@ -11,11 +11,11 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any, Protocol
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from darkwatch.contracts.common import cpe23_components
-from darkwatch.kb.models import KbConfigNode, KbCpeMatch, KbCve
+from darkwatch.kb.models import KbConfigNode, KbCpeMatch, KbCve, KbSyncRun
 from darkwatch.kb.nvd_models import parse_cve
 from darkwatch.kb.snapshot import fingerprint, kb_fingerprint
 from darkwatch.kb.store import raw_sha256
@@ -89,6 +89,11 @@ class KbCveRecord:
 class VulnKnowledgeSource(Protocol):
     @property
     def snapshot_id(self) -> str: ...
+
+    @property
+    def as_of(self) -> datetime | None:
+        """When the NVD data was last synced or frozen, if recorded."""
+        ...
 
     def cves_for_product(self, vendor: str, product: str) -> list[KbCveRecord]:
         """CVEs with at least one VULNERABLE criterion for exactly this vendor/product."""
@@ -176,6 +181,12 @@ class LocalKbSource:
     def snapshot_id(self) -> str:
         return self._snapshot_id
 
+    @property
+    def as_of(self) -> datetime | None:
+        return self._session.scalar(
+            select(func.max(KbSyncRun.finished_at)).where(KbSyncRun.status == "succeeded")
+        )
+
     def cves_for_product(self, vendor: str, product: str) -> list[KbCveRecord]:
         ids = (
             select(KbCpeMatch.cve_id)
@@ -262,7 +273,8 @@ class InMemoryKbSource:
     Gives the same snapshot_id as the database it was exported from.
     """
 
-    def __init__(self, raw_cves: list[dict[str, Any]]) -> None:
+    def __init__(self, raw_cves: list[dict[str, Any]], as_of: datetime | None = None) -> None:
+        self.as_of = as_of
         self._records = {r.cve_id: r for r in map(record_from_raw, raw_cves)}
         self._snapshot_id = fingerprint((c["id"], raw_sha256(c)) for c in raw_cves)
         self._index: dict[tuple[str, str], set[str]] = {}

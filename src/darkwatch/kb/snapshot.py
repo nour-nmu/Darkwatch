@@ -23,10 +23,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
-from darkwatch.kb.models import KbCve, KbSyncRun
+from darkwatch.kb.models import KbCpeMatch, KbCve, KbSyncRun
 from darkwatch.kb.store import canonical_json, write_cve
 
 
@@ -68,23 +68,38 @@ def read_snapshot_records(directory: Path) -> tuple[SnapshotManifest, list[dict[
     return manifest, records
 
 
-def export_snapshot(session: Session, directory: Path) -> SnapshotManifest:
+def export_snapshot(
+    session: Session, directory: Path, products: Iterable[tuple[str, str]] | None = None
+) -> SnapshotManifest:
+    """Freeze the KB, or only the CVEs that affect the given NVD vendor/product pairs."""
     directory.mkdir(parents=True, exist_ok=True)
     data_path = directory / "snapshot.jsonl.gz"
+
+    chosen = select(KbCve.cve_id)
+    if products is not None:
+        chosen = (
+            select(KbCpeMatch.cve_id)
+            .where(tuple_(KbCpeMatch.vendor, KbCpeMatch.product).in_(list(products)))
+            .where(KbCpeMatch.vulnerable.is_(True))
+        )
+    rows = select(KbCve).where(KbCve.cve_id.in_(chosen)).subquery()
 
     buffer = io.BytesIO()
     count = 0
     # mtime=0 and fixed filename make the gzip bytes deterministic.
     with gzip.GzipFile(filename="", mode="wb", fileobj=buffer, mtime=0) as gz:
-        for (raw,) in session.execute(select(KbCve.raw).order_by(KbCve.cve_id)):
+        for (raw,) in session.execute(select(rows.c.raw).order_by(rows.c.cve_id)):
             gz.write(canonical_json(raw).encode("utf-8") + b"\n")
             count += 1
     data = buffer.getvalue()
     data_path.write_bytes(data)
 
-    runs = sorted(session.scalars(select(KbCve.sync_run_id).distinct()).all())
+    runs = sorted(session.scalars(select(rows.c.sync_run_id).distinct()).all())
     manifest = SnapshotManifest(
-        snapshot_id=kb_fingerprint(session),
+        snapshot_id=fingerprint(
+            (cve_id, digest)
+            for cve_id, digest in session.execute(select(rows.c.cve_id, rows.c.raw_sha256))
+        ),
         sha256=hashlib.sha256(data).hexdigest(),
         cve_count=count,
         created_at=datetime.now(UTC).isoformat(),

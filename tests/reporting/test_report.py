@@ -1,0 +1,173 @@
+"""AssessmentReport, its HTML and PDF views, and the darkwatch-report command."""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from darkwatch.contracts import ApplicabilityState, AssessmentReport
+from darkwatch.contracts.observation import ObservedEvidence
+from darkwatch.ingest import IngestResult
+from darkwatch.kb.source import InMemoryKbSource
+from darkwatch.matching.__main__ import demo_context
+from darkwatch.pipeline import run_pipeline
+from darkwatch.reporting import PdfUnavailableError, build_report, render_html, render_pdf
+from darkwatch.reporting.__main__ import main
+from darkwatch.reporting.render import BANDS, COVERAGE_REASONS
+
+DEMO = Path(__file__).resolve().parents[2] / "demo"
+
+
+@pytest.fixture
+def report(sample_ingest: IngestResult, fixture_kb: InMemoryKbSource) -> AssessmentReport:
+    result = run_pipeline(sample_ingest, fixture_kb)
+    return build_report(result, fixture_kb, demo_context("example.com"))
+
+
+def _demo_report(scan: str, out: Path, *extra: str) -> AssessmentReport:
+    args = [str(DEMO / "scans" / f"{scan}.json"), "--host", "127.0.0.1"]
+    args += ["--snapshot", str(DEMO / "kb"), "--out", str(out), "--format", "json"]
+    assert main([*args, "--format", "html", *extra]) == 0
+    return AssessmentReport.model_validate_json((out / f"{scan}.json").read_text("utf-8"))
+
+
+# --- contract ---------------------------------------------------------------
+
+
+def test_report_keeps_everything(report: AssessmentReport, sample_ingest: IngestResult) -> None:
+    scores = [i.finding.risk.score for i in report.items if i.finding]
+    assert scores == sorted(scores, reverse=True)
+    assert len(report.items) == 3
+    assert len(report.abstentions) == 3
+    assert len(report.coverage) == len(sample_ingest.coverage)
+    assert AssessmentReport.model_validate_json(report.model_dump_json()) == report
+
+
+def test_item_parts_must_belong_together(report: AssessmentReport) -> None:
+    first, second = (i.model_dump() for i in report.items[:2])
+    item = type(report.items[0])
+    with pytest.raises(ValidationError, match="belong together"):
+        item.model_validate(first | {"candidate": second["candidate"]})
+    with pytest.raises(ValidationError, match="have no finding"):
+        item.model_validate(first | {"finding": None})
+
+
+# --- HTML -------------------------------------------------------------------
+
+
+def test_html_shows_findings_unknowns_and_unchecked(report: AssessmentReport) -> None:
+    html = render_html(report)
+    for item in report.items:
+        assert item.evaluation.cve_id in html
+    for name in ("Drupal", "Tailwind CSS", "DOMPurify"):
+        assert name in html
+    assert "does not prove that any vulnerability is present" in html
+    assert "not endorsed or certified by the NVD" in html
+    assert not re.search(r"\bconfirmed vulnerab", html, re.IGNORECASE)
+
+
+def test_scanned_text_is_escaped(sample_ingest: IngestResult, fixture_kb: InMemoryKbSource) -> None:
+    """A target can put HTML in its banner; it must never become markup."""
+    evil = "<script>alert(1)</script> (Ubuntu)"
+    apache = next(o for o in sample_ingest.observations if o.technology == "Apache")
+    hostile = apache.model_copy(
+        update={
+            "technology": "Apache<img src=x>",
+            "evidence": (ObservedEvidence(type="header", value=evil),),
+        }
+    )
+    ingest = IngestResult(report=sample_ingest.report, observations=[hostile])
+    result = run_pipeline(ingest, fixture_kb)
+    html = render_html(build_report(result, fixture_kb, demo_context("example.com")))
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+    assert "<script" not in html
+    assert "<img" not in html
+
+
+def test_no_candidates_never_reads_as_safe(
+    sample_ingest: IngestResult, fixture_kb: InMemoryKbSource
+) -> None:
+    ingest = IngestResult(report=sample_ingest.report)
+    result = run_pipeline(ingest, fixture_kb)
+    html = render_html(build_report(result, fixture_kb, demo_context("example.com")))
+    assert "No CVE matched the technologies that could be checked" in html
+
+
+def test_every_coverage_reason_has_a_sentence() -> None:
+    reasons = AssessmentReport.model_json_schema()["$defs"]["CoverageEntry"]["properties"]["reason"]
+    allowed = {v for part in reasons.get("anyOf", [reasons]) for v in part["enum"]}
+    assert allowed - {"exact_version_with_cpe_mapping"} == set(COVERAGE_REASONS)
+    assert BANDS[0] == "critical"
+
+
+# --- PDF --------------------------------------------------------------------
+
+
+def test_pdf(report: AssessmentReport) -> None:
+    pytest.importorskip("weasyprint", exc_type=(ImportError, OSError))  # type: ignore[arg-type]
+    assert render_pdf(render_html(report)).startswith(b"%PDF-")
+
+
+def test_missing_weasyprint_is_explained(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setitem(sys.modules, "weasyprint", None)
+    with pytest.raises(PdfUnavailableError, match="print it to PDF"):
+        render_pdf("<p>x</p>")
+    args = [str(DEMO / "scans/t2-nginx-1.18.0.json"), "--host", "127.0.0.1"]
+    args += ["--snapshot", str(DEMO / "kb"), "--out", str(tmp_path)]
+    assert main(args) == 0  # JSON and HTML are still written
+    assert {p.suffix for p in tmp_path.iterdir()} == {".json", ".html"}
+    assert main([*args, "--format", "pdf"]) == 3
+
+
+# --- the 14 January demo, on real recorded scans ------------------------------
+
+
+def test_demo_nginx_plan_example(tmp_path: Path) -> None:
+    """EASM plan section 10: CVE-2021-23017 with the resolver as missing evidence."""
+    report = _demo_report("t2-nginx-1.18.0", tmp_path, "--detail", "CVE-2021-23017")
+    items = {i.evaluation.cve_id: i for i in report.items}
+    assert "CVE-2019-20372" not in items  # fixed in 1.17.7, before 1.18.0
+    item = items["CVE-2021-23017"]
+    assert item.evaluation.state.value == "potentially_applicable"
+    assert any("resolver" in e.summary for e in item.evaluation.evidence if e.role == "missing")
+    html = (tmp_path / "t2-nginx-1.18.0.html").read_text("utf-8")
+    assert "Also in detail" in html
+    assert "CVE-2021-23017 in Nginx 1.18.0" in html
+
+
+def test_demo_apache_rules_out_windows_only(tmp_path: Path) -> None:
+    report = _demo_report("t1-httpd-2.4.49", tmp_path)
+    excluded = {i.evaluation.cve_id for i in report.items if i.finding is None}
+    assert excluded == {"CVE-2022-28330", "CVE-2024-40898", "CVE-2024-43394"}
+    assert report.items[0].evaluation.cve_id == "CVE-2021-41773"
+    states = {i.evaluation.state for i in report.items}
+    assert ApplicabilityState.APPLICABLE_STRONG not in states  # a banner version is not enough
+
+
+def test_demo_hidden_version_is_unknown(tmp_path: Path) -> None:
+    report = _demo_report("t5-nginx-version-hidden", tmp_path)
+    assert report.items == ()
+    assert [a.technology for a in report.abstentions] == ["Nginx"]
+
+
+def test_cli_errors(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    scan = str(DEMO / "scans/t2-nginx-1.18.0.json")
+    kb = ["--snapshot", str(DEMO / "kb"), "--out", str(tmp_path)]
+    assert main([scan, "--host", "other.example", *kb]) == 2  # not the authorized host
+    assert main([str(tmp_path / "nope.json"), "--host", "127.0.0.1", *kb]) == 2
+    assert "error:" in capsys.readouterr().err
+    assert not list(tmp_path.iterdir())
+
+
+def test_demo_manifest_matches_its_records() -> None:
+    from darkwatch.kb.snapshot import read_snapshot_records
+
+    manifest, records = read_snapshot_records(DEMO / "kb")
+    assert InMemoryKbSource(records).snapshot_id == manifest.snapshot_id
+    assert len(records) == manifest.cve_count
+    assert json.loads((DEMO / "kb/snapshot.json").read_text("utf-8"))["cve_count"] == 430
