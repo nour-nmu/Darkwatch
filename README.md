@@ -18,8 +18,8 @@ external tool.
 | 1 | Reading Vers output, coverage list, Vers runner | Done |
 | 2 | Local CVE knowledge base synced from NVD | Done |
 | 3 | Product mapping, version comparator, baseline matcher | Done |
-| 4 | CAVIE v1 applicability rules | In review |
-| 5 | Risk score | Not started |
+| 4 | CAVIE v1 applicability rules | Done |
+| 5 | Risk score | In review |
 | 6 | JSON/PDF report with remediation, first milestone demo | Not started |
 
 ## Layout
@@ -31,6 +31,7 @@ src/darkwatch/scanner/     runs Vers safely against authorized targets (no DB ac
 src/darkwatch/kb/          local NVD knowledge base: sync, snapshots, VulnKnowledgeSource
 src/darkwatch/matching/    product aliases, version comparator, baseline CVE matcher
 src/darkwatch/cavie/       CAVIE v1: evidence rules, rules.yaml decision table, D2 abstentions
+src/darkwatch/scoring/     risk formula v1 and VulnerabilityFinding assembly
 src/darkwatch/migrations/  Alembic migrations
 lab/                       intentionally vulnerable lab targets, localhost only
 schemas/                   JSON Schemas exported from the contracts
@@ -39,6 +40,7 @@ docs/vers-runner.md        how Vers is run and how its reports are read
 docs/knowledge-base.md     the NVD knowledge base, sync and snapshots
 docs/matching.md           product mapping, version rules and the baseline matcher
 docs/cavie.md              CAVIE v1 rules, decision table and results
+docs/scoring.md            risk formula v1, remediation rules and results
 tests/                     pytest suite; tests/fixtures/vers holds Vers sample output
 scripts/export_schemas.py  regenerates schemas/ (CI checks it is up to date)
 ```
@@ -72,7 +74,7 @@ docker compose up -d
 export DARKWATCH_DATABASE_URL=postgresql+psycopg://darkwatch:PASSWORD@127.0.0.1:5432/darkwatch
 darkwatch-kb migrate && darkwatch-kb sync && darkwatch-kb stats
 darkwatch-match tests/fixtures/vers/sample-output.json --host example.com   # candidate CVEs
-darkwatch-assess tests/fixtures/vers/sample-output.json --host example.com  # CAVIE states
+darkwatch-assess tests/fixtures/vers/sample-output.json --host example.com  # CAVIE states + scored findings
 ```
 
 Database tests run when `DARKWATCH_TEST_DATABASE_URL` points to a disposable

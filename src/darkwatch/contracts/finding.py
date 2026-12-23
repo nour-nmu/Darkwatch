@@ -4,8 +4,8 @@ A finding joins one observation, one candidate CVE and its CAVIE evaluation,
 then adds CVSS data from NVD, a risk score with a factor breakdown, and
 remediation that comes only from NVD (never invented).
 
-The risk formula itself is defined in Phase 5. This contract only fixes the
-shape: every score must carry its factors and the formula version used.
+The risk formula lives in darkwatch.scoring.risk (formula v1). This contract
+only fixes the shape: every score must carry its factors and formula version.
 """
 
 from __future__ import annotations
