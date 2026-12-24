@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
@@ -148,9 +149,12 @@ def test_demo_nginx_plan_example(tmp_path: Path) -> None:
 def test_demo_apache_rules_out_windows_only(tmp_path: Path) -> None:
     report = _demo_report("t1-httpd-2.4.49", tmp_path)
     excluded = {i.evaluation.cve_id for i in report.items if i.finding is None}
-    assert excluded == {"CVE-2022-28330", "CVE-2024-40898", "CVE-2024-43394"}
-    assert report.items[0].evaluation.cve_id == "CVE-2021-41773"
-    states = {i.evaluation.state for i in report.items}
+    in_nvd_configuration = {"CVE-2022-28330", "CVE-2024-40898", "CVE-2024-43394"}
+    in_description_only = {"CVE-2024-38472", "CVE-2025-59775", "CVE-2026-59685"}
+    assert excluded == in_nvd_configuration | in_description_only
+    states = Counter(i.evaluation.state for i in report.items)
+    assert states[ApplicabilityState.LIKELY_APPLICABLE] == 24
+    assert states[ApplicabilityState.POTENTIALLY_APPLICABLE] == 57
     assert ApplicabilityState.APPLICABLE_STRONG not in states  # a banner version is not enough
 
 

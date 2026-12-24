@@ -72,24 +72,24 @@ the priority score.
 
 `darkwatch-assess tests/fixtures/vers/sample-output.json`, KB
 `nvd-0e65f786157585f9`, default asset (criticality 2, internet-facing):
-327 findings (330 candidates minus 3 Not applicable).
+324 findings (330 candidates minus 6 Not applicable).
 
 | Band | Findings |
 | --- | --- |
 | Critical | 0 |
-| High | 2 |
-| Medium | 144 |
-| Low | 179 |
-| Informational | 2 |
+| High | 4 |
+| Medium | 160 |
+| Low | 160 |
+| Informational | 0 |
 
-(Computed with `cavie-1.3` and formula v2; `cavie-1.2` with formula v1 gives the
-same counts. Earlier pull requests show higher numbers, because older rule sets
-rated applicability too high.)
+(Computed with `cavie-1.4` and formula v2. Earlier rule sets give other numbers.)
 
 **To review during tuning.** Apache CVE-2021-41773 (CVSS 9.8, in KEV) scores
 56.3, *Medium*, because its applicability is only "Potentially" (× 0.6). That
 follows the formula, but a known-exploited CVE on an exactly matching version
-may deserve a higher band. Options are a higher "Potentially" multiplier or a
+may deserve a higher band. Since `cavie-1.4`, four Apache CVEs with the same CVSS
+that are *not* known to be exploited rank above it (58.6), because they are
+"Likely". Options are a higher "Potentially" multiplier or a
 minimum band for KEV entries. CVSS and KEV are always shown next to the score.
 
 ## Usage

@@ -15,7 +15,8 @@ darkwatch-report demo/scans/t2-nginx-1.18.0.json --host 127.0.0.1 --snapshot dem
 
 Open `reports/t2-nginx-1.18.0.html`.
 
-- 31 CVEs match the version. All 31 are only *Potentially applicable*.
+- 31 CVEs match the version. 8 are *Likely applicable*. The other 23 are only
+  *Potentially applicable*, because something they need cannot be seen from outside.
 - Go to **CVE-2021-23017** under "Also in detail". The version is inside the
   NVD range, but the CVE needs the `resolver` directive, which cannot be seen
   from outside. The report lists it as missing evidence instead of guessing.
@@ -28,9 +29,11 @@ Open `reports/t2-nginx-1.18.0.html`.
 darkwatch-report demo/scans/t1-httpd-2.4.49.json --host 127.0.0.1 --snapshot demo/kb
 ```
 
-- 87 CVEs match by version. 3 are **ruled out** because NVD limits them to
-  Windows and the banner says Unix.
-- CVE-2021-41773 comes first: it is in CISA's Known Exploited list.
+- 87 CVEs match by version. 6 are **ruled out** because they affect only Windows
+  and the banner says Unix. 24 are *Likely* and 57 *Potentially applicable*.
+- CVE-2021-41773 is in CISA's Known Exploited list but comes fifth. It depends on a
+  setting that cannot be seen from outside, so it is only *Potentially*
+  applicable. Whether known-exploited CVEs should rank higher is still open.
 
 ## 3. Hidden version: an honest Unknown (2 min)
 
@@ -62,9 +65,8 @@ with real httpx, WhatWeb, Retire.js and nuclei against a stock nginx 1.24.0
 serving jQuery 3.6.1: both versions were read correctly in 16 seconds. On
 2026-12-24 it was run against the two lab containers above in Docker Desktop, from
 a scanner container. Both versions were read correctly (17 and 4 seconds), and the
-results were the same as with the recorded scans: 84 potentially applicable and 3
-ruled out for Apache, 31 potentially applicable for nginx. Rehearse it before the
-milestone and keep the recorded scans as the fallback.
+results were the same as with the recorded scans (rule set `cavie-1.3`). Rehearse
+it before the milestone and keep the recorded scans as the fallback.
 
 If the scanners are not on your `PATH`, add `--tools DIR`. nuclei finds its
 templates in `~/nuclei-templates`; use `--tool-home DIR` if they are elsewhere.

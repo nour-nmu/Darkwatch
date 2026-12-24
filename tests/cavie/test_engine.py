@@ -120,13 +120,20 @@ def test_distribution_banner_caps_at_potentially(
     assert any(x.kind == "vendor_backport" and x.role == "missing" for x in e.evidence)
 
 
-def test_medium_confidence_is_potentially(
+def test_medium_confidence_is_likely_only_if_nothing_is_open(
     nginx: tuple[CandidateMatch, TechnologyObservation],
 ) -> None:
+    """Decided by Nour on 2026-12-24: a clear banner version is enough for Likely."""
     c, o = nginx
-    assert _assess(c, o.model_copy(update={"version_confidence": "medium"})).state is (
-        S.POTENTIALLY_APPLICABLE
-    )
+    o = o.model_copy(update={"version_confidence": "medium"})
+    e = _assess(c, o)
+    assert e.state is S.LIKELY_APPLICABLE
+    assert any(x.kind == "version_match" and x.role == "missing" for x in e.evidence)
+    assert _assess(c, o, rules=_rules(FEATURE)).state is S.POTENTIALLY_APPLICABLE
+    on_linux = o.model_copy(update={"evidence": _evidence("nginx/1.18.0 (Linux)")})
+    assert _assess(c, on_linux, rules=_rules(ON_LINUX)).state is S.LIKELY_APPLICABLE  # not Strong
+    ubuntu = o.model_copy(update={"evidence": _evidence("nginx/1.18.0 (Ubuntu)")})
+    assert _assess(c, ubuntu).state is S.POTENTIALLY_APPLICABLE
 
 
 def test_low_confidence_is_potentially(

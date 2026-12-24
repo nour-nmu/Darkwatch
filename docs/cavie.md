@@ -30,7 +30,13 @@ review. Decision D2 is a **team decision** (Nour, 2026-12-21).
 >
 > `cavie-1.3` matches OS and distribution names as whole words, recognises more
 > of them (`deb11u5`, `el7`, `amzn`, openSUSE), and says so when a banner names
-> the module a CVE needs. The results below did not change.
+> the module a CVE needs. It did not change any result.
+>
+> `cavie-1.4` lets a version read from a banner (medium confidence) reach
+> "Likely" when nothing else is open. Before, no CVE in the recorded real scans
+> got above "Potentially". This is a **team decision** (Nour, 2026-12-24). It
+> also adds curated Windows conditions for 9 CVEs whose NVD description names
+> Windows but whose configuration does not (assistant proposal).
 
 ## Inputs
 
@@ -88,7 +94,7 @@ First matching row wins.
 | --- | --- | --- |
 | 1 | Not applicable | `kb_rejected` or `platform_mismatch` |
 | 2 | Applicable with strong evidence | `version_in_range` + `version_confidence_high` + `product_curated` + `conditions_met`, and nothing open (`condition_open`, `platform_condition_open`, `backport_possible`) |
-| 3 | Likely applicable | `version_in_range` + `version_confidence_high`, and nothing open |
+| 3 | Likely applicable | `version_in_range` + `version_confidence_high` or `version_confidence_medium`, and nothing open |
 | 4 | Potentially applicable | `version_in_range` or `version_unbounded` or `scanner_lead` |
 | 5 | Unknown | default |
 
@@ -114,21 +120,30 @@ candidates as the baseline:
 
 | Technology | Strong | Likely | Potentially | Not applicable |
 | --- | --- | --- | --- | --- |
-| Apache 2.4.49 (banner `(Ubuntu)`) | 0 | 0 | 84 | 3 |
+| Apache 2.4.49 (banner `(Ubuntu)`) | 0 | 0 | 81 | 6 |
 | nginx 1.18.0 | 0 | 8 | 23 | 0 |
-| PHP 8.1.2 (medium confidence) | 0 | 0 | 45 | 0 |
+| PHP 8.1.2 (medium confidence) | 0 | 38 | 7 | 0 |
 | Joomla 4.2.0 | 0 | 89 | 24 | 0 |
 | WordPress 6.4.2 | 0 | 4 | 1 | 0 |
-| OpenSSL 1.1.1k | 0 | 49 | 0 | 0 |
-| **Total** | **0** | **150** | **177** | **3** |
+| OpenSSL 1.1.1k | 0 | 48 | 1 | 0 |
+| **Total** | **0** | **187** | **137** | **6** |
+
+The sample report is mocked. The recorded real scans (`demo/scans`, KB in
+`demo/kb`) give:
+
+| Scan | Strong | Likely | Potentially | Not applicable |
+| --- | --- | --- | --- | --- |
+| Apache 2.4.49 (banner `(Unix)`) | 0 | 24 | 57 | 6 |
+| nginx 1.18.0 | 0 | 8 | 23 | 0 |
 
 Abstentions (Unknown): Drupal (range 9.5.0–9.5.11), Tailwind CSS, Cloudflare.
 
 Examples:
 
-- The 3 Apache "Not applicable" results (CVE-2022-28330, CVE-2024-40898,
-  CVE-2024-43394) are Windows-only in NVD, and the banner says Ubuntu. The
-  baseline reports them; CAVIE does not.
+- The 6 Apache "Not applicable" results are Windows-only, and the banner says
+  Ubuntu. NVD's configuration says so for 3 (CVE-2022-28330, CVE-2024-40898,
+  CVE-2024-43394) and only the description for the other 3 (CVE-2024-38472,
+  CVE-2025-59775, CVE-2026-59685). The baseline reports them; CAVIE does not.
 - 23 of Joomla's 24 "Potentially applicable" results are the unbounded `*` criteria
   noted in `docs/matching.md`, including 2006–2008 CVEs.
 - Apache is capped at "Potentially" because the Ubuntu banner means fixes may
@@ -147,14 +162,17 @@ before the evaluation runs.
 
 ## Limitations (v1)
 
-- **"Likely" and "Strong" are not reached on recorded real scans.** Both need high
-  version confidence, and Vers gives a version read from a banner medium
-  confidence. On the five recorded scans of 2026-12-21 every CVE that is not
-  ruled out is "Potentially applicable". The 150 "Likely" results above come from
-  the mocked sample report. CAVIE then differs from the baseline only by the CVEs
-  it rules out (3 of 87 for httpd 2.4.49). **Open decision for the team**, to be
-  settled before the ground truth evaluation.
-- **Curated conditions cover 18 CVEs.** CAVIE-COND-02 catches others only when the
+- **"Likely" can be too high when the need for a module is not in NVD's words.**
+  For example, NVD describes CVE-2022-22719 only as "a carefully crafted request
+  body", and CVE-2022-29404 as a request to "a lua script", without naming a
+  module in the form CAVIE-COND-02 looks for. Both are "Likely" for Apache 2.4.49.
+- **Each technology is judged on its own banner.** In the sample, Apache's banner
+  says Ubuntu, so its CVEs stay "Potentially". PHP on the same host does not name
+  a distribution, so 38 of its CVEs are "Likely", although Ubuntu may have
+  backported those fixes too. Sharing that hint across one host is **open for the
+  team**.
+- "Strong" still needs high version confidence, which a banner does not give.
+- **Curated conditions cover 27 CVEs.** CAVIE-COND-02 catches others only when the
   NVD text names the module in a known form. A CVE that needs a setting described
   in other words can still be rated "Likely".
 - CAVIE-COND-02 reads words, not meaning: it also fires when the text mentions a

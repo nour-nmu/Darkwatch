@@ -8,9 +8,10 @@
 #
 # The table follows section 6.5 of the approved EASM plan and section 6.2 of the
 # risk scoring design: a version match alone is never strong evidence.
+# "Likely" accepts medium version confidence (decided by Nour, 2026-12-24).
 # STATUS: proposal for the team to review and tune; see docs/cavie.md.
 
-version: "cavie-1.3"
+version: "cavie-1.4"
 
 rules:
   CAVIE-VER-01:
@@ -144,10 +145,11 @@ decision:
       curated condition for this CVE is supported by the observation.
 
   - state: likely_applicable
-    all: [version_in_range, version_confidence_high]
+    all: [version_in_range]
+    any: [version_confidence_high, version_confidence_medium]
     none: [condition_open, platform_condition_open, backport_possible]
     because: >
-      The version is inside a specific NVD range with high confidence and
+      The version is inside a specific NVD range, it was read clearly enough, and
       nothing observed argues against it, but no curated rule supports more.
 
   - state: potentially_applicable

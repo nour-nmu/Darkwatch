@@ -71,3 +71,40 @@ conditions:
   CVE-2019-11358:
     - needs: the site deep-copies untrusted objects with jQuery.extend
       basis: If an unsanitized source object contained an enumerable __proto__ property
+  # Windows only, according to the description; the NVD configuration does not say so.
+  CVE-2024-38472:
+    - needs: httpd runs on Windows
+      basis: SSRF in Apache HTTP Server on Windows
+      os: windows
+  CVE-2025-59775:
+    - needs: httpd runs on Windows
+      basis: in Apache HTTP Server on Windows
+      os: windows
+  CVE-2026-59685:
+    - needs: httpd runs on Windows
+      basis: in Apache HTTP Server on Windows
+      os: windows
+  CVE-2018-19395:
+    - needs: PHP runs on Windows
+      basis: in PHP 5.x through 7.1.24 on Windows
+      os: windows
+  CVE-2019-11044:
+    - needs: PHP runs on Windows
+      basis: 7.3.x below 7.3.13 and 7.4.0 on Windows
+      os: windows
+  CVE-2024-1874:
+    - needs: PHP runs on Windows
+      basis: would execute arbitrary commands in Windows shell
+      os: windows
+  CVE-2024-5585:
+    - needs: PHP runs on Windows
+      basis: would execute arbitrary commands in Windows shell
+      os: windows
+  CVE-2024-8926:
+    - needs: PHP runs on Windows
+      basis: non-standard configurations of Windows codepages
+      os: windows
+  CVE-2023-4807:
+    - needs: OpenSSL runs on Windows
+      basis: on the Windows 64 platform
+      os: windows
