@@ -23,10 +23,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
-from darkwatch.kb.models import KbCve, KbSyncRun
+from darkwatch.kb.models import KbCpeMatch, KbCve, KbSyncRun
+from darkwatch.kb.runs import data_as_of
 from darkwatch.kb.store import canonical_json, write_cve
 
 
@@ -38,6 +39,7 @@ class SnapshotManifest:
     created_at: str
     sync_run_ids: list[int]
     data_file: str
+    data_as_of: str | None = None  # when NVD was read, not when the file was written
 
     def to_json(self) -> str:
         return json.dumps(self.__dict__, indent=2) + "\n"
@@ -68,28 +70,45 @@ def read_snapshot_records(directory: Path) -> tuple[SnapshotManifest, list[dict[
     return manifest, records
 
 
-def export_snapshot(session: Session, directory: Path) -> SnapshotManifest:
+def export_snapshot(
+    session: Session, directory: Path, products: Iterable[tuple[str, str]] | None = None
+) -> SnapshotManifest:
+    """Freeze the KB, or only the CVEs that affect the given NVD vendor/product pairs."""
     directory.mkdir(parents=True, exist_ok=True)
     data_path = directory / "snapshot.jsonl.gz"
+
+    chosen = select(KbCve.cve_id)
+    if products is not None:
+        chosen = (
+            select(KbCpeMatch.cve_id)
+            .where(tuple_(KbCpeMatch.vendor, KbCpeMatch.product).in_(list(products)))
+            .where(KbCpeMatch.vulnerable.is_(True))
+        )
+    rows = select(KbCve).where(KbCve.cve_id.in_(chosen)).subquery()
 
     buffer = io.BytesIO()
     count = 0
     # mtime=0 and fixed filename make the gzip bytes deterministic.
     with gzip.GzipFile(filename="", mode="wb", fileobj=buffer, mtime=0) as gz:
-        for (raw,) in session.execute(select(KbCve.raw).order_by(KbCve.cve_id)):
+        for (raw,) in session.execute(select(rows.c.raw).order_by(rows.c.cve_id)):
             gz.write(canonical_json(raw).encode("utf-8") + b"\n")
             count += 1
     data = buffer.getvalue()
     data_path.write_bytes(data)
 
-    runs = sorted(session.scalars(select(KbCve.sync_run_id).distinct()).all())
+    as_of = data_as_of(session)
+    runs = sorted(session.scalars(select(rows.c.sync_run_id).distinct()).all())
     manifest = SnapshotManifest(
-        snapshot_id=kb_fingerprint(session),
+        snapshot_id=fingerprint(
+            (cve_id, digest)
+            for cve_id, digest in session.execute(select(rows.c.cve_id, rows.c.raw_sha256))
+        ),
         sha256=hashlib.sha256(data).hexdigest(),
         cve_count=count,
         created_at=datetime.now(UTC).isoformat(),
         sync_run_ids=list(runs),
         data_file=data_path.name,
+        data_as_of=as_of.isoformat() if as_of else None,
     )
     (directory / "snapshot.json").write_text(manifest.to_json(), encoding="utf-8")
     return manifest
@@ -115,7 +134,11 @@ def import_snapshot(session: Session, directory: Path) -> SnapshotManifest:
         started_at=now,
         finished_at=now,
         status="succeeded",
-        scope={"snapshot_id": manifest.snapshot_id, "sha256": manifest.sha256},
+        scope={
+            "snapshot_id": manifest.snapshot_id,
+            "sha256": manifest.sha256,
+            "data_as_of": manifest.data_as_of,
+        },
         cves_seen=manifest.cve_count,
         cves_written=0,
     )

@@ -26,11 +26,12 @@ def crit(
     vendor: str = "apache",
     part: str = "a",
     update: str = "*",
+    edition: str = "*",
     vulnerable: bool = True,
     **bounds: Any,
 ) -> KbMatch:
     return KbMatch(
-        criteria=f"cpe:2.3:{part}:{vendor}:{product}:{version}:{update}:*:*:*:*:*:*",
+        criteria=f"cpe:2.3:{part}:{vendor}:{product}:{version}:{update}:{edition}:*:*:*:*:*",
         match_criteria_id="00000000-0000-4000-8000-000000000abc",
         vulnerable=vulnerable,
         part=part,
@@ -149,3 +150,34 @@ def test_heartbleed_fixture() -> None:
     assert evaluate_cve(heartbleed, obs("1.0.1", openssl)).best_hit is not None
     assert evaluate_cve(heartbleed, obs("1.0.1g", openssl)).best_hit is None
     assert evaluate_cve(heartbleed, obs("1.0.0", openssl)).best_hit is None
+
+
+def _record(*nodes: KbNode) -> KbCveRecord:
+    return kb_record(
+        "CVE-2021-0001",
+        tuple(KbConfiguration(i, None, False, (n,)) for i, n in enumerate(nodes)),
+    )
+
+
+def test_unqualified_criterion_beats_an_edition_in_the_same_node() -> None:
+    win, any_build = crit(version="2.2.2", edition="win32"), crit(version="2.2.2")
+    result = evaluate_cve(_record(KbNode(0, "OR", False, (win, any_build))), obs("2.2.2"))
+    assert result.best_hit is not None
+    assert result.best_hit.match is any_build
+    assert result.alternatives == []  # an unconditional hit needs none
+
+
+def test_alternatives_are_kept_when_every_hit_is_conditional() -> None:
+    win, dev = crit(version="2.2.2", edition="win32"), crit(version="2.2.2", edition="dev")
+    node = KbNode(0, "OR", False, (win, win, dev))
+    result = evaluate_cve(_record(node), obs("2.2.2"))
+    assert result.best_hit is not None
+    assert result.best_hit.match is win
+    assert [h.match for h in result.alternatives] == [dev]
+
+
+def test_a_version_range_beats_an_unbounded_criterion() -> None:
+    every, bounded = crit(), crit(ee="2.4.0")
+    result = evaluate_cve(_record(KbNode(0, "OR", False, (every, bounded))), obs("2.2.2"))
+    assert result.best_hit is not None
+    assert result.best_hit.match is bounded

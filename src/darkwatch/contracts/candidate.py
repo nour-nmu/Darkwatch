@@ -60,6 +60,16 @@ class PlatformCondition(Contract):
     bounds: VersionBounds = VersionBounds()
 
 
+class AlternativeMatch(Contract):
+    """Another NVD criterion of the same CVE that also covers the observation.
+
+    Alternatives are joined by OR: the CVE is ruled out only if all of them are.
+    """
+
+    matched: MatchedCriterion
+    platform_conditions: tuple[PlatformCondition, ...] = ()
+
+
 class ConfigurationPath(Contract):
     """Where in the CVE's NVD configuration list the match was found."""
 
@@ -89,6 +99,11 @@ class CandidateMatch(Contract):
     platform_conditions: tuple[PlatformCondition, ...] = Field(
         default=(),
         description="Other conditions in an AND configuration; each needs its own evidence.",
+    )
+
+    alternatives: tuple[AlternativeMatch, ...] = Field(
+        default=(),
+        description="Other matching criteria. Listed only when `matched` is conditional.",
     )
 
     kb_snapshot_id: NonEmptyStr = Field(

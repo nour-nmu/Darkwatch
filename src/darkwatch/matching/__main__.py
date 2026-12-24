@@ -16,8 +16,11 @@ import json
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from uuid import UUID
+
+from sqlalchemy.exc import SQLAlchemyError
 
 from darkwatch.config import load_dotenv
 from darkwatch.ingest import IngestError, IngestResult, ScanContext, ingest_report
@@ -28,8 +31,12 @@ from darkwatch.matching.matcher import MatchRun, match_observations
 DEMO_ID = UUID("00000000-0000-4000-8000-00000000d001")
 
 
+def demo_context(host: str) -> ScanContext:
+    return ScanContext(DEMO_ID, DEMO_ID, DEMO_ID, host)
+
+
 def read_report(path: Path, host: str) -> IngestResult:
-    return ingest_report(path.read_bytes(), ScanContext(DEMO_ID, DEMO_ID, DEMO_ID, host))
+    return ingest_report(path.read_bytes(), demo_context(host))
 
 
 @contextmanager
@@ -38,17 +45,25 @@ def open_kb(snapshot: Path | None, database_url: str | None) -> Iterator[VulnKno
     if snapshot:
         from darkwatch.kb.snapshot import read_snapshot_records
 
-        _, records = read_snapshot_records(snapshot)
-        yield InMemoryKbSource(records)
+        try:
+            manifest, records = read_snapshot_records(snapshot)
+            as_of = manifest.data_as_of
+            source = InMemoryKbSource(records, datetime.fromisoformat(as_of) if as_of else None)
+        except (OSError, ValueError, TypeError) as exc:
+            raise RuntimeError(f"cannot read the snapshot in {snapshot}: {exc}") from exc
+        yield source
         return
-    from darkwatch.kb.db import make_engine, make_sessionmaker
+    from darkwatch.kb.db import describe_error, make_engine, make_sessionmaker
 
     try:
         sessions = make_sessionmaker(make_engine(database_url))
     except RuntimeError as exc:
         raise RuntimeError(f"{exc} (or pass --snapshot DIR)") from exc
-    with sessions() as session:
-        yield LocalKbSource(session)
+    try:
+        with sessions() as session:
+            yield LocalKbSource(session)
+    except SQLAlchemyError as exc:
+        raise RuntimeError(describe_error(exc)) from exc
 
 
 def add_common_arguments(parser: argparse.ArgumentParser) -> None:
@@ -56,7 +71,11 @@ def add_common_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--host", required=True)
     parser.add_argument("--snapshot", type=Path, help="KB snapshot directory instead of the DB")
     parser.add_argument("--database-url")
-    parser.add_argument("--json", action="store_true")
+
+
+def add_asset_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--criticality", type=int, choices=(1, 2, 3), default=2)
+    parser.add_argument("--internal", action="store_true", help="asset is not internet-facing")
 
 
 def _summary(run: MatchRun, coverage_count: int) -> str:
@@ -97,6 +116,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     add_common_arguments(parser)
     parser.add_argument("--no-aliases", action="store_true")
+    parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     load_dotenv()
 

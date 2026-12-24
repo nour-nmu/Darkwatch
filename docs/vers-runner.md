@@ -14,7 +14,7 @@ scanned target can't write to the database directly.
 ## Vers runner
 
 `run_vers(target_url, mode, authorization, config)` runs one scan and returns
-the report bytes, the exit code, the duration and the last 4 KB of output.
+the report bytes, the exit code, the duration and the last 20 KB of output.
 
 It refuses to start (`ScanRefusedError`, nothing runs) when:
 
@@ -40,13 +40,17 @@ Other safeguards:
 
 - No shell. stdin is `/dev/null`, so Vers's interactive prompts take their safe
   "no" default.
-- The environment is minimal: `PATH`, a temporary `HOME`, locale, and the WPScan
+- The environment is minimal: `PATH`, a temporary `HOME` (or `tool_home`, where
+  nuclei templates live), locale, and the WPScan
   token if one is configured. The token goes in an environment variable, not
   on the command line, where other users could see it, and it is redacted from
   captured output. Nothing else from the worker's environment, such as cloud
   credentials, reaches Vers.
-- A wall-clock timeout kills the whole process group, including tools that
-  Vers started.
+- A wall-clock timeout kills every process of the scan's session. Killing the
+  process group alone is not enough: GNU `timeout`, which Vers uses, starts each
+  tool in a new group. On macOS only the process group is killed.
+- Redirects to another host are not followed. Vers enforces this and warns, and
+  `darkwatch-scan` shows the warning.
 - Each run uses a fresh temporary directory, which is deleted afterwards.
 - Reports larger than 20 MB are discarded.
 
@@ -105,6 +109,6 @@ else.
   directory. Only the report is kept for now.
 - Vers needs bash 4+ and its tools inside the scanner container. Building that
   image is part of the scanner worker setup, which isn't done yet.
-- A scan against the lab containers hasn't been run yet, because this
-  development environment has no Docker. It needs to be done on a machine with
+- `darkwatch-scan` has run with the real scanners against a local nginx, but not
+  yet against the lab containers, because this development environment has no
   Docker.

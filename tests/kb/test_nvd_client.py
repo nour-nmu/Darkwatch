@@ -164,3 +164,14 @@ def test_rate_limiter_waits_for_the_window() -> None:
     limiter.acquire()  # 6th call at t=5 must wait until the first one ages out
     assert slept
     assert 25 <= slept[0] <= 25.2
+
+
+def test_empty_page_before_the_end_fails_loudly() -> None:
+    """Otherwise a sync would be recorded as complete with CVEs missing."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        start = int(request.url.params["startIndex"])
+        return httpx.Response(200, json=_page(CVES[:2] if start == 0 else [], start, 3))
+
+    with _client(handler, page_size=2) as client, pytest.raises(NvdError, match="empty page"):
+        list(client.iter_cves(virtual_match_string="cpe:2.3:a:x:y"))

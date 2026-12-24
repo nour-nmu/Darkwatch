@@ -45,6 +45,17 @@ def cpe23_components(cpe: str) -> list[str]:
     return _CPE_SPLIT.split(cpe)
 
 
+# Components that narrow a criterion to one build: edition, sw_edition, target_sw,
+# target_hw, other. (Version and update are compared; language is irrelevant here.)
+_QUALIFIER_FIELDS = (7, 9, 10, 11, 12)
+
+
+def cpe23_qualifiers(cpe: str) -> tuple[str, ...]:
+    """Edition and target values set in a CPE, e.g. ("win32",). Empty if it covers every build."""
+    parts = cpe23_components(cpe)
+    return tuple(cpe23_unescape(parts[i]) for i in _QUALIFIER_FIELDS if parts[i] not in ("*", "-"))
+
+
 def cpe23_unescape(component: str) -> str:
     """Remove CPE 2.3 backslash escaping from a single component."""
     return re.sub(r"\\(.)", r"\1", component)

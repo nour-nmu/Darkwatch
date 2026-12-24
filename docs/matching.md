@@ -31,6 +31,12 @@ Lookup order:
 4. No vendor/product → not matched; recorded on the coverage list as
    `unmapped_product`.
 
+A product that maps to a name but has no records in the knowledge base, because
+only the catalog products are synced, goes on the coverage list as
+`not_in_knowledge_base`. Zero candidates for it would otherwise look like a clean
+result. A synced product that was checked and has no matching CVE is not on that
+list.
+
 The alias data is the MVP catalog in `kb/catalog.py` (open decision D4). It
 moves to the Product / Product Alias tables once the catalog is agreed.
 
@@ -71,7 +77,9 @@ by AND/OR, optionally negated. For one observed product and version:
 - everything else in an AND node or AND configuration becomes a
   **platform condition** on the candidate (for example "only on Windows").
   The baseline does not decide them; CAVIE looks for evidence about them;
-- when several configurations hit, the one with the fewest conditions is kept.
+- when several criteria hit, the one with the fewest conditions is shown, and a
+  version range is preferred over an unbounded `*`. If every hit has a condition,
+  the others are kept in `alternatives`, because NVD joins configurations with OR.
 
 ### Known baseline weakness: unbounded `*` criteria
 
@@ -85,17 +93,17 @@ concrete false-positive source for the evaluation chapter.
 ## 4. Results on the real knowledge base
 
 `darkwatch-match` on `tests/fixtures/vers/sample-output.json`, knowledge base
-`nvd-83c78434b9f848b2` (7 products, 3,015 CVEs):
+`nvd-0e65f786157585f9` (7 products, 3,015 CVEs, synced 2026-12-23):
 
 | Technology | With aliases | Without aliases |
 | --- | --- | --- |
-| Apache 2.4.49 | 88 | 88 |
+| Apache 2.4.49 | 87 | 87 |
 | nginx 1.18.0 | 31 | 0 |
 | PHP 8.1.2 | 45 | 45 |
 | Joomla 4.2.0 | 113 | 18 |
 | WordPress 6.4.2 | 5 | 5 |
 | OpenSSL 1.1.1k | 49 | 49 |
-| **Total** | **331** | **205** |
+| **Total** | **330** | **204** |
 
 These are candidate counts, not true vulnerabilities; precision and recall
 need the ground truth defined in the evaluation plan.

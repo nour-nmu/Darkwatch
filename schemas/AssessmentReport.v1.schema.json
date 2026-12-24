@@ -1,0 +1,1433 @@
+{
+  "$defs": {
+    "AlternativeMatch": {
+      "additionalProperties": false,
+      "description": "Another NVD criterion of the same CVE that also covers the observation.\n\nAlternatives are joined by OR: the CVE is ruled out only if all of them are.",
+      "properties": {
+        "matched": {
+          "$ref": "#/$defs/MatchedCriterion"
+        },
+        "platform_conditions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PlatformCondition"
+          },
+          "title": "Platform Conditions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "matched"
+      ],
+      "title": "AlternativeMatch",
+      "type": "object"
+    },
+    "ApplicabilityEvaluation": {
+      "additionalProperties": false,
+      "description": "CAVIE's verdict on one CandidateMatch (contract v1, tightened revision).",
+      "properties": {
+        "candidate_id": {
+          "format": "uuid",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "contract": {
+          "const": "ApplicabilityEvaluation",
+          "default": "ApplicabilityEvaluation",
+          "title": "Contract",
+          "type": "string"
+        },
+        "contract_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "cve_id": {
+          "pattern": "^CVE-\\d{4}-\\d{4,}$",
+          "title": "Cve Id",
+          "type": "string"
+        },
+        "engine_version": {
+          "minLength": 1,
+          "title": "Engine Version",
+          "type": "string"
+        },
+        "evaluated_at": {
+          "format": "date-time",
+          "title": "Evaluated At",
+          "type": "string"
+        },
+        "evaluation_id": {
+          "format": "uuid",
+          "title": "Evaluation Id",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvidenceItem"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "kb_snapshot_id": {
+          "minLength": 1,
+          "title": "Kb Snapshot Id",
+          "type": "string"
+        },
+        "organization_id": {
+          "format": "uuid",
+          "title": "Organization Id",
+          "type": "string"
+        },
+        "product_mapping": {
+          "description": "Confidence of the alias-to-CPE mapping used for this candidate.",
+          "enum": [
+            "curated",
+            "vers_map",
+            "none"
+          ],
+          "title": "Product Mapping",
+          "type": "string"
+        },
+        "rationale": {
+          "description": "Short explanation shown in the report.",
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        },
+        "rule_ids": {
+          "description": "CAVIE rules that produced this verdict.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Rule Ids",
+          "type": "array"
+        },
+        "state": {
+          "$ref": "#/$defs/ApplicabilityState"
+        }
+      },
+      "required": [
+        "evaluation_id",
+        "candidate_id",
+        "organization_id",
+        "cve_id",
+        "state",
+        "evidence",
+        "product_mapping",
+        "rule_ids",
+        "rationale",
+        "engine_version",
+        "kb_snapshot_id",
+        "evaluated_at"
+      ],
+      "title": "ApplicabilityEvaluation",
+      "type": "object"
+    },
+    "ApplicabilityState": {
+      "description": "The five CAVIE applicability states. Do not add or rename without a team decision.",
+      "enum": [
+        "applicable_strong_evidence",
+        "likely_applicable",
+        "potentially_applicable",
+        "not_applicable",
+        "unknown"
+      ],
+      "title": "ApplicabilityState",
+      "type": "string"
+    },
+    "CandidateMatch": {
+      "additionalProperties": false,
+      "description": "A candidate CVE for one observation (contract v1). Not a confirmed vulnerability.",
+      "properties": {
+        "alternatives": {
+          "default": [],
+          "description": "Other matching criteria. Listed only when `matched` is conditional.",
+          "items": {
+            "$ref": "#/$defs/AlternativeMatch"
+          },
+          "title": "Alternatives",
+          "type": "array"
+        },
+        "candidate_id": {
+          "format": "uuid",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "contract": {
+          "const": "CandidateMatch",
+          "default": "CandidateMatch",
+          "title": "Contract",
+          "type": "string"
+        },
+        "contract_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "cve_id": {
+          "pattern": "^CVE-\\d{4}-\\d{4,}$",
+          "title": "Cve Id",
+          "type": "string"
+        },
+        "kb_snapshot_id": {
+          "description": "Which knowledge base snapshot was used, for reproducibility.",
+          "minLength": 1,
+          "title": "Kb Snapshot Id",
+          "type": "string"
+        },
+        "matched": {
+          "$ref": "#/$defs/MatchedCriterion"
+        },
+        "matched_at": {
+          "format": "date-time",
+          "title": "Matched At",
+          "type": "string"
+        },
+        "matcher_version": {
+          "minLength": 1,
+          "title": "Matcher Version",
+          "type": "string"
+        },
+        "observation_id": {
+          "format": "uuid",
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "observed_cpe23": {
+          "description": "The CPE built from the observation.",
+          "pattern": "^cpe:2\\.3:[aoh](?::(?:\\\\.|[^:\\\\])+){10}$",
+          "title": "Observed Cpe23",
+          "type": "string"
+        },
+        "organization_id": {
+          "format": "uuid",
+          "title": "Organization Id",
+          "type": "string"
+        },
+        "path": {
+          "$ref": "#/$defs/ConfigurationPath"
+        },
+        "platform_conditions": {
+          "default": [],
+          "description": "Other conditions in an AND configuration; each needs its own evidence.",
+          "items": {
+            "$ref": "#/$defs/PlatformCondition"
+          },
+          "title": "Platform Conditions",
+          "type": "array"
+        },
+        "product_mapping": {
+          "description": "How the observed product was mapped to the matched NVD vendor:product.",
+          "enum": [
+            "curated",
+            "vers_map",
+            "none"
+          ],
+          "title": "Product Mapping",
+          "type": "string"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "observation_id",
+        "organization_id",
+        "cve_id",
+        "observed_cpe23",
+        "product_mapping",
+        "matched",
+        "path",
+        "kb_snapshot_id",
+        "matcher_version",
+        "matched_at"
+      ],
+      "title": "CandidateMatch",
+      "type": "object"
+    },
+    "CheckedTechnology": {
+      "additionalProperties": false,
+      "description": "A technology compared with the knowledge base that matched no CVE.",
+      "properties": {
+        "technology": {
+          "minLength": 1,
+          "title": "Technology",
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "technology",
+        "version"
+      ],
+      "title": "CheckedTechnology",
+      "type": "object"
+    },
+    "ConfigurationPath": {
+      "additionalProperties": false,
+      "description": "Where in the CVE's NVD configuration list the match was found.",
+      "properties": {
+        "configuration_index": {
+          "minimum": 0,
+          "title": "Configuration Index",
+          "type": "integer"
+        },
+        "configuration_operator": {
+          "default": "OR",
+          "enum": [
+            "AND",
+            "OR"
+          ],
+          "title": "Configuration Operator",
+          "type": "string"
+        },
+        "node_index": {
+          "minimum": 0,
+          "title": "Node Index",
+          "type": "integer"
+        },
+        "node_operator": {
+          "default": "OR",
+          "enum": [
+            "AND",
+            "OR"
+          ],
+          "title": "Node Operator",
+          "type": "string"
+        }
+      },
+      "required": [
+        "configuration_index",
+        "node_index"
+      ],
+      "title": "ConfigurationPath",
+      "type": "object"
+    },
+    "CoverageEntry": {
+      "additionalProperties": false,
+      "description": "Why a technology was not matched against CVEs (contract v1).\n\nThe coverage list is shown to the user next to the findings, so that\n\"no CVEs found\" is never confused with \"not checked\".",
+      "properties": {
+        "contract": {
+          "const": "CoverageEntry",
+          "default": "CoverageEntry",
+          "title": "Contract",
+          "type": "string"
+        },
+        "contract_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        },
+        "observation_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The observation this entry explains. None only for ingest_rejected, where the Vers entry was too malformed to become an observation.",
+          "title": "Observation Id"
+        },
+        "organization_id": {
+          "format": "uuid",
+          "title": "Organization Id",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "exact_version_with_cpe_mapping",
+                "no_version",
+                "major_only",
+                "range_not_exact",
+                "low_version_confidence",
+                "conflicting_versions",
+                "no_cpe_mapping",
+                "not_application_cpe",
+                "unsafe_version_for_cpe"
+              ],
+              "type": "string"
+            },
+            {
+              "enum": [
+                "unmapped_product",
+                "not_in_knowledge_base",
+                "ingest_rejected"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Reason"
+        },
+        "recorded_at": {
+          "format": "date-time",
+          "title": "Recorded At",
+          "type": "string"
+        },
+        "scan_id": {
+          "format": "uuid",
+          "title": "Scan Id",
+          "type": "string"
+        },
+        "technology": {
+          "minLength": 1,
+          "title": "Technology",
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "required": [
+        "observation_id",
+        "organization_id",
+        "scan_id",
+        "technology",
+        "reason",
+        "recorded_at"
+      ],
+      "title": "CoverageEntry",
+      "type": "object"
+    },
+    "CvssScore": {
+      "additionalProperties": false,
+      "description": "A CVSS score as published in the NVD record.",
+      "properties": {
+        "base_score": {
+          "maximum": 10.0,
+          "minimum": 0.0,
+          "title": "Base Score",
+          "type": "number"
+        },
+        "severity": {
+          "anyOf": [
+            {
+              "enum": [
+                "NONE",
+                "LOW",
+                "MEDIUM",
+                "HIGH",
+                "CRITICAL"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Severity"
+        },
+        "source": {
+          "description": "Who scored it, e.g. 'nvd@nist.gov' or a CNA.",
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "source_type": {
+          "enum": [
+            "Primary",
+            "Secondary"
+          ],
+          "title": "Source Type",
+          "type": "string"
+        },
+        "vector": {
+          "minLength": 1,
+          "title": "Vector",
+          "type": "string"
+        },
+        "version": {
+          "enum": [
+            "2.0",
+            "3.0",
+            "3.1",
+            "4.0"
+          ],
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "vector",
+        "base_score",
+        "source",
+        "source_type"
+      ],
+      "title": "CvssScore",
+      "type": "object"
+    },
+    "EvidenceItem": {
+      "additionalProperties": false,
+      "description": "One labelled piece of evidence for or against applicability.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "version_match",
+            "product_identity",
+            "platform_condition",
+            "configuration",
+            "exposure",
+            "vendor_backport",
+            "scanner_lead",
+            "nvd_status"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "supporting",
+            "contradictory",
+            "missing"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "source": {
+          "default": "",
+          "description": "Where it came from: an observation evidence ref, NVD field, or rule id.",
+          "title": "Source",
+          "type": "string"
+        },
+        "summary": {
+          "description": "One sentence a user can read.",
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "kind",
+        "summary"
+      ],
+      "title": "EvidenceItem",
+      "type": "object"
+    },
+    "MatchedCriterion": {
+      "additionalProperties": false,
+      "description": "The NVD cpeMatch entry that produced this candidate.",
+      "properties": {
+        "bounds": {
+          "$ref": "#/$defs/VersionBounds",
+          "default": {
+            "end_excluding": null,
+            "end_including": null,
+            "start_excluding": null,
+            "start_including": null
+          }
+        },
+        "criteria": {
+          "description": "CPE pattern from NVD, may contain '*' wildcards.",
+          "pattern": "^cpe:2\\.3:[aoh](?::(?:\\\\.|[^:\\\\])+){10}$",
+          "title": "Criteria",
+          "type": "string"
+        },
+        "match_criteria_id": {
+          "description": "NVD matchCriteriaId.",
+          "format": "uuid",
+          "title": "Match Criteria Id",
+          "type": "string"
+        },
+        "vulnerable": {
+          "const": true,
+          "default": true,
+          "description": "Only vulnerable criteria can produce candidates.",
+          "title": "Vulnerable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "criteria",
+        "match_criteria_id"
+      ],
+      "title": "MatchedCriterion",
+      "type": "object"
+    },
+    "PlatformCondition": {
+      "additionalProperties": false,
+      "description": "A non-vulnerable criterion that must ALSO hold (AND node in NVD).\n\nExample: a CVE that affects an application only when it runs on a given\noperating system. CAVIE must find evidence for or against each condition;\nthe matcher only records that it exists.",
+      "properties": {
+        "bounds": {
+          "$ref": "#/$defs/VersionBounds",
+          "default": {
+            "end_excluding": null,
+            "end_including": null,
+            "start_excluding": null,
+            "start_including": null
+          }
+        },
+        "criteria": {
+          "pattern": "^cpe:2\\.3:[aoh](?::(?:\\\\.|[^:\\\\])+){10}$",
+          "title": "Criteria",
+          "type": "string"
+        },
+        "match_criteria_id": {
+          "format": "uuid",
+          "title": "Match Criteria Id",
+          "type": "string"
+        },
+        "negate": {
+          "default": false,
+          "description": "True if the NVD node is negated.",
+          "title": "Negate",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "criteria",
+        "match_criteria_id"
+      ],
+      "title": "PlatformCondition",
+      "type": "object"
+    },
+    "Remediation": {
+      "additionalProperties": false,
+      "description": "A remediation step taken from NVD data only.",
+      "properties": {
+        "first_unaffected_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only from an NVD versionEndExcluding bound. Never derived or guessed. Note: the next release is not always a fixed release; vendors may backport.",
+          "title": "First Unaffected Version"
+        },
+        "kind": {
+          "enum": [
+            "patch",
+            "vendor_advisory",
+            "upgrade_beyond_affected_range"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        },
+        "nvd_reference_tags": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Nvd Reference Tags",
+          "type": "array"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "format": "uri",
+              "maxLength": 2083,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "NVD reference URL tagged Patch or Vendor Advisory.",
+          "title": "Url"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "Remediation",
+      "type": "object"
+    },
+    "ReportItem": {
+      "additionalProperties": false,
+      "description": "One baseline candidate, its CAVIE evaluation, and its finding if it has one.",
+      "properties": {
+        "candidate": {
+          "$ref": "#/$defs/CandidateMatch"
+        },
+        "description": {
+          "default": "",
+          "description": "NVD description, unchanged.",
+          "title": "Description",
+          "type": "string"
+        },
+        "evaluation": {
+          "$ref": "#/$defs/ApplicabilityEvaluation"
+        },
+        "finding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VulnerabilityFinding"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "None when Not applicable."
+        },
+        "kev_added": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Date added to CISA KEV, from NVD.",
+          "title": "Kev Added"
+        },
+        "technology": {
+          "minLength": 1,
+          "title": "Technology",
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "technology",
+        "version",
+        "candidate",
+        "evaluation",
+        "finding"
+      ],
+      "title": "ReportItem",
+      "type": "object"
+    },
+    "ReportScan": {
+      "additionalProperties": false,
+      "description": "Where the fingerprints came from.",
+      "properties": {
+        "finished_at": {
+          "format": "date-time",
+          "title": "Finished At",
+          "type": "string"
+        },
+        "host": {
+          "minLength": 1,
+          "title": "Host",
+          "type": "string"
+        },
+        "mode": {
+          "minLength": 1,
+          "title": "Mode",
+          "type": "string"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Started At"
+        },
+        "target": {
+          "minLength": 1,
+          "title": "Target",
+          "type": "string"
+        },
+        "technologies_seen": {
+          "minimum": 0,
+          "title": "Technologies Seen",
+          "type": "integer"
+        },
+        "vers_version": {
+          "minLength": 1,
+          "title": "Vers Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "host",
+        "mode",
+        "finished_at",
+        "vers_version",
+        "technologies_seen"
+      ],
+      "title": "ReportScan",
+      "type": "object"
+    },
+    "RiskFactor": {
+      "additionalProperties": false,
+      "description": "One input to the risk score, kept so the score can be explained.",
+      "properties": {
+        "contribution": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Contribution"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Weight"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "title": "RiskFactor",
+      "type": "object"
+    },
+    "RiskScore": {
+      "additionalProperties": false,
+      "properties": {
+        "band": {
+          "enum": [
+            "critical",
+            "high",
+            "medium",
+            "low",
+            "informational"
+          ],
+          "title": "Band",
+          "type": "string"
+        },
+        "factors": {
+          "items": {
+            "$ref": "#/$defs/RiskFactor"
+          },
+          "minItems": 1,
+          "title": "Factors",
+          "type": "array"
+        },
+        "formula_version": {
+          "minimum": 1,
+          "title": "Formula Version",
+          "type": "integer"
+        },
+        "score": {
+          "maximum": 100.0,
+          "minimum": 0.0,
+          "title": "Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "score",
+        "band",
+        "formula_version",
+        "factors"
+      ],
+      "title": "RiskScore",
+      "type": "object"
+    },
+    "SourceReportedLead": {
+      "additionalProperties": false,
+      "description": "CVE ids a scanner reported that did not match the knowledge base. Never a finding.",
+      "properties": {
+        "ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Ids",
+          "type": "array"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "technology": {
+          "minLength": 1,
+          "title": "Technology",
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "required": [
+        "technology",
+        "source",
+        "ids"
+      ],
+      "title": "SourceReportedLead",
+      "type": "object"
+    },
+    "TechnologyAbstention": {
+      "additionalProperties": false,
+      "description": "CAVIE abstains once for a known product whose version is not usable (D2).\n\nThe product is identified, so it is not silently \"not checked\", but no CVE\nis listed for it: every CVE of the product would match, which says nothing.\nThe state is always Unknown and names the missing evidence.",
+      "properties": {
+        "abstention_id": {
+          "format": "uuid",
+          "title": "Abstention Id",
+          "type": "string"
+        },
+        "contract": {
+          "const": "TechnologyAbstention",
+          "default": "TechnologyAbstention",
+          "title": "Contract",
+          "type": "string"
+        },
+        "contract_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "engine_version": {
+          "minLength": 1,
+          "title": "Engine Version",
+          "type": "string"
+        },
+        "evaluated_at": {
+          "format": "date-time",
+          "title": "Evaluated At",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvidenceItem"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "nvd_products": {
+          "description": "NVD vendor:product names the product maps to.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Nvd Products",
+          "type": "array"
+        },
+        "observation_id": {
+          "format": "uuid",
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "organization_id": {
+          "format": "uuid",
+          "title": "Organization Id",
+          "type": "string"
+        },
+        "product_mapping": {
+          "enum": [
+            "curated",
+            "vers_map",
+            "none"
+          ],
+          "title": "Product Mapping",
+          "type": "string"
+        },
+        "rationale": {
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "no_version",
+            "major_only",
+            "range_not_exact",
+            "low_version_confidence",
+            "conflicting_versions",
+            "unsafe_version_for_cpe"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "scan_id": {
+          "format": "uuid",
+          "title": "Scan Id",
+          "type": "string"
+        },
+        "state": {
+          "const": "unknown",
+          "default": "unknown",
+          "title": "State",
+          "type": "string"
+        },
+        "technology": {
+          "minLength": 1,
+          "title": "Technology",
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What Vers reported, if anything.",
+          "title": "Version"
+        }
+      },
+      "required": [
+        "abstention_id",
+        "observation_id",
+        "organization_id",
+        "scan_id",
+        "technology",
+        "reason",
+        "product_mapping",
+        "nvd_products",
+        "evidence",
+        "rationale",
+        "engine_version",
+        "evaluated_at"
+      ],
+      "title": "TechnologyAbstention",
+      "type": "object"
+    },
+    "UncomparedCves": {
+      "additionalProperties": false,
+      "description": "CVEs whose NVD version could not be ordered against the observed one.",
+      "properties": {
+        "cve_ids": {
+          "items": {
+            "pattern": "^CVE-\\d{4}-\\d{4,}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Cve Ids",
+          "type": "array"
+        },
+        "technology": {
+          "minLength": 1,
+          "title": "Technology",
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "technology",
+        "version",
+        "cve_ids"
+      ],
+      "title": "UncomparedCves",
+      "type": "object"
+    },
+    "VersionBounds": {
+      "additionalProperties": false,
+      "description": "Version bounds from an NVD cpeMatch entry. All four may be absent.",
+      "properties": {
+        "end_excluding": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Excluding"
+        },
+        "end_including": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Including"
+        },
+        "start_excluding": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start Excluding"
+        },
+        "start_including": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start Including"
+        }
+      },
+      "title": "VersionBounds",
+      "type": "object"
+    },
+    "VulnerabilityFinding": {
+      "additionalProperties": false,
+      "description": "One scored candidate CVE on one asset (contract v1).",
+      "properties": {
+        "applicability": {
+          "$ref": "#/$defs/ApplicabilityState"
+        },
+        "asset_id": {
+          "format": "uuid",
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "candidate_id": {
+          "format": "uuid",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "contract": {
+          "const": "VulnerabilityFinding",
+          "default": "VulnerabilityFinding",
+          "title": "Contract",
+          "type": "string"
+        },
+        "contract_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "cve_id": {
+          "pattern": "^CVE-\\d{4}-\\d{4,}$",
+          "title": "Cve Id",
+          "type": "string"
+        },
+        "cvss": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CvssScore"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None when NVD has not scored the CVE yet."
+        },
+        "evaluation_id": {
+          "format": "uuid",
+          "title": "Evaluation Id",
+          "type": "string"
+        },
+        "finding_id": {
+          "format": "uuid",
+          "title": "Finding Id",
+          "type": "string"
+        },
+        "generated_at": {
+          "format": "date-time",
+          "title": "Generated At",
+          "type": "string"
+        },
+        "kb_snapshot_id": {
+          "minLength": 1,
+          "title": "Kb Snapshot Id",
+          "type": "string"
+        },
+        "observation_id": {
+          "format": "uuid",
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "organization_id": {
+          "format": "uuid",
+          "title": "Organization Id",
+          "type": "string"
+        },
+        "remediation": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Remediation"
+          },
+          "title": "Remediation",
+          "type": "array"
+        },
+        "risk": {
+          "$ref": "#/$defs/RiskScore"
+        },
+        "scan_id": {
+          "format": "uuid",
+          "title": "Scan Id",
+          "type": "string"
+        },
+        "technology": {
+          "minLength": 1,
+          "title": "Technology",
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "finding_id",
+        "organization_id",
+        "asset_id",
+        "scan_id",
+        "observation_id",
+        "candidate_id",
+        "evaluation_id",
+        "cve_id",
+        "technology",
+        "version",
+        "applicability",
+        "risk",
+        "kb_snapshot_id",
+        "generated_at"
+      ],
+      "title": "VulnerabilityFinding",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "abstentions": {
+      "items": {
+        "$ref": "#/$defs/TechnologyAbstention"
+      },
+      "title": "Abstentions",
+      "type": "array"
+    },
+    "asset_criticality": {
+      "maximum": 3,
+      "minimum": 1,
+      "title": "Asset Criticality",
+      "type": "integer"
+    },
+    "asset_id": {
+      "format": "uuid",
+      "title": "Asset Id",
+      "type": "string"
+    },
+    "checked_without_match": {
+      "default": [],
+      "description": "Technologies that were checked and matched no CVE.",
+      "items": {
+        "$ref": "#/$defs/CheckedTechnology"
+      },
+      "title": "Checked Without Match",
+      "type": "array"
+    },
+    "contract": {
+      "const": "AssessmentReport",
+      "default": "AssessmentReport",
+      "title": "Contract",
+      "type": "string"
+    },
+    "contract_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string"
+    },
+    "coverage": {
+      "description": "Technologies not checked, and why.",
+      "items": {
+        "$ref": "#/$defs/CoverageEntry"
+      },
+      "title": "Coverage",
+      "type": "array"
+    },
+    "engine_version": {
+      "minLength": 1,
+      "title": "Engine Version",
+      "type": "string"
+    },
+    "formula_version": {
+      "minimum": 1,
+      "title": "Formula Version",
+      "type": "integer"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "internet_facing": {
+      "title": "Internet Facing",
+      "type": "boolean"
+    },
+    "items": {
+      "description": "Highest priority first, excluded last.",
+      "items": {
+        "$ref": "#/$defs/ReportItem"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "kb_as_of": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "When the NVD data was last synced or frozen. None if not recorded.",
+      "title": "Kb As Of"
+    },
+    "kb_snapshot_id": {
+      "minLength": 1,
+      "title": "Kb Snapshot Id",
+      "type": "string"
+    },
+    "matcher_version": {
+      "minLength": 1,
+      "title": "Matcher Version",
+      "type": "string"
+    },
+    "not_compared": {
+      "default": [],
+      "description": "CVEs left undecided because a version could not be ordered.",
+      "items": {
+        "$ref": "#/$defs/UncomparedCves"
+      },
+      "title": "Not Compared",
+      "type": "array"
+    },
+    "organization_id": {
+      "format": "uuid",
+      "title": "Organization Id",
+      "type": "string"
+    },
+    "report_id": {
+      "format": "uuid",
+      "title": "Report Id",
+      "type": "string"
+    },
+    "scan": {
+      "$ref": "#/$defs/ReportScan"
+    },
+    "scan_id": {
+      "format": "uuid",
+      "title": "Scan Id",
+      "type": "string"
+    },
+    "unmatched_leads": {
+      "default": [],
+      "description": "Scanner-reported ids without a match, for analyst review.",
+      "items": {
+        "$ref": "#/$defs/SourceReportedLead"
+      },
+      "title": "Unmatched Leads",
+      "type": "array"
+    }
+  },
+  "required": [
+    "report_id",
+    "organization_id",
+    "asset_id",
+    "scan_id",
+    "generated_at",
+    "scan",
+    "asset_criticality",
+    "internet_facing",
+    "kb_snapshot_id",
+    "kb_as_of",
+    "matcher_version",
+    "engine_version",
+    "formula_version",
+    "items",
+    "abstentions",
+    "coverage"
+  ],
+  "title": "AssessmentReport",
+  "type": "object"
+}

@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, selectinload
 from darkwatch.contracts.common import cpe23_components
 from darkwatch.kb.models import KbConfigNode, KbCpeMatch, KbCve
 from darkwatch.kb.nvd_models import parse_cve
+from darkwatch.kb.runs import data_as_of
 from darkwatch.kb.snapshot import fingerprint, kb_fingerprint
 from darkwatch.kb.store import raw_sha256
 
@@ -89,6 +90,11 @@ class KbCveRecord:
 class VulnKnowledgeSource(Protocol):
     @property
     def snapshot_id(self) -> str: ...
+
+    @property
+    def as_of(self) -> datetime | None:
+        """When the NVD data was read, if recorded."""
+        ...
 
     def cves_for_product(self, vendor: str, product: str) -> list[KbCveRecord]:
         """CVEs with at least one VULNERABLE criterion for exactly this vendor/product."""
@@ -166,15 +172,24 @@ _LOAD = (
 
 
 class LocalKbSource:
-    """Reads the local PostgreSQL knowledge base."""
+    """Reads the local PostgreSQL knowledge base.
+
+    Records are kept once read: matching, CAVIE, scoring and the report all ask
+    for the same CVEs, and one assessment must see one state of the KB.
+    """
 
     def __init__(self, session: Session) -> None:
         self._session = session
         self._snapshot_id = kb_fingerprint(session)
+        self._records: dict[str, KbCveRecord | None] = {}
 
     @property
     def snapshot_id(self) -> str:
         return self._snapshot_id
+
+    @property
+    def as_of(self) -> datetime | None:
+        return data_as_of(self._session)
 
     def cves_for_product(self, vendor: str, product: str) -> list[KbCveRecord]:
         ids = (
@@ -189,11 +204,15 @@ class LocalKbSource:
         rows = self._session.scalars(
             select(KbCve).where(KbCve.cve_id.in_(ids)).options(*_LOAD).order_by(KbCve.cve_id)
         )
-        return [_record(r) for r in rows]
+        records = [_record(r) for r in rows]
+        self._records.update((r.cve_id, r) for r in records)
+        return records
 
     def get_cve(self, cve_id: str) -> KbCveRecord | None:
-        row = self._session.scalar(select(KbCve).where(KbCve.cve_id == cve_id).options(*_LOAD))
-        return _record(row) if row else None
+        if cve_id not in self._records:
+            row = self._session.scalar(select(KbCve).where(KbCve.cve_id == cve_id).options(*_LOAD))
+            self._records[cve_id] = _record(row) if row else None
+        return self._records[cve_id]
 
 
 def _utc(value: datetime) -> datetime:
@@ -262,7 +281,8 @@ class InMemoryKbSource:
     Gives the same snapshot_id as the database it was exported from.
     """
 
-    def __init__(self, raw_cves: list[dict[str, Any]]) -> None:
+    def __init__(self, raw_cves: list[dict[str, Any]], as_of: datetime | None = None) -> None:
+        self.as_of = as_of
         self._records = {r.cve_id: r for r in map(record_from_raw, raw_cves)}
         self._snapshot_id = fingerprint((c["id"], raw_sha256(c)) for c in raw_cves)
         self._index: dict[tuple[str, str], set[str]] = {}
