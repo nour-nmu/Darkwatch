@@ -4,8 +4,8 @@ Full sync: every CVE that NVD returns for each product's match strings, then
 every stored CVE of those products that NVD no longer returned. NVD drops the
 product list when it rejects a CVE, so the match strings alone would miss that and
 the KB would keep reporting it. Run a full sync regularly for this reason.
-Incremental sync: only CVEs modified since the last successful run (with a
-one-day overlap, so nothing falls between two runs).
+Incremental sync: only CVEs modified since the products were last complete (with a
+one-day overlap, so nothing falls between two runs; see runs.py).
 
 Each run is recorded in kb_sync_run. A failed run is marked failed and keeps
 what it already committed; re-running is always safe because writes are
@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from darkwatch.kb.catalog import CatalogProduct
 from darkwatch.kb.models import KbCpeMatch, KbSyncRun
 from darkwatch.kb.nvd_client import NvdClient
+from darkwatch.kb.runs import resume_point
 from darkwatch.kb.store import write_cve
 
 log = logging.getLogger(__name__)
@@ -42,20 +43,6 @@ class SyncSummary:
     cves_seen: int
     cves_written: int
     since: datetime | None
-
-
-def last_successful_start(session: Session, product_keys: Iterable[str]) -> datetime | None:
-    """Start time of the newest succeeded run that covered all of these products."""
-    wanted = set(product_keys)
-    runs = session.scalars(
-        select(KbSyncRun)
-        .where(KbSyncRun.status == "succeeded", KbSyncRun.source == SOURCE)
-        .order_by(KbSyncRun.started_at.desc())
-    )
-    for run in runs:
-        if wanted <= set(run.scope.get("products", [])):
-            return run.started_at
-    return None
 
 
 def _stored_cves(session: Session, products: Iterable[CatalogProduct]) -> set[str]:
@@ -99,7 +86,7 @@ def sync_products(
 
     with sessions() as session:
         if incremental and since is None:
-            last = last_successful_start(session, keys)
+            last = resume_point(session, keys)
             since = last - OVERLAP if last else None
         run = KbSyncRun(
             source=SOURCE,

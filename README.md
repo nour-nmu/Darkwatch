@@ -31,7 +31,7 @@ src/darkwatch/scanner/     runs Vers safely against authorized targets (no DB ac
 src/darkwatch/kb/          local NVD knowledge base: sync, snapshots, VulnKnowledgeSource
 src/darkwatch/matching/    product aliases, version comparator, baseline CVE matcher
 src/darkwatch/cavie/       CAVIE v1: evidence rules, rules.yaml decision table, D2 abstentions
-src/darkwatch/scoring/     risk formula v1 and VulnerabilityFinding assembly
+src/darkwatch/scoring/     risk formula and VulnerabilityFinding assembly
 src/darkwatch/pipeline.py    match -> assess -> score, as one call
 src/darkwatch/reporting/   AssessmentReport -> JSON, HTML and PDF
 src/darkwatch/migrations/  Alembic migrations
@@ -43,7 +43,7 @@ docs/vers-runner.md        how Vers is run and how its reports are read
 docs/knowledge-base.md     the NVD knowledge base, sync and snapshots
 docs/matching.md           product mapping, version rules and the baseline matcher
 docs/cavie.md              CAVIE v1 rules, decision table and results
-docs/scoring.md            risk formula v1, remediation rules and results
+docs/scoring.md            risk formula, remediation rules and results
 docs/reporting.md          the report, its sections and the PDF option
 docs/demo.md               the milestone demo, step by step
 tests/                     pytest suite; tests/fixtures/vers holds Vers sample output

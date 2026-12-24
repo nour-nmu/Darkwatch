@@ -26,7 +26,7 @@ def _raw() -> dict[str, Any]:
 
 def test_default_rule_set() -> None:
     rules = default_rule_set()
-    assert rules.version == "cavie-1.2"
+    assert rules.version == "cavie-1.3"
     assert rules.decision[-1].state is ApplicabilityState.UNKNOWN
     assert {r.state for r in rules.decision} == set(ApplicabilityState)
 

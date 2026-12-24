@@ -29,7 +29,8 @@ The JSON file is the record: an `AssessmentReport`
 | Top findings | the 10 highest scores, with evidence for, evidence against, what is not known, points per factor and fix references |
 | Ruled out | CVEs that matched by version but do not apply, with the reason |
 | Unknown | technologies CAVIE abstained on (decision D2) |
-| Not checked | detected technologies that could not be looked up, with the reason |
+| Checked, no match | technologies that were looked up and have no matching CVE in the knowledge base |
+| Not checked | detected technologies that could not be looked up, with the reason. This includes products the knowledge base does not cover |
 | Reported by scanners, not matched | CVE IDs that Retire.js or WPScan reported but the knowledge base did not match. Leads to review, never scored |
 | All findings | every scored CVE |
 

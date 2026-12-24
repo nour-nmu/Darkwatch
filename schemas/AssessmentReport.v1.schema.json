@@ -249,6 +249,28 @@
       "title": "CandidateMatch",
       "type": "object"
     },
+    "CheckedTechnology": {
+      "additionalProperties": false,
+      "description": "A technology compared with the knowledge base that matched no CVE.",
+      "properties": {
+        "technology": {
+          "minLength": 1,
+          "title": "Technology",
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "technology",
+        "version"
+      ],
+      "title": "CheckedTechnology",
+      "type": "object"
+    },
     "ConfigurationPath": {
       "additionalProperties": false,
       "description": "Where in the CVE's NVD configuration list the match was found.",
@@ -347,6 +369,7 @@
             {
               "enum": [
                 "unmapped_product",
+                "not_in_knowledge_base",
                 "ingest_rejected"
               ],
               "type": "string"
@@ -1270,6 +1293,15 @@
       "format": "uuid",
       "title": "Asset Id",
       "type": "string"
+    },
+    "checked_without_match": {
+      "default": [],
+      "description": "Technologies that were checked and matched no CVE.",
+      "items": {
+        "$ref": "#/$defs/CheckedTechnology"
+      },
+      "title": "Checked Without Match",
+      "type": "array"
     },
     "contract": {
       "const": "AssessmentReport",

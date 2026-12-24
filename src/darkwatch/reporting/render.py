@@ -30,6 +30,7 @@ COVERAGE_REASONS = {
     "conflicting_versions": "Different sources reported different versions.",
     "no_cpe_mapping": "The product has no NVD product name (CPE) mapping.",
     "unmapped_product": "The product has no NVD product name (CPE) mapping.",
+    "not_in_knowledge_base": "Our NVD data does not cover this product, so CVEs may be missing.",
     "not_application_cpe": "Not an application that NVD tracks by version.",
     "unsafe_version_for_cpe": "The version text cannot be compared safely.",
     "ingest_rejected": "The scanner's entry was malformed.",

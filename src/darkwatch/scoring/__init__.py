@@ -1,4 +1,4 @@
-"""Risk scoring (formula v1) and VulnerabilityFinding assembly."""
+"""Risk scoring (formula v2) and VulnerabilityFinding assembly."""
 
 from darkwatch.scoring.findings import build_findings, remediation_for
 from darkwatch.scoring.risk import (

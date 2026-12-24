@@ -7,6 +7,7 @@ import re
 import sys
 from dataclasses import replace
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
@@ -45,7 +46,10 @@ def test_report_keeps_everything(report: AssessmentReport, sample_ingest: Ingest
     assert scores == sorted(scores, reverse=True)
     assert len(report.items) == 3
     assert len(report.abstentions) == 3
-    assert len(report.coverage) == len(sample_ingest.coverage)
+    # Joomla, WordPress and one more are CPE-ready, but the fixture KB has no data on them.
+    missing = [c for c in report.coverage if c.reason == "not_in_knowledge_base"]
+    assert len(report.coverage) == len(sample_ingest.coverage) + len(missing)
+    assert {"Joomla", "WordPress"} <= {c.technology for c in missing}
     assert AssessmentReport.model_validate_json(report.model_dump_json()) == report
 
 
@@ -218,3 +222,27 @@ def test_uncompared_cves_are_shown(
 def test_unknown_detail_id_is_reported(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _demo_report("t2-nginx-1.18.0", tmp_path, "--detail", "CVE-1999-0001")
     assert "no finding to detail for: CVE-1999-0001" in capsys.readouterr().err
+
+
+def test_product_without_nvd_data_is_not_reported_as_checked(
+    sample_ingest: IngestResult, fixture_kb: InMemoryKbSource
+) -> None:
+    """Bootstrap is CPE-ready, but NVD data is only fetched for the catalog products."""
+    php = next(o for o in sample_ingest.observations if o.technology == "PHP")
+    bootstrap = php.model_copy(
+        update={
+            "observation_id": uuid4(),
+            "technology": "Bootstrap",
+            "cpe": php.cpe.model_copy(update={"vendor": "getbootstrap", "product": "bootstrap"}),
+        }
+    )
+    ingest = replace(sample_ingest, observations=[php, bootstrap], coverage=[], scanner_leads=[])
+    report = build_report(run_pipeline(ingest, fixture_kb), fixture_kb, demo_context("example.com"))
+    assert [(c.technology, c.reason) for c in report.coverage] == [
+        ("Bootstrap", "not_in_knowledge_base")
+    ]
+    assert [t.technology for t in report.checked_without_match] == ["PHP"]
+    html = render_html(report)
+    assert "Every technology the scan detected" not in html
+    assert "does not cover this product" in html
+    assert "no matching CVE in our NVD data: PHP 8.1.2." in html

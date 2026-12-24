@@ -55,6 +55,13 @@ class UncomparedCves(Contract):
     cve_ids: tuple[CveId, ...] = Field(min_length=1)
 
 
+class CheckedTechnology(Contract):
+    """A technology compared with the knowledge base that matched no CVE."""
+
+    technology: NonEmptyStr
+    version: NonEmptyStr
+
+
 class ReportItem(Contract):
     """One baseline candidate, its CAVIE evaluation, and its finding if it has one."""
 
@@ -103,6 +110,9 @@ class AssessmentReport(Contract):
     items: tuple[ReportItem, ...] = Field(description="Highest priority first, excluded last.")
     abstentions: tuple[TechnologyAbstention, ...]
     coverage: tuple[CoverageEntry, ...] = Field(description="Technologies not checked, and why.")
+    checked_without_match: tuple[CheckedTechnology, ...] = Field(
+        default=(), description="Technologies that were checked and matched no CVE."
+    )
     unmatched_leads: tuple[SourceReportedLead, ...] = Field(
         default=(), description="Scanner-reported ids without a match, for analyst review."
     )

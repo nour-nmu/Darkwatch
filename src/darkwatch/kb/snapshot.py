@@ -26,8 +26,8 @@ from typing import Any
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
-from darkwatch.kb.catalog import MVP_CATALOG
 from darkwatch.kb.models import KbCpeMatch, KbCve, KbSyncRun
+from darkwatch.kb.runs import data_as_of
 from darkwatch.kb.store import canonical_json, write_cve
 
 
@@ -57,23 +57,6 @@ def kb_fingerprint(session: Session) -> str:
     """Content id of the live KB: changes whenever any CVE record changes."""
     rows = session.execute(select(KbCve.cve_id, KbCve.raw_sha256))
     return fingerprint((cve_id, digest) for cve_id, digest in rows)
-
-
-def data_as_of(session: Session) -> datetime | None:
-    """The date the whole KB is current to: the oldest of the products' last syncs."""
-    synced: dict[str, datetime] = {}
-    runs = select(KbSyncRun).where(KbSyncRun.status == "succeeded").order_by(KbSyncRun.id.desc())
-    for run in session.scalars(runs):
-        if "snapshot_id" in run.scope:  # everything not synced since is as old as the snapshot
-            stamp = run.scope.get("data_as_of")
-            if not stamp:
-                return None
-            return min([datetime.fromisoformat(stamp), *synced.values()])
-        for key in run.scope.get("products", []):
-            synced.setdefault(key, run.started_at)
-        if len(synced) == len(MVP_CATALOG):
-            break
-    return min(synced.values(), default=None)
 
 
 def read_snapshot_records(directory: Path) -> tuple[SnapshotManifest, list[dict[str, Any]]]:

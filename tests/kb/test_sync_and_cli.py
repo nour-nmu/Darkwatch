@@ -213,3 +213,31 @@ def test_cli_import_errors_are_one_line(
     assert TEST_DB is not None
     assert kb_main(["--database-url", TEST_DB, "import", str(tmp_path / "none")]) == 2
     assert capsys.readouterr().err.startswith("error: ")
+
+
+def test_partial_sync_does_not_hide_a_gap(sessions: sessionmaker[Session]) -> None:
+    """`--since` after a gap must not move the date an incremental sync continues from."""
+    first = NOW - timedelta(days=30)
+    sync_products(sessions, _client([]), PRODUCTS, now=lambda: first)
+    recent = NOW - timedelta(days=2)
+    sync_products(sessions, _client([]), PRODUCTS, since=recent, now=lambda: NOW)
+    with sessions() as s:
+        assert LocalKbSource(s).as_of == first
+    summary = sync_products(sessions, _client([]), PRODUCTS, incremental=True, now=lambda: NOW)
+    assert summary.since == first - OVERLAP
+    with sessions() as s:
+        assert LocalKbSource(s).as_of == NOW
+
+
+def test_incremental_after_only_a_partial_sync_is_full(sessions: sessionmaker[Session]) -> None:
+    sync_products(sessions, _client([]), PRODUCTS, since=NOW - OVERLAP, now=lambda: NOW)
+    with sessions() as s:
+        assert LocalKbSource(s).as_of is None
+    assert sync_products(sessions, _client([]), PRODUCTS, incremental=True).since is None
+
+
+def test_incremental_continues_products_synced_separately(sessions: sessionmaker[Session]) -> None:
+    apache, openssl = PRODUCTS
+    sync_products(sessions, _client([]), [apache], now=lambda: NOW)
+    sync_products(sessions, _client([]), [openssl], now=lambda: NOW + timedelta(days=1))
+    assert sync_products(sessions, _client([]), PRODUCTS, incremental=True).since == NOW - OVERLAP

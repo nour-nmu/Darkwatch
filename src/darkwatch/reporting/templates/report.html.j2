@@ -8,7 +8,7 @@
 </ul>
 {% endif %}
 {% endmacro %}
-{% macro cvss(finding) %}{{ finding.cvss.base_score if finding.cvss else "not scored" }}{% endmacro %}
+{% macro cvss(finding) %}{{ finding.cvss.base_score if finding.cvss else "not scored" }}{% if finding.cvss and finding.cvss.version == "2.0" %} (v2){% endif %}{% endmacro %}
 {% macro band(finding) %}<span class="band {{ finding.risk.band }}">{{ finding.risk.band | capitalize }}</span>{% endmacro %}
 <!doctype html>
 <html lang="en">
@@ -98,6 +98,10 @@ a { color:#1a5a96; }
 <tbody><tr><td>CVEs</td>{% for s in state_order %}<td class="num">{{ states[s] }}</td>{% endfor %}</tr></tbody></table></div>
 {% endif %}
 
+{% if report.checked_without_match %}
+<p>Checked, with no matching CVE in our NVD data: {% for t in report.checked_without_match %}{{ t.technology }} {{ t.version }}{{ "" if loop.last else ", " }}{% endfor %}.</p>
+{% endif %}
+
 {% if detailed %}
 <h2>{% if findings | length > detailed | length %}Top {{ top_count }} findings{% else %}Findings{% endif %}</h2>
 {% for item in detailed %}
@@ -151,7 +155,7 @@ a { color:#1a5a96; }
 
 <h2>Not checked</h2>
 {% if report.abstentions or report.coverage %}
-<p>No CVEs are listed for these technologies. That does not mean they have none.</p>
+<p>These technologies were not checked, or not completely. That does not mean they have no CVEs.</p>
 {% set abstained = report.abstentions | map(attribute="observation_id") | list %}
 <table>
 <thead><tr><th>Technology</th><th>Result</th><th>Why</th></tr></thead>
@@ -164,7 +168,7 @@ a { color:#1a5a96; }
 {% endfor %}
 </tbody></table>
 {% else %}
-<p>Every technology the scan detected was checked.</p>
+<p>Every technology the scan detected was compared with our NVD data.</p>
 {% endif %}
 {% for u in report.not_compared %}
 <p>{{ u.technology }} {{ u.version }}: the version could not be compared with what NVD lists for {{ u.cve_ids | join(", ") }}.</p>

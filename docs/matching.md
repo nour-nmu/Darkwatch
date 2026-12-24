@@ -31,6 +31,12 @@ Lookup order:
 4. No vendor/product → not matched; recorded on the coverage list as
    `unmapped_product`.
 
+A product that maps to a name but has no records in the knowledge base, because
+only the catalog products are synced, goes on the coverage list as
+`not_in_knowledge_base`. Zero candidates for it would otherwise look like a clean
+result. A synced product that was checked and has no matching CVE is not on that
+list.
+
 The alias data is the MVP catalog in `kb/catalog.py` (open decision D4). It
 moves to the Product / Product Alias tables once the catalog is agreed.
 

@@ -82,6 +82,9 @@ darkwatch-kb show CVE-2021-23017
 - A full sync also re-reads stored CVEs that NVD no longer lists for a product.
   NVD removes the products of a rejected CVE, so the normal query never returns it
   again. `--incremental` does not check this; run a full sync now and then.
+- `--incremental` continues from the point up to which the data is complete, and
+  reports show that date. A `--since` run that starts later than that point leaves
+  a gap, so it does not move the date; the next `--incremental` run fills the gap.
 - Every run is recorded. A failed run is marked `failed` with its error, keeps
   what it already committed, and can safely be re-run.
 - The API key goes in the `apiKey` header. It never appears in URLs or logs.

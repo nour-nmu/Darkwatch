@@ -55,7 +55,7 @@ class CuratedCondition:
 @dataclass(frozen=True)
 class OsFamily:
     label: str
-    evidence: tuple[str, ...]
+    evidence: re.Pattern[str]
     cpe: tuple[str, ...]
     qualifiers: tuple[str, ...] = ()
     covers: frozenset[str] = frozenset()
@@ -63,7 +63,7 @@ class OsFamily:
 
 @dataclass(frozen=True)
 class Distribution:
-    evidence: tuple[str, ...]
+    evidence: re.Pattern[str]
     cpe: tuple[str, ...]
 
 
@@ -120,15 +120,11 @@ class RuleSet:
         raise RuleSetError("decision table has no default row")  # validated at load
 
     def distributions_in(self, text: str) -> frozenset[str]:
-        text = text.casefold()
-        return frozenset(
-            name for name, d in self.distributions.items() if any(w in text for w in d.evidence)
-        )
+        return frozenset(n for n, d in self.distributions.items() if d.evidence.search(text))
 
     def observed_os(self, banner: str) -> ObservedOs:
-        text = banner.casefold()
-        families = {n for n, f in self.os_families.items() if any(w in text for w in f.evidence)}
-        distributions = self.distributions_in(text)
+        families = {n for n, f in self.os_families.items() if f.evidence.search(banner)}
+        distributions = self.distributions_in(banner)
         if distributions:
             families.add("linux")
         return ObservedOs(frozenset(families), distributions)
@@ -166,11 +162,17 @@ def _words(value: Any, where: str) -> tuple[str, ...]:
     return tuple(v.casefold() for v in value)
 
 
+def _word_pattern(value: Any, where: str) -> re.Pattern[str]:
+    """Any of the words, not inside a longer word: "deb" is in "+deb11u5", not in "debug"."""
+    words = "|".join(re.escape(w) for w in _words(value, where))
+    return re.compile(rf"(?<![a-z])(?:{words})(?![a-z])", re.IGNORECASE)
+
+
 def _os_families(data: dict[str, Any]) -> dict[str, OsFamily]:
     families = {
         name: OsFamily(
             label=str(v["label"]),
-            evidence=_words(v["evidence"], f"{name}.evidence"),
+            evidence=_word_pattern(v["evidence"], f"{name}.evidence"),
             cpe=_words(v["cpe"], f"{name}.cpe"),
             qualifiers=_words(v.get("qualifiers", []), f"{name}.qualifiers"),
             covers=frozenset(_words(v.get("covers", []), f"{name}.covers")),
@@ -228,7 +230,7 @@ def parse_rule_set(data: dict[str, Any], curated: dict[str, Any] | None = None) 
             ignored_evidence_types=_words(data["ignored_evidence_types"], "ignored_evidence_types"),
             os_families=families,
             distributions={
-                k: Distribution(_words(v["evidence"], k), _words(v["cpe"], k))
+                k: Distribution(_word_pattern(v["evidence"], k), _words(v["cpe"], k))
                 for k, v in data["distributions"].items()
             },
             optional_features=tuple(

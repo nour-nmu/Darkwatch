@@ -418,3 +418,38 @@ def test_modules_named_by_nvd_are_missing_evidence(
     # A curated entry replaces the generic wording.
     curated = _assess(c, o, record=record, rules=_rules(FEATURE))
     assert "CAVIE-COND-02" not in curated.rule_ids
+
+
+def test_module_in_the_banner_is_not_called_unobserved(
+    nginx: tuple[CandidateMatch, TechnologyObservation], fixture_kb: InMemoryKbSource
+) -> None:
+    c, o = nginx
+    record = fixture_kb.get_cve(c.cve_id)
+    assert record is not None
+    record = dataclasses.replace(record, description="A flaw in mod_ssl and mod_lua.")
+    o = o.model_copy(update={"evidence": _evidence("Apache/2.4.6 mod_ssl/2.4.6")})
+    e = _assess(c, o, record=record)
+    items = [(x.role, x.summary) for x in e.evidence if x.source == "CAVIE-COND-02"]
+    assert [role for role, _ in items] == ["supporting", "missing"]
+    assert "banner names mod_ssl," in items[0][1]
+    assert "configured" in items[1][1]
+    assert e.state is S.POTENTIALLY_APPLICABLE  # loaded does not mean set up as the CVE needs
+
+
+@pytest.mark.parametrize(
+    ("banner", "distribution"),
+    [
+        ("PHP/7.4.33-1+deb11u5", "debian"),
+        ("Apache/2.4.6-97.el7", "redhat"),
+        ("openSUSE", "suse"),
+        ("PHP/7.2.24-0ubuntu0.18.04.17", "ubuntu"),
+        ("x-debug: misused", None),
+    ],
+)
+def test_distribution_words(banner: str, distribution: str | None) -> None:
+    found = default_rule_set().distributions_in(banner)
+    assert found == ({distribution} if distribution else set())
+
+
+def test_os_word_inside_another_word_is_not_an_os() -> None:
+    assert default_rule_set().observed_os("CentOS/2.1").families == {"linux"}

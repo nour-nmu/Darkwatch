@@ -2,7 +2,7 @@
 
 ```
 ApplicabilityEvaluation + NVD record + asset context
-        ──formula v1──▶ RiskScore (0–100, band, factor breakdown)
+        ──formula v2──▶ RiskScore (0–100, band, factor breakdown)
         ──+ CVSS + NVD remediation──▶ VulnerabilityFinding
 ```
 
@@ -11,7 +11,7 @@ applicability multipliers and bands are a starting point. The evaluation must
 tune and justify them against labelled cases. Any change bumps
 `FORMULA_VERSION` so old scores stay explainable.
 
-## Formula v1 (`scoring/risk.py`)
+## Formula v2 (`scoring/risk.py`)
 
     Priority = 100 × A × (0.55 S + 0.25 T + 0.10 C + 0.10 X)
 
@@ -37,7 +37,11 @@ the priority score.
 ### Data sources and choices
 
 - **CVSS**: the NVD record's Primary score first, then by version
-  (3.1, 4.0, 3.0, 2.0). It is used as published; it is not recomputed.
+  (3.1, 4.0, 3.0). CVSS 2.0 is used only when no newer score exists, even if the
+  2.0 score is the Primary one. It is used as published; it is not recomputed.
+  *Changed in formula v2 (2026-12-24)*; weights and bands are the same as in v1.
+  On the MVP knowledge base v1 used an old 2.0 score for 15 CVEs that also had a
+  newer one, including CVE-2012-1823 (in KEV): 7.5 instead of 9.8.
 - **KEV**: taken from the CISA fields that NVD includes in each CVE record
   (`cisaExploitAdd`), so no extra feed or network access is needed. KEV
   freshness follows the NVD sync.
@@ -78,8 +82,9 @@ the priority score.
 | Low | 179 |
 | Informational | 2 |
 
-(Computed with `cavie-1.2`. Earlier pull requests show higher numbers, because
-older rule sets rated applicability too high.)
+(Computed with `cavie-1.3` and formula v2; `cavie-1.2` with formula v1 gives the
+same counts. Earlier pull requests show higher numbers, because older rule sets
+rated applicability too high.)
 
 **To review during tuning.** Apache CVE-2021-41773 (CVSS 9.8, in KEV) scores
 56.3, *Medium*, because its applicability is only "Potentially" (× 0.6). That

@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from darkwatch.contracts import AssessmentReport, ReportItem, ReportScan
-from darkwatch.contracts.report import SourceReportedLead, UncomparedCves
+from darkwatch.contracts.report import CheckedTechnology, SourceReportedLead, UncomparedCves
 from darkwatch.ingest import ScanContext
 from darkwatch.kb.source import VulnKnowledgeSource
 from darkwatch.matching.matcher import MATCHER_VERSION
@@ -46,6 +46,8 @@ def build_report(
     observations = {o.observation_id: o for o in result.ingest.observations}
     candidates = {c.candidate_id: c for c in result.match.candidates}
     findings = {f.evaluation_id: f for f in result.findings}
+
+    not_checked = {c.observation_id for c in result.match.coverage}
 
     items = []
     for e in result.assessment.evaluations:
@@ -91,6 +93,13 @@ def build_report(
         items=tuple(items),
         abstentions=tuple(result.assessment.abstentions),
         coverage=tuple([*result.ingest.coverage, *result.match.coverage]),
+        checked_without_match=tuple(
+            CheckedTechnology(technology=o.technology, version=o.version or "")
+            for r in result.match.results
+            if (o := r.observation).observation_id not in not_checked
+            and not r.candidates
+            and not r.undecidable_cves
+        ),
         unmatched_leads=_unmatched_leads(result),
         not_compared=tuple(
             UncomparedCves(

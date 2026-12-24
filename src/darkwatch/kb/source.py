@@ -17,7 +17,8 @@ from sqlalchemy.orm import Session, selectinload
 from darkwatch.contracts.common import cpe23_components
 from darkwatch.kb.models import KbConfigNode, KbCpeMatch, KbCve
 from darkwatch.kb.nvd_models import parse_cve
-from darkwatch.kb.snapshot import data_as_of, fingerprint, kb_fingerprint
+from darkwatch.kb.runs import data_as_of
+from darkwatch.kb.snapshot import fingerprint, kb_fingerprint
 from darkwatch.kb.store import raw_sha256
 
 

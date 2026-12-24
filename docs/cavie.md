@@ -27,6 +27,10 @@ review. Decision D2 is a **team decision** (Nour, 2026-12-21).
 > proof of a specific system, it sees Windows-only editions, and it names
 > optional modules as missing evidence. Results from `cavie-1.1` rate some CVEs
 > too high.
+>
+> `cavie-1.3` matches OS and distribution names as whole words, recognises more
+> of them (`deb11u5`, `el7`, `amzn`, openSUSE), and says so when a banner names
+> the module a CVE needs. The results below did not change.
 
 ## Inputs
 
@@ -43,7 +47,7 @@ snapshot), so the two systems can be compared fairly in the evaluation.
 | CAVIE-PROD-01 | product_identity | supporting if the alias is curated, missing if it is Vers's guess | `product_curated` / `product_unreviewed` |
 | CAVIE-PLAT-01 | platform_condition | see below | `platform_condition_open` / `platform_mismatch` |
 | CAVIE-COND-01 | configuration / platform_condition | curated condition for this CVE: supporting, contradictory or missing (see below) | `conditions_met` / `condition_open` / `platform_mismatch` |
-| CAVIE-COND-02 | configuration | missing: no curated entry, but the NVD text names an optional module (`ngx_*_module`, `mod_*`) or HTTP/2, HTTP/3 | `condition_open` |
+| CAVIE-COND-02 | configuration | missing: no curated entry, but the NVD text names an optional module (`ngx_*_module`, `mod_*`) or HTTP/2, HTTP/3. If a banner names that module, this is added as supporting evidence, but its configuration stays missing | `condition_open` |
 | CAVIE-BACKPORT-01 | vendor_backport | missing: the banner names a Linux distribution (fixes may be backported) | `backport_possible` |
 | CAVIE-LEAD-01 | scanner_lead | supporting: a scanner run by Vers reported the same CVE | `scanner_lead` |
 | CAVIE-KB-01 | nvd_status | contradictory: NVD rejected the record | `kb_rejected` |
@@ -143,6 +147,13 @@ before the evaluation runs.
 
 ## Limitations (v1)
 
+- **"Likely" and "Strong" are not reached on recorded real scans.** Both need high
+  version confidence, and Vers gives a version read from a banner medium
+  confidence. On the five recorded scans of 2026-12-21 every CVE that is not
+  ruled out is "Potentially applicable". The 150 "Likely" results above come from
+  the mocked sample report. CAVIE then differs from the baseline only by the CVEs
+  it rules out (3 of 87 for httpd 2.4.49). **Open decision for the team**, to be
+  settled before the ground truth evaluation.
 - **Curated conditions cover 18 CVEs.** CAVIE-COND-02 catches others only when the
   NVD text names the module in a known form. A CVE that needs a setting described
   in other words can still be rated "Likely".

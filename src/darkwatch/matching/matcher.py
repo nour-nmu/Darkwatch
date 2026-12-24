@@ -28,7 +28,7 @@ from darkwatch.matching.evaluator import ConfigurationHit, ObservedProduct, eval
 from darkwatch.matching.normalize import MappedProduct, ProductNormalizer
 from darkwatch.matching.version import is_comparable
 
-MATCHER_VERSION = "baseline-1.1"
+MATCHER_VERSION = "baseline-1.2"
 
 
 @dataclass
@@ -115,6 +115,11 @@ def match_observations(
         for vendor, product in mapping.nvd_products:
             for record in kb.cves_for_product(vendor, product):
                 records[record.cve_id] = record
+        if not records or not normalizer.is_synced(mapping):
+            # Finding nothing here says nothing. CVEs that also name another product
+            # may still match below, so the list can be incomplete rather than empty.
+            detail = "NVD data for this product is not in the knowledge base"
+            run.coverage.append(_coverage(obs, "not_in_knowledge_base", detail, now))
 
         for cve_id in sorted(records):
             evaluation = evaluate_cve(records[cve_id], observed)

@@ -63,6 +63,7 @@ class _Context:
     record: KbCveRecord | None
     leads: tuple[ScannerLead, ...]
     rules: RuleSet
+    banners: str
     seen_os: ObservedOs
 
 
@@ -150,9 +151,9 @@ def rule_product_identity(ctx: _Context, out: _Collector) -> None:
         )
 
 
-def _observed_os(obs: TechnologyObservation, rules: RuleSet) -> ObservedOs:
-    banners = (e.value for e in obs.evidence if e.type.casefold() in rules.os_evidence_types)
-    return rules.observed_os("\n".join(banners))
+def _banners(obs: TechnologyObservation, rules: RuleSet) -> str:
+    types = rules.os_evidence_types
+    return "\n".join(e.value for e in obs.evidence if e.type.casefold() in types)
 
 
 def _labels(families: Iterable[str], rules: RuleSet) -> str:
@@ -290,8 +291,25 @@ def rule_optional_feature(ctx: _Context, out: _Collector) -> None:
         return
     for feature in ctx.rules.optional_features:
         names = dict.fromkeys(m[0] for m in feature.pattern.finditer(ctx.record.description))
-        if names:
-            out.facts.add("condition_open")
+        if not names:
+            continue
+        out.facts.add("condition_open")
+        banners = {m[0].casefold() for m in feature.pattern.finditer(ctx.banners)}
+        seen = [n for n in names if n.casefold() in banners]
+        if seen:
+            out.add(
+                "CAVIE-COND-02",
+                "supporting",
+                "configuration",
+                f"The server banner names {' and '.join(seen)}, as the NVD description does.",
+            )
+            out.add(
+                "CAVIE-COND-02",
+                "missing",
+                "configuration",
+                f"How {' and '.join(seen)} is configured was not observed from outside.",
+            )
+        else:
             out.add(
                 "CAVIE-COND-02",
                 "missing",
@@ -368,8 +386,9 @@ def assess_candidate(
     if candidate.observation_id != observation.observation_id:
         raise ValueError("candidate and observation do not belong together")
     rules = rules or default_rule_set()
+    banners = _banners(observation, rules)
     ctx = _Context(
-        candidate, observation, record, tuple(leads), rules, _observed_os(observation, rules)
+        candidate, observation, record, tuple(leads), rules, banners, rules.observed_os(banners)
     )
     out = _Collector()
     for rule in EVIDENCE_RULES:

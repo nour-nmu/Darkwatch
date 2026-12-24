@@ -10,7 +10,7 @@
 # risk scoring design: a version match alone is never strong evidence.
 # STATUS: proposal for the team to review and tune; see docs/cavie.md.
 
-version: "cavie-1.2"
+version: "cavie-1.3"
 
 rules:
   CAVIE-VER-01:
@@ -45,7 +45,7 @@ rules:
     title: Optional feature named by NVD
     description: >
       No curated entry exists, but the NVD description names an optional module
-      or protocol. Whether it is in use cannot be seen from outside.
+      or protocol. A banner can show that it is loaded, but not how it is set up.
   CAVIE-BACKPORT-01:
     title: Distribution package
     description: >
@@ -66,7 +66,7 @@ os_evidence_types: ["header", "service_banner"]
 # transparency entries name the certificate issuer (risk design, section 13).
 ignored_evidence_types: ["certificate_transparency"]
 
-# OS families, recognised by case-insensitive words.
+# OS families, recognised by whole, case-insensitive words.
 #   evidence    words in a banner
 #   cpe         vendor:product prefixes in an NVD platform condition
 #   qualifiers  edition/target values in the matched NVD criterion itself
@@ -102,18 +102,19 @@ os_families:
 
 # Linux distributions. A banner that names one implies Linux, and means security
 # fixes may be backported (CAVIE-BACKPORT-01). A CVE that NVD lists for one
-# distribution is not supported by a banner that names another.
+# distribution is not supported by a banner that names another. Package versions
+# count too: "deb11u5", "el7" and "amzn2" name the distribution.
 distributions:
   ubuntu: {evidence: ["ubuntu"], cpe: ["canonical:ubuntu_linux"]}
-  debian: {evidence: ["debian"], cpe: ["debian:debian_linux"]}
-  redhat: {evidence: ["red hat", "redhat", "rhel"], cpe: ["redhat:enterprise_linux"]}
+  debian: {evidence: ["debian", "deb"], cpe: ["debian:debian_linux"]}
+  redhat: {evidence: ["red hat", "redhat", "rhel", "el5", "el6", "el7", "el8", "el9"], cpe: ["redhat:enterprise_linux"]}
   centos: {evidence: ["centos"], cpe: ["centos:centos"]}
   fedora: {evidence: ["fedora"], cpe: ["fedoraproject:fedora"]}
   rocky: {evidence: ["rocky"], cpe: ["rocky:linux"]}
   almalinux: {evidence: ["almalinux"], cpe: ["almalinux:almalinux"]}
   alpine: {evidence: ["alpine"], cpe: ["alpinelinux:alpine_linux"]}
-  suse: {evidence: ["suse"], cpe: ["opensuse:", "suse:"]}
-  amazon: {evidence: ["amazon linux"], cpe: ["amazon:linux"]}
+  suse: {evidence: ["suse", "opensuse"], cpe: ["opensuse:", "suse:"]}
+  amazon: {evidence: ["amazon linux", "amzn"], cpe: ["amazon:linux"]}
   gentoo: {evidence: ["gentoo"], cpe: ["gentoo:linux"]}
 
 # Optional parts that NVD descriptions name (CAVIE-COND-02). Regular
