@@ -169,6 +169,21 @@ def test_cli_errors(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert not list(tmp_path.iterdir())
 
 
+def test_report_never_overwrites_its_scan(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    scan = tmp_path / "t2.json"
+    original = (DEMO / "scans/t2-nginx-1.18.0.json").read_bytes()
+    scan.write_bytes(original)
+    args = [str(scan), "--host", "127.0.0.1", "--snapshot", str(DEMO / "kb")]
+    args += ["--out", str(tmp_path), "--format", "json"]
+    assert main(args) == 2
+    assert "would overwrite the scan" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == [scan]
+    assert main([*args, "--name", "t2-report"]) == 0
+    assert scan.read_bytes() == original
+
+
 def test_demo_manifest_matches_its_records() -> None:
     from darkwatch.kb.snapshot import read_snapshot_records
 

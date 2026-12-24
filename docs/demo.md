@@ -59,9 +59,12 @@ docker compose -f lab/docker-compose.lab.yml down
 
 `darkwatch-scan` accepts only loopback addresses. It was run on 2026-12-23
 with real httpx, WhatWeb, Retire.js and nuclei against a stock nginx 1.24.0
-serving jQuery 3.6.1: both versions were read correctly in 16 seconds. **It has
-not been run against the two lab containers above**, which need Docker, so
-rehearse it before the milestone and keep the recorded scans as the fallback.
+serving jQuery 3.6.1: both versions were read correctly in 16 seconds. On
+2026-12-24 it was run against the two lab containers above in Docker Desktop, from
+a scanner container. Both versions were read correctly (17 and 4 seconds), and the
+results were the same as with the recorded scans: 84 potentially applicable and 3
+ruled out for Apache, 31 potentially applicable for nginx. Rehearse it before the
+milestone and keep the recorded scans as the fallback.
 
 If the scanners are not on your `PATH`, add `--tools DIR`. nuclei finds its
 templates in `~/nuclei-templates`; use `--tool-home DIR` if they are elsewhere.

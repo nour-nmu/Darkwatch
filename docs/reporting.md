@@ -15,6 +15,9 @@ darkwatch-report scan.json --host 127.0.0.1 --snapshot demo/kb    # frozen snaps
 | `--detail CVE-…` | also explain this CVE in full; repeatable |
 | `--out DIR`, `--name NAME` | where to write; default `reports/<scan name>` |
 
+The command stops if a report would overwrite the scan it reads (same folder and
+name). Use another `--out` or `--name`.
+
 Exit codes: 0 written, 2 bad input, 3 a PDF was asked for by name but
 WeasyPrint is not available.
 

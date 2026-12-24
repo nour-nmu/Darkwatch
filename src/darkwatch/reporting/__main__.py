@@ -45,8 +45,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     load_dotenv()
 
+    wanted = args.format or FORMATS
+    base = args.out / (args.name or args.report.stem)
+    outputs = {kind: base.with_name(f"{base.name}.{kind}") for kind in wanted}
     asset = AssetContext(criticality=args.criticality, internet_facing=not args.internal)
     try:
+        if any(path.exists() and path.samefile(args.report) for path in outputs.values()):
+            raise RuntimeError(
+                f"the report would overwrite the scan {args.report}; use another --out or --name"
+            )
         context = demo_context(args.host)
         ingest = ingest_report(args.report.read_bytes(), context)
         with open_kb(args.snapshot, args.database_url) as kb:
@@ -59,17 +66,15 @@ def main(argv: list[str] | None = None) -> int:
     if unknown:
         print(f"no finding to detail for: {', '.join(sorted(unknown))}", file=sys.stderr)
 
-    wanted = args.format or FORMATS
-    base = args.out / (args.name or args.report.stem)
     args.out.mkdir(parents=True, exist_ok=True)
     html = render_html(report, args.detail)
-    if "json" in wanted:
-        _write(base.with_name(base.name + ".json"), report.model_dump_json(indent=2).encode())
-    if "html" in wanted:
-        _write(base.with_name(base.name + ".html"), html.encode())
-    if "pdf" in wanted:
+    if "json" in outputs:
+        _write(outputs["json"], report.model_dump_json(indent=2).encode())
+    if "html" in outputs:
+        _write(outputs["html"], html.encode())
+    if "pdf" in outputs:
         try:
-            _write(base.with_name(base.name + ".pdf"), render_pdf(html))
+            _write(outputs["pdf"], render_pdf(html))
         except PdfUnavailableError as exc:
             print(f"no PDF: {exc}", file=sys.stderr)
             if args.format:  # asked for explicitly
