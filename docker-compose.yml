@@ -1,5 +1,26 @@
-# Local development services. Not a production deployment.
-# Usage: cp .env.example .env, set POSTGRES_PASSWORD, then: docker compose up -d
+# Dark Watch on one computer: `start.cmd` on Windows, or see README.md.
+#
+#   browser -> app -> postgres <- worker -> scanner -> website
+#
+# Not a production deployment: there is no login, so the app is published on
+# 127.0.0.1 only. The lab-* websites have real, known vulnerabilities on purpose. They
+# have no published port and no internet access. Never publish them.
+name: darkwatch
+
+x-app: &app
+  build:
+    context: .
+    dockerfile: docker/app.Dockerfile
+  image: darkwatch-app
+  restart: unless-stopped
+  environment: &app-env
+    DARKWATCH_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-darkwatch}:${POSTGRES_PASSWORD:?run start.cmd or create .env}@postgres:5432/${POSTGRES_DB:-darkwatch}
+    DARKWATCH_SCANNER_TOKEN: ${DARKWATCH_SCANNER_TOKEN:?run start.cmd or create .env}
+    DARKWATCH_LAB_TARGETS: >-
+      shop.lab.local=nginx 1.18.0 with old jQuery and Bootstrap;
+      apache.lab.local=Apache 2.4.49;
+      php.lab.local=Apache 2.4.38 with PHP 7.4.3
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -7,17 +28,90 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-darkwatch}
       POSTGRES_USER: ${POSTGRES_USER:-darkwatch}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run start.cmd or create .env}
     ports:
-      # Bound to localhost only, so the dev database is not exposed on the network.
+      # Localhost only, for the command-line tools (darkwatch-kb and others).
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    networks: [backend]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
-      interval: 5s
+      interval: 3s
       timeout: 3s
-      retries: 10
+      retries: 20
+
+  init:
+    <<: *app
+    command: darkwatch init
+    restart: "no"
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  app:
+    <<: *app
+    ports:
+      - "127.0.0.1:${DARKWATCH_PORT:-8000}:8000"
+    networks: [backend, scanner]
+    depends_on:
+      init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/meta')"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  worker:
+    <<: *app
+    command: darkwatch worker
+    environment:
+      <<: *app-env
+      NVD_API_KEY: ${NVD_API_KEY:-}
+    networks: [backend, scanner]
+    depends_on:
+      init: { condition: service_completed_successfully }
+
+  scanner:
+    build:
+      context: .
+      dockerfile: docker/scanner/Dockerfile
+      additional_contexts:
+        vers: ${VERS_PATH:-./.vers}
+    image: darkwatch-scanner
+    restart: unless-stopped
+    environment:
+      DARKWATCH_SCANNER_TOKEN: ${DARKWATCH_SCANNER_TOKEN:?run start.cmd or create .env}
+      LAB_SUBNET: ${LAB_SUBNET:-172.31.250.0/24}
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, NET_RAW, SETUID, SETGID, SETPCAP]  # all given up after the firewall
+    pids_limit: 1000
+    networks: [scanner, lab]  # not backend: the scanner cannot reach the database
+
+  lab-shop:
+    build: lab/shop
+    image: darkwatch-lab-shop
+    restart: unless-stopped
+    networks: { lab: { aliases: [shop.lab.local] } }
+  lab-apache:
+    image: httpd:2.4.49
+    restart: unless-stopped
+    networks: { lab: { aliases: [apache.lab.local] } }
+  lab-php:
+    image: php:7.4.3-apache
+    restart: unless-stopped
+    networks: { lab: { aliases: [php.lab.local] } }
+    volumes:
+      - ./lab/php:/var/www/html:ro
+
+networks:
+  backend:
+  scanner:
+  lab:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${LAB_SUBNET:-172.31.250.0/24}
 
 volumes:
   pgdata:

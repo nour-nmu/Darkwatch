@@ -1,0 +1,211 @@
+"""The worker: takes queued scans from the database, one at a time, and runs the pipeline.
+
+    permission -> detect (scanner) -> cve_data (live NVD) -> match -> assess -> score
+
+PostgreSQL is the queue, so there is no second system to run. An advisory lock makes
+sure that only one worker is active. That also makes recovery simple: when a
+worker starts, a scan still marked "running" was interrupted. It is marked failed, not
+repeated, because a scan sends traffic and only the user may start one.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import Engine, select, text, update
+from sqlalchemy.orm import Session, sessionmaker
+
+from darkwatch.config import nvd_settings
+from darkwatch.contracts import AssessmentReport
+from darkwatch.ingest import IngestError, ScanContext, ingest_report
+from darkwatch.kb.nvd_client import NvdClient
+from darkwatch.kb.on_demand import ClientFactory, fetch_missing_products
+from darkwatch.kb.source import LocalKbSource
+from darkwatch.matching.normalize import ProductNormalizer
+from darkwatch.pipeline import run_pipeline
+from darkwatch.platform.models import Scan
+from darkwatch.platform.scanner_client import ScannerClient, ScannerError
+from darkwatch.platform.service import verify_website
+from darkwatch.reporting import build_report
+
+log = logging.getLogger(__name__)
+
+PROOF_MAX_AGE = timedelta(days=7)
+_LOCK = 0x4441524B  # "DARK"
+
+
+def _live_client() -> NvdClient:
+    """An NVD client for use while someone waits: it gives up sooner than a sync."""
+    nvd = nvd_settings()
+    return NvdClient(
+        api_key=nvd.api_key,
+        key_added_by_proxy=nvd.key_added_by_proxy,
+        max_attempts=2,
+        backoff_min=3,
+        backoff_max=6,
+        timeout=30,
+    )
+
+
+@contextmanager
+def only_worker(engine: Engine) -> Iterator[bool]:
+    """Hold the worker lock. Yields False if another worker has it."""
+    with engine.connect() as conn:
+        got = bool(conn.scalar(text("SELECT pg_try_advisory_lock(:k)"), {"k": _LOCK}))
+        conn.commit()  # keep the lock (it belongs to the session), not a transaction
+        try:
+            yield got
+        finally:
+            if got:
+                conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": _LOCK})
+
+
+def worker_is_running(session: Session) -> bool:
+    free = session.scalar(text("SELECT pg_try_advisory_xact_lock(:k)"), {"k": _LOCK})
+    session.rollback()  # gives the lock back at once
+    return not free
+
+
+def summarize(report: AssessmentReport) -> dict[str, Any]:
+    findings = [i.finding for i in report.items if i.finding]
+    return {
+        "technologies": report.scan.technologies_seen,
+        "matched": len(report.items),
+        "findings": len(findings),
+        "ruled_out": len(report.items) - len(findings),
+        "known_exploited": sum(i.kev_added is not None for i in report.items if i.finding),
+        "cvss": dict(
+            Counter(((f.cvss and f.cvss.severity) or "not scored").lower() for f in findings)
+        ),
+        "bands": dict(Counter(f.risk.band for f in findings)),
+        "not_checked": len({c.technology for c in report.coverage}),
+    }
+
+
+class Worker:
+    def __init__(
+        self,
+        sessions: sessionmaker[Session],
+        scanner: ScannerClient,
+        nvd_client: ClientFactory = _live_client,
+    ) -> None:
+        self._sessions = sessions
+        self._scanner = scanner
+        self._nvd_client = nvd_client
+
+    def fail_interrupted(self) -> None:
+        with self._sessions() as session:
+            session.execute(
+                update(Scan)
+                .where(Scan.status == "running")
+                .values(
+                    status="failed",
+                    error="The scan was interrupted. Start it again.",
+                    finished_at=datetime.now(UTC),
+                )
+            )
+            session.commit()
+
+    def run_next(self) -> bool:
+        """Run the oldest queued scan. Returns False if there is none."""
+        with self._sessions() as session:
+            scan = session.scalar(
+                select(Scan).where(Scan.status == "queued").order_by(Scan.queued_at).limit(1)
+            )
+            if scan is None:
+                return False
+            scan.status = "running"
+            scan.started_at = datetime.now(UTC)
+            session.commit()
+            scan_id = scan.id
+            try:
+                self._run(session, scan)
+                scan.status = "done"
+            except (ScannerError, IngestError) as exc:
+                self._fail(session, scan_id, str(exc))
+            except Exception:
+                log.exception("scan %s failed", scan_id)
+                self._fail(session, scan_id, "Something went wrong. The worker log has details.")
+            else:
+                scan.finished_at = datetime.now(UTC)
+                session.commit()
+        return True
+
+    @staticmethod
+    def _fail(session: Session, scan_id: UUID, error: str) -> None:
+        session.rollback()
+        session.execute(
+            update(Scan)
+            .where(Scan.id == scan_id)
+            .values(status="failed", error=error, finished_at=datetime.now(UTC))
+        )
+        session.commit()
+
+    def _run(self, session: Session, scan: Scan) -> None:
+        website = scan.website
+
+        def note(message: str) -> None:
+            entry = {"at": datetime.now(UTC).isoformat(), "stage": scan.stage, "text": message}
+            scan.log = [*scan.log, entry]  # a new list, so SQLAlchemy sees the change
+            session.commit()
+
+        def enter(stage: str) -> None:
+            scan.stage = stage
+            session.commit()
+
+        enter("permission")
+        verified_at = website.verified_at
+        if website.kind != "lab" and (
+            verified_at is None or datetime.now(UTC) - verified_at > PROOF_MAX_AGE
+        ):
+            verify_website(session, website, self._scanner)
+            verified_at = website.verified_at
+        if verified_at is None:
+            raise ScannerError("The ownership proof is no longer there. Verify the website again.")
+        note("Lab target, allowed" if website.kind == "lab" else "Ownership and permission checked")
+
+        enter("detect")
+        result = self._scanner.scan(
+            url=website.url,
+            host=website.host,
+            website_id=website.id,
+            verified_at=verified_at,
+            on_stage=note,
+        )
+        context = ScanContext(scan.organization_id, website.id, scan.id, website.host)
+        ingest = ingest_report(json.dumps(result.report), context)
+        scan.vers_report = result.report
+        scan.warnings = [*result.warnings, *ingest.warnings]
+        scan.technologies = [o.model_dump(mode="json") for o in ingest.observations]
+        found, usable = len(ingest.observations), len(ingest.cve_ready)
+        note(f"{found} technologies found, {usable} with a version that can be checked")
+
+        enter("cve_data")
+        fetched = fetch_missing_products(self._sessions, self._nvd_client, ingest.observations)
+        scan.warnings = [*scan.warnings, *fetched.warnings]
+        for vendor, product in sorted(fetched.available):
+            note(f"{vendor}:{product} read from the NVD API")
+
+        kb = LocalKbSource(session)
+        pipeline = run_pipeline(
+            ingest, kb, normalizer=ProductNormalizer(also_synced=fetched.available), on_step=enter
+        )
+        report = build_report(pipeline, kb, context)
+        scan.report = report.model_dump(mode="json")
+        scan.summary = summarize(report)
+        note(f"{scan.summary['matched']} CVEs matched, {scan.summary['ruled_out']} ruled out")
+
+    def run_forever(self, poll_s: float = 1.0) -> None:
+        self.fail_interrupted()
+        log.info("worker ready")
+        while True:
+            if not self.run_next():
+                time.sleep(poll_s)

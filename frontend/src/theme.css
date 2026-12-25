@@ -1,0 +1,41 @@
+/*
+ * The look of Dark Watch: every colour, font, size and radius is here and nowhere else.
+ * To restyle the website, change these values. app.css only uses them.
+ */
+:root {
+  color-scheme: dark;
+
+  --bg: #0a0f17;
+  --panel: #111926;
+  --panel-raised: #182234;
+  --line: #243149;
+  --text: #e4eaf3;
+  --muted: #93a1b8;
+  --accent: #4cc2e8;
+  --accent-strong: #8adcf5;
+  --on-accent: #06202b;
+  --good: #57c99a;
+  --bad: #ff7b7b;
+
+  /* One colour per severity and priority word. */
+  --level-critical: #ff6b81;
+  --level-high: #ff9a5a;
+  --level-medium: #f0c75e;
+  --level-low: #7fb2ff;
+  --level-informational: #93a1b8;
+  --level-none: #93a1b8;
+
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --text-small: 0.8125rem;
+  --text-base: 0.9375rem;
+  --text-h3: 0.9375rem;
+  --text-h2: 1.0625rem;
+  --text-h1: 1.625rem;
+  --text-figure: 1.75rem;
+
+  --radius: 10px;
+  --radius-small: 6px;
+  --space: 1rem;
+  --width: 72rem;
+}

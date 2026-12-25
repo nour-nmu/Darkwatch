@@ -1,0 +1,143 @@
+import { useState } from "react";
+import { api, type Meta, type Website } from "../api/client";
+import { AddWebsite } from "../components/AddWebsite";
+import { Empty, Problem, SeverityCounts } from "../components/ui";
+import { Verify } from "../components/Verify";
+import { count, isActive, when, withoutScheme } from "../format";
+import { openScan, useAction, useLoaded } from "../hooks";
+
+export function WebsitesPage({ meta }: { meta: Meta }) {
+  const { data, error, reload } = useLoaded(api.websites, (websites) =>
+    !websites || websites.some((w) => w.scans.some(isActive)) ? 2000 : null,
+  );
+  return (
+    <>
+      <h1>Websites</h1>
+      <AddWebsite labTargets={meta.lab_targets} added={data ?? []} onAdded={reload} />
+      <Problem>{error}</Problem>
+      {data?.length === 0 && (
+        <Empty title="No websites yet">
+          Add one above. To try Dark Watch right away, choose a practice website.
+        </Empty>
+      )}
+      <ul className="websites">
+        {data?.map((website) => (
+          <WebsiteCard key={website.id} website={website} meta={meta} onChange={reload} />
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function WebsiteCard({
+  website,
+  meta,
+  onChange,
+}: {
+  website: Website;
+  meta: Meta;
+  onChange: () => void;
+}) {
+  const { busy, error, run } = useAction();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const active = website.scans.find(isActive);
+  const [last, ...older] = website.scans.filter((s) => !isActive(s));
+
+  const scanNow = () =>
+    run(async () => {
+      openScan((await api.startScan(website.id)).id);
+    });
+  const remove = () =>
+    run(async () => {
+      await api.deleteWebsite(website.id);
+      onChange();
+    });
+
+  return (
+    <li className="panel website">
+      <div className="website-main">
+        <div>
+          <h2>{withoutScheme(website.url)}</h2>
+          <p className="muted">
+            {website.kind === "lab"
+              ? `Practice website: ${meta.lab_targets.find((l) => l.key === website.host)?.label}`
+              : "Public website"}
+            {website.verified_at
+              ? website.kind === "public" && ", ownership verified"
+              : ", waiting for proof of ownership"}
+          </p>
+        </div>
+        {active ? (
+          <a className="button" href={`#/scans/${active.id}`}>
+            Scanning, open
+          </a>
+        ) : (
+          <button
+            className="button primary"
+            onClick={scanNow}
+            disabled={busy || !website.verified_at}
+          >
+            Scan now
+          </button>
+        )}
+      </div>
+
+      {last && (
+        <a className="last-scan" href={`#/scans/${last.id}`}>
+          <span>{when(last.queued_at)}</span>
+          {last.summary ? (
+            <>
+              {last.summary.findings > 0 ? (
+                <SeverityCounts counts={last.summary.cvss} />
+              ) : (
+                <span>No findings</span>
+              )}
+              {last.summary.known_exploited > 0 && (
+                <strong className="kev">{last.summary.known_exploited} known to be exploited</strong>
+              )}
+              <span className="muted">{count(last.summary.technologies, "technology", "technologies")}</span>
+            </>
+          ) : (
+            <span className="failed">Failed: {last.error}</span>
+          )}
+        </a>
+      )}
+
+      {!website.verified_at && <Verify website={website} onVerified={onChange} />}
+      <Problem>{error}</Problem>
+
+      <div className="website-more">
+        {older.length > 0 && (
+          <details>
+            <summary>{count(older.length, "earlier scan")}</summary>
+            <ul>
+              {older.map((scan) => (
+                <li key={scan.id}>
+                  <a href={`#/scans/${scan.id}`}>{when(scan.queued_at)}</a>{" "}
+                  <span className="muted">
+                    {scan.summary ? count(scan.summary.findings, "finding") : "failed"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {confirmDelete ? (
+          <span className="confirm">
+            Delete this website with all its scans?
+            <button className="link danger" onClick={remove} disabled={busy}>
+              Delete
+            </button>
+            <button className="link" onClick={() => setConfirmDelete(false)}>
+              Keep
+            </button>
+          </span>
+        ) : (
+          <button className="link" onClick={() => setConfirmDelete(true)}>
+            Delete website
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}

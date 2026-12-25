@@ -1,0 +1,10 @@
+*
+!pyproject.toml
+!README.md
+!src
+!data
+!docker
+!frontend
+frontend/node_modules
+frontend/dist
+**/__pycache__

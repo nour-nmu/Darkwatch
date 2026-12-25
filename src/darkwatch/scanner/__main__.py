@@ -48,15 +48,6 @@ def lab_authorization(url: str) -> ScanAuthorization:
     )
 
 
-def _warnings(log: str) -> list[str]:
-    """Vers's warnings, e.g. a missing tool or a redirect it did not follow."""
-    return [
-        "vers: " + line.partition("[WARN]")[2].strip()
-        for line in log.splitlines()
-        if "[WARN]" in line
-    ]
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="darkwatch-scan", description=__doc__, formatter_class=argparse.RawTextHelpFormatter
@@ -86,8 +77,8 @@ def main(argv: list[str] | None = None) -> int:
         reason = "timed out" if result.timed_out else f"exit code {result.exit_code}"
         print(f"error: Vers failed ({reason})\n{result.stderr_tail}", file=sys.stderr)
         return 1
-    for line in dict.fromkeys(_warnings(result.stderr_tail)):
-        print(line, file=sys.stderr)
+    for line in result.warnings:
+        print(f"vers: {line}", file=sys.stderr)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_bytes(result.report)
     print(f"wrote {args.out} ({result.duration_s:.0f} s)")

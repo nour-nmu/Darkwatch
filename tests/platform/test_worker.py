@@ -1,0 +1,278 @@
+"""The whole path from "Scan now" to a stored report, with a fake scanner and a fake NVD."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import uuid4
+
+import httpx
+import pytest
+from sqlalchemy import Engine, select, update
+from sqlalchemy.orm import Session, sessionmaker
+
+from darkwatch.contracts import AssessmentReport
+from darkwatch.kb.nvd_client import NvdClient, RateLimiter
+from darkwatch.kb.snapshot import canonical_json
+from darkwatch.platform import service
+from darkwatch.platform.models import Scan, Website
+from darkwatch.platform.scanner_client import ScannerClient
+from darkwatch.platform.worker import Worker, only_worker, worker_is_running
+from tests.kb.conftest import load_raw_cve, needs_db
+from tests.matching.conftest import SAMPLE_REPORT
+
+from .conftest import LAB
+
+pytestmark = needs_db
+
+ORG = service.DEMO_ORGANIZATION
+
+
+def vers_report(host: str) -> dict[str, Any]:
+    """Apache from Vers's sample report, and Bootstrap, which is outside the catalog."""
+    report: dict[str, Any] = json.loads(SAMPLE_REPORT.read_text(encoding="utf-8"))
+    by_name = {t["technology"]: t for t in report["technologies"]}
+    bootstrap = json.loads(
+        json.dumps(by_name["jQuery"])
+        .replace("jquery:jquery", "getbootstrap:bootstrap")
+        .replace('"vendor": "jquery"', '"vendor": "getbootstrap"')
+        .replace('"product": "jquery"', '"product": "bootstrap"')
+        .replace("jQuery", "Bootstrap")
+    )
+    report["host"] = host
+    report["technologies"] = report["cve_ready"] = [by_name["Apache"], bootstrap]
+    report["vulnerabilities"] = []
+    return report
+
+
+def fake_scanner(
+    result: dict[str, Any] | None = None,
+    *,
+    proof: str | None = None,
+    calls: list[str] | None = None,
+) -> ScannerClient:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if calls is not None:
+            calls.append(request.url.path)
+        if request.url.path == "/ownership":
+            return httpx.Response(200, json={"method": proof})
+        events = [{"type": "stage", "text": "WhatWeb"}, {"type": "alive"}]
+        if result:
+            events.append({"type": "result", "warnings": [], "error": "", **result})
+        return httpx.Response(200, text="".join(json.dumps(e) + "\n" for e in events))
+
+    return ScannerClient(transport=httpx.MockTransport(handler))
+
+
+def bootstrap_cve() -> dict[str, Any]:
+    """A real record moved to another product, so the fake NVD has a Bootstrap CVE."""
+    raw = canonical_json(load_raw_cve("CVE-2021-41773"))
+    raw = raw.replace("CVE-2021-41773", "CVE-2099-0001").replace(
+        "apache:http_server:2.4.49", "getbootstrap:bootstrap:*"
+    )
+    cve: dict[str, Any] = json.loads(raw)
+    return cve
+
+
+def fake_nvd(requests: list[str], status: int = 200) -> Callable[[], NvdClient]:
+    def handler(request: httpx.Request) -> httpx.Response:
+        match = request.url.params.get("virtualMatchString", "")
+        requests.append(match)
+        cves = [{"cve": bootstrap_cve()}] if match.endswith("getbootstrap:bootstrap") else []
+        body = {
+            "resultsPerPage": len(cves),
+            "startIndex": 0,
+            "totalResults": len(cves),
+            "timestamp": "2026-12-25T12:00:00.000",
+            "vulnerabilities": cves,
+        }
+        return httpx.Response(status, json=body)
+
+    return lambda: NvdClient(
+        transport=httpx.MockTransport(handler),
+        rate_limiter=RateLimiter(1000, sleep=lambda s: None),
+        max_attempts=1,
+    )
+
+
+def run(
+    sessions: sessionmaker[Session],
+    scanner: ScannerClient,
+    nvd: Callable[[], NvdClient] | None = None,
+    address: str = LAB,
+    prepare: Callable[[Website], None] = lambda w: None,
+) -> Scan:
+    with sessions() as session:
+        website = service.add_website(session, ORG, address, authorized=True)
+        prepare(website)
+        session.commit()
+        scan_id = service.queue_scan(session, website).id
+    assert Worker(sessions, scanner, nvd or fake_nvd([])).run_next()
+    with sessions() as session:
+        scan = service.get_scan(session, ORG, scan_id)
+        _ = scan.report, scan.log, scan.technologies, scan.website  # load the deferred columns
+        return scan
+
+
+def test_a_scan_produces_a_report(sessions: sessionmaker[Session]) -> None:
+    requests: list[str] = []
+    scan = run(sessions, fake_scanner({"report": vers_report(LAB)}), fake_nvd(requests))
+
+    assert (scan.status, scan.error, scan.stage) == ("done", None, "score")
+    report = AssessmentReport.model_validate(scan.report)
+    assert report.scan_id == scan.id
+    # Bootstrap is outside the catalog: its CVEs came live from NVD.
+    assert requests == ["cpe:2.3:a:getbootstrap:bootstrap"]
+    assert {i.technology for i in report.items} == {"Bootstrap"}
+    assert "Bootstrap" not in {c.technology for c in report.coverage}
+    # The knowledge base is empty for Apache, and that must be visible.
+    assert "Apache" in {c.technology for c in report.coverage}
+    assert scan.summary is not None
+    assert scan.summary["matched"] == len(report.items)
+    assert sum(scan.summary["bands"].values()) == scan.summary["findings"]
+    assert sum(scan.summary["cvss"].values()) == scan.summary["findings"]
+    assert "WhatWeb" in [e["text"] for e in scan.log]
+    assert {t["technology"] for t in scan.technologies or []} == {"Apache", "Bootstrap"}
+
+
+def test_live_data_is_kept_for_the_next_scan(sessions: sessionmaker[Session]) -> None:
+    requests: list[str] = []
+    scanner = fake_scanner({"report": vers_report(LAB)})
+    run(sessions, scanner, fake_nvd(requests))
+    with sessions() as session:
+        website = service.list_websites(session, ORG)[0]
+        service.queue_scan(session, website)
+    Worker(sessions, scanner, fake_nvd(requests)).run_next()
+    assert len(requests) == 1
+
+
+def test_a_failed_nvd_lookup_is_shown_and_not_a_clean_result(
+    sessions: sessionmaker[Session],
+) -> None:
+    scan = run(sessions, fake_scanner({"report": vers_report(LAB)}), fake_nvd([], status=503))
+    assert scan.status == "done"
+    assert any("Bootstrap" in w and "failed" in w for w in scan.warnings)
+    report = AssessmentReport.model_validate(scan.report)
+    assert {c.technology: c.reason for c in report.coverage}["Bootstrap"] == "not_in_knowledge_base"
+
+
+@pytest.mark.parametrize(
+    ("result", "message"),
+    [
+        ({"report": None, "error": "Vers failed: boom"}, "Vers failed: boom"),
+        (None, "stopped before"),
+        ({"report": {"tool": "other"}}, "not a Vers"),
+    ],
+)
+def test_a_failed_scan_says_why(
+    sessions: sessionmaker[Session], result: dict[str, Any] | None, message: str
+) -> None:
+    scan = run(sessions, fake_scanner(result))
+    assert scan.status == "failed"
+    assert message in (scan.error or "")
+    assert scan.report is None
+    assert scan.finished_at is not None
+
+
+def test_a_report_about_another_host_is_refused(sessions: sessionmaker[Session]) -> None:
+    scan = run(sessions, fake_scanner({"report": vers_report("other.example")}))
+    assert scan.status == "failed"
+    assert "does not match the authorized host" in (scan.error or "")
+
+
+# --- permission -------------------------------------------------------------------
+
+
+def _verified(days_ago: int) -> Callable[[Website], None]:
+    def prepare(website: Website) -> None:
+        website.verified_at = datetime.now(UTC) - timedelta(days=days_ago)
+
+    return prepare
+
+
+def test_a_public_website_needs_verification_first(sessions: sessionmaker[Session]) -> None:
+    with sessions() as session:
+        website = service.add_website(session, ORG, "example.com", authorized=True)
+        assert website.verified_at is None
+        with pytest.raises(service.ConflictError, match="Verify"):
+            service.queue_scan(session, website)
+        assert not service.verify_website(session, website, fake_scanner(proof=None))
+        assert service.verify_website(session, website, fake_scanner(proof="dns"))
+        assert website.verified_by == "dns"
+        service.queue_scan(session, website)
+
+
+def test_nothing_is_added_without_permission(sessions: sessionmaker[Session]) -> None:
+    with sessions() as session:
+        with pytest.raises(service.ConflictError, match="allowed"):
+            service.add_website(session, ORG, LAB, authorized=False)
+        assert service.list_websites(session, ORG) == []
+
+
+def test_an_old_proof_is_checked_again_before_scanning(sessions: sessionmaker[Session]) -> None:
+    calls: list[str] = []
+    scanner = fake_scanner({"report": vers_report("example.com")}, proof=None, calls=calls)
+    scan = run(sessions, scanner, address="example.com", prepare=_verified(8))
+    assert scan.status == "failed"
+    assert "Verify the website again" in (scan.error or "")
+    assert calls == ["/ownership"]  # nothing was scanned
+    assert scan.website.verified_at is None
+
+
+def test_a_recent_proof_is_enough(sessions: sessionmaker[Session]) -> None:
+    calls: list[str] = []
+    scanner = fake_scanner({"report": vers_report("example.com")}, calls=calls)
+    scan = run(sessions, scanner, address="example.com", prepare=_verified(1))
+    assert scan.status == "done"
+    assert calls == ["/scan"]
+
+
+def test_another_organization_sees_nothing(sessions: sessionmaker[Session]) -> None:
+    scan = run(sessions, fake_scanner({"report": vers_report(LAB)}))
+    other = uuid4()
+    with sessions() as session:
+        assert service.list_websites(session, other) == []
+        with pytest.raises(service.NotFoundError):
+            service.get_scan(session, other, scan.id)
+        with pytest.raises(service.NotFoundError):
+            service.get_website(session, other, scan.website_id)
+
+
+# --- the queue --------------------------------------------------------------------
+
+
+def test_one_active_scan_per_website(sessions: sessionmaker[Session]) -> None:
+    with sessions() as session:
+        website = service.add_website(session, ORG, LAB, authorized=True)
+        service.queue_scan(session, website)
+        with pytest.raises(service.ConflictError, match="already in progress"):
+            service.queue_scan(session, website)
+
+
+def test_an_interrupted_scan_is_failed_and_not_repeated(sessions: sessionmaker[Session]) -> None:
+    with sessions() as session:
+        website = service.add_website(session, ORG, LAB, authorized=True)
+        service.queue_scan(session, website)
+        session.execute(update(Scan).values(status="running"))
+        session.commit()
+        with pytest.raises(service.ConflictError, match="running"):
+            service.delete_website(session, website)
+    worker = Worker(sessions, fake_scanner())
+    worker.fail_interrupted()
+    assert not worker.run_next()
+    with sessions() as session:
+        scan = session.scalars(select(Scan)).one()
+        assert (scan.status, "interrupted" in (scan.error or "")) == ("failed", True)
+        service.delete_website(session, scan.website)
+        assert session.scalars(select(Scan)).all() == []
+
+
+def test_only_one_worker_can_run(engine: Engine, sessions: sessionmaker[Session]) -> None:
+    with sessions() as session:
+        assert not worker_is_running(session)
+        with only_worker(engine) as first, only_worker(engine) as second:
+            assert (first, second) == (True, False)
+            assert worker_is_running(session)
+        assert not worker_is_running(session)
