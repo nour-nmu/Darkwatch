@@ -1,0 +1,122 @@
+"""What the web API returns. frontend/src/api/schema.ts is generated from these."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal, Self
+from uuid import UUID
+
+from pydantic import BaseModel
+
+from darkwatch.contracts import TechnologyObservation
+from darkwatch.platform.models import Scan, Website
+from darkwatch.scanner.ownership import DNS_LABEL, FILE_PATH
+
+ScanStatus = Literal["queued", "running", "done", "failed"]
+
+
+class NewWebsite(BaseModel):
+    url: str
+    authorized: bool = False
+
+
+class Choice(BaseModel):
+    key: str
+    label: str
+
+
+class Meta(BaseModel):
+    """Texts and names that belong to the engine, so the website does not repeat them."""
+
+    stages: list[Choice]
+    states: list[Choice]
+    bands: list[str]
+    coverage_reasons: dict[str, str]
+    lab_targets: list[Choice]
+
+
+class Status(BaseModel):
+    worker: bool
+    scanner: bool
+    cves: int
+    kb_as_of: datetime | None
+
+
+class ScanSummary(BaseModel):
+    technologies: int
+    matched: int
+    findings: int
+    ruled_out: int
+    known_exploited: int
+    cvss: dict[str, int]  # by NVD's severity word; "not scored" without one
+    bands: dict[str, int]
+    not_checked: int
+
+
+class LogEntry(BaseModel):
+    at: datetime
+    stage: str | None
+    text: str
+
+
+class ScanOut(BaseModel):
+    id: UUID
+    website_id: UUID
+    status: ScanStatus
+    stage: str | None
+    error: str | None
+    queued_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    summary: ScanSummary | None
+
+    @classmethod
+    def of(cls, scan: Scan, **extra: Any) -> Self:
+        return cls.model_validate({**_columns(scan, cls), **extra})
+
+
+class ScanDetail(ScanOut):
+    url: str
+    log: list[LogEntry]
+    warnings: list[str]
+    technologies: list[TechnologyObservation] | None
+
+
+class Verification(BaseModel):
+    """What a public website must show to prove who owns it. Either one is enough."""
+
+    token: str
+    file_url: str
+    dns_name: str
+
+
+class WebsiteOut(BaseModel):
+    id: UUID
+    url: str
+    host: str
+    kind: Literal["public", "lab"]
+    created_at: datetime
+    verified_at: datetime | None
+    verified_by: str | None
+    verification: Verification
+    scans: list[ScanOut]
+
+    @classmethod
+    def of(cls, website: Website) -> WebsiteOut:
+        scheme, _, rest = website.url.partition("://")
+        return cls.model_validate(
+            {
+                **_columns(website, cls),
+                "verification": Verification(
+                    token=website.verify_token,
+                    file_url=f"{scheme}://{rest.split('/')[0]}{FILE_PATH}",
+                    dns_name=f"{DNS_LABEL}.{website.host}",
+                ),
+                "scans": [ScanOut.of(s) for s in website.scans],
+            }
+        )
+
+
+def _columns(row: Scan | Website, model: type[BaseModel]) -> dict[str, Any]:
+    names = row.__table__.columns.keys() & model.model_fields.keys()
+    return {name: getattr(row, name) for name in names}

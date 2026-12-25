@@ -42,3 +42,14 @@ def test_database_and_snapshot_agree(session: Session, run_id: int, tmp_path: Pa
 
     assert summary(memory) == summary(database)
     assert len(summary(memory)) == 3
+
+
+@needs_db
+def test_export_of_one_product(session: Session, run_id: int, tmp_path: Path) -> None:
+    for cve_id in ALL_FIXTURE_IDS:
+        write_cve(session, load_raw_cve(cve_id), run_id, NOW)
+    session.commit()
+    manifest = export_snapshot(session, tmp_path, [("f5", "nginx"), ("nginx", "nginx")])
+    _, records = read_snapshot_records(tmp_path)
+    assert [r["id"] for r in records] == ["CVE-2021-23017"]
+    assert InMemoryKbSource(records).snapshot_id == manifest.snapshot_id

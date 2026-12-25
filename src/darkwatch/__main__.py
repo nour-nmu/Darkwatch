@@ -1,0 +1,200 @@
+"""darkwatch: start Dark Watch and scan websites from the command line.
+
+    darkwatch scan shop.lab.local        scan a website and print the result
+    darkwatch init                       create the tables and load the CVE data (first start)
+    darkwatch web                        run the web API and the website
+    darkwatch worker                     run the scan worker
+
+`scan` uses the same queue, checks and pipeline as the website, so the worker and the
+scanner must be running. A public website must be added and verified first; the
+command prints how.
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+import time
+from pathlib import Path
+
+from alembic import command
+from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session, sessionmaker
+
+from darkwatch.config import load_dotenv
+from darkwatch.contracts import AssessmentReport
+from darkwatch.kb.__main__ import alembic_config
+from darkwatch.kb.db import database_url, describe_error, make_engine, make_sessionmaker
+from darkwatch.kb.models import KbCve
+from darkwatch.kb.snapshot import import_snapshot
+from darkwatch.platform import service
+from darkwatch.platform.models import Scan, Website
+from darkwatch.platform.scanner_client import ScannerClient, ScannerError
+from darkwatch.platform.targets import InvalidTargetError, parse_target
+from darkwatch.platform.worker import Worker, only_worker, worker_is_running
+from darkwatch.reporting import render_html
+from darkwatch.web.schemas import WebsiteOut
+
+
+def _init(sessions: sessionmaker[Session], seed: Path) -> int:
+    command.upgrade(alembic_config(database_url()), "head")
+    with sessions() as session:
+        service.ensure_organization(session)
+        if not session.scalar(select(func.count()).select_from(KbCve)):
+            print("loading the CVE data, this happens only once ...", flush=True)
+            manifest = import_snapshot(session, seed)
+            print(f"loaded {manifest.cve_count} CVEs")
+    print("ready")
+    return 0
+
+
+def _web(host: str, port: int) -> int:
+    import uvicorn
+
+    from darkwatch.web.app import create_app
+
+    uvicorn.run(create_app(), host=host, port=port, log_level="warning")
+    return 0
+
+
+def _worker() -> int:
+    engine = make_engine()
+    with only_worker(engine) as got:
+        if not got:
+            print("error: another worker is already running", file=sys.stderr)
+            return 1
+        Worker(make_sessionmaker(engine), ScannerClient()).run_forever()
+    return 0
+
+
+def _find_or_add(session: Session, address: str, authorized: bool) -> Website:
+    url = parse_target(address).url
+    for website in service.list_websites(session, service.DEMO_ORGANIZATION):
+        if website.url == url:
+            return website
+    lab = parse_target(address).kind == "lab"
+    return service.add_website(
+        session, service.DEMO_ORGANIZATION, address, authorized=authorized or lab
+    )
+
+
+def _follow(session: Session, scan: Scan) -> None:
+    """Print the scan's log until it ends."""
+    labels, shown, stage = dict(service.STAGES), 0, None
+    while True:
+        session.refresh(scan)
+        for entry in scan.log[shown:]:
+            if entry["stage"] != stage:
+                stage = entry["stage"]
+                print(f"\n{labels.get(stage, stage)}")
+            print(f"  {entry['text']}", flush=True)
+        shown = len(scan.log)
+        done = not service.is_active(scan)
+        session.rollback()  # do not hold a transaction while waiting
+        if done:
+            return
+        time.sleep(0.5)
+
+
+def _print_result(report: AssessmentReport, limit: int) -> None:
+    exploited = {i.evaluation.cve_id for i in report.items if i.kev_added}
+    findings = sorted(
+        (i.finding for i in report.items if i.finding),
+        key=lambda f: (f.cve_id in exploited, f.cvss.base_score if f.cvss else -1.0),
+        reverse=True,
+    )
+    if findings:
+        print("\nCVSS           CVE               Applies?                Technology")
+    for f in findings[:limit]:
+        cvss = f"{f.cvss.base_score:.1f} {(f.cvss.severity or '').lower()}" if f.cvss else "-"
+        mark = "  known to be exploited" if f.cve_id in exploited else ""
+        print(
+            f"{cvss:<13}  {f.cve_id:<16}  {f.applicability.label:<22}  "
+            f"{f.technology} {f.version}{mark}"
+        )
+    if len(findings) > limit:
+        print(f"       ... {len(findings) - limit} more in the report")
+    unchecked = sorted({c.technology for c in report.coverage})
+    print(f"\n{len(findings)} findings, {len(report.items) - len(findings)} CVEs ruled out.")
+    if unchecked:
+        print(f"Not checked, or not completely: {', '.join(unchecked)}")
+    print("Findings are assessments from the outside, not proven vulnerabilities.")
+
+
+def _scan(sessions: sessionmaker[Session], args: argparse.Namespace) -> int:
+    with sessions() as session:
+        website = _find_or_add(session, args.address, args.i_have_permission)
+        if website.verified_at is None and not service.verify_website(
+            session, website, ScannerClient()
+        ):
+            proof = WebsiteOut.of(website).verification
+            print(
+                f"Prove that you control {website.host}, then run this again. Either:\n"
+                f"  - put this text in {proof.file_url}\n"
+                f"  - or add a DNS TXT record {proof.dns_name}\n\n    {proof.token}"
+            )
+            return 1
+        if not worker_is_running(session):
+            print("error: the worker is not running", file=sys.stderr)
+            return 1
+        scan = service.queue_scan(session, website)
+        print(f"Scanning {website.url}")
+        _follow(session, scan)
+        for warning in scan.warnings:
+            print(f"warning: {warning}", file=sys.stderr)
+        if scan.report is None:
+            print(f"error: {scan.error}", file=sys.stderr)
+            return 1
+        report = AssessmentReport.model_validate(scan.report)
+        _print_result(report, args.limit)
+        if args.html:
+            args.html.write_text(render_html(report), encoding="utf-8")
+            print(f"wrote {args.html}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="darkwatch", description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    p_scan = sub.add_parser("scan", help="scan a website and print the result")
+    p_scan.add_argument("address")
+    p_scan.add_argument(
+        "--i-have-permission",
+        action="store_true",
+        help="needed to add a public website: you are allowed to scan it",
+    )
+    p_scan.add_argument("--limit", type=int, default=15, help="findings to print (default 15)")
+    p_scan.add_argument("--html", type=Path, help="also write the full report to this file")
+    p_init = sub.add_parser("init", help="create the tables and load the CVE data")
+    p_init.add_argument("--seed", type=Path, default=Path("data/kb"))
+    p_web = sub.add_parser("web", help="run the web API and the website")
+    p_web.add_argument("--host", default="127.0.0.1")
+    p_web.add_argument("--port", type=int, default=8000)
+    sub.add_parser("worker", help="run the scan worker")
+    args = parser.parse_args(argv)
+
+    load_dotenv()
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    try:
+        if args.cmd == "web":
+            return _web(args.host, args.port)
+        if args.cmd == "worker":
+            return _worker()
+        sessions = make_sessionmaker(make_engine())
+        return _init(sessions, args.seed) if args.cmd == "init" else _scan(sessions, args)
+    except SQLAlchemyError as exc:
+        print(f"error: {describe_error(exc)}", file=sys.stderr)
+    except (service.ConflictError, InvalidTargetError, ScannerError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,4 +1,4 @@
-"""Priority score, formula v1 (risk scoring design, section 6.3).
+"""Priority score, formula v2 (risk scoring design, section 6.3).
 
     Priority = 100 x A x (0.55 S + 0.25 T + 0.10 C + 0.10 X)
 
@@ -8,6 +8,8 @@
     C  criticality    (asset criticality - 1) / 2, criticality 1..3, default 2
     X  exposure       1 if the asset is internet-facing, else 0.5
     A  applicability  Strong 1.0, Likely 0.85, Potentially 0.6, Unknown 0.6, Not applicable 0
+
+v2 changed one input: a CVSS 2.0 score is used only if NVD lists no newer one.
 
 Applicability multiplies the score, so a CVE that does not apply never ranks,
 whatever its CVSS. The inner part is a weighted sum so every factor's share of
@@ -27,7 +29,7 @@ from darkwatch.contracts import ApplicabilityState, CvssScore, RiskFactor, RiskS
 from darkwatch.contracts.finding import RiskBand
 from darkwatch.kb.source import KbCveRecord, KbCvssRecord
 
-FORMULA_VERSION = 1
+FORMULA_VERSION = 2
 
 _S = ApplicabilityState
 
@@ -79,18 +81,26 @@ class RiskPolicy:
         return next(name for low, name in self.bands if score >= low)
 
 
-# NVD-scored metrics first; within a source, the newest widely used version.
+# Within one source, the newest widely used version.
 _VERSION_PREFERENCE = ("3.1", "4.0", "3.0", "2.0")
 
 
 def select_cvss(metrics: tuple[KbCvssRecord, ...]) -> KbCvssRecord | None:
-    """Pick the CVSS score to report: Primary source first, then by CVSS version."""
+    """Pick the CVSS score to report: NVD's own (Primary) first, then by CVSS version.
+
+    CVSS 2.0 comes last whoever scored it. Its scale differs, and for old CVEs that were
+    rescored (e.g. CVE-2012-1823, in KEV) NVD lists the newer score as Secondary.
+    """
     usable = [m for m in metrics if m.version in _VERSION_PREFERENCE]
     if not usable:
         return None
     return min(
         usable,
-        key=lambda m: (m.type != "Primary", _VERSION_PREFERENCE.index(m.version)),
+        key=lambda m: (
+            m.version == "2.0",
+            m.type != "Primary",
+            _VERSION_PREFERENCE.index(m.version),
+        ),
     )
 
 

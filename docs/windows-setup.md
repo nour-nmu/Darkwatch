@@ -1,14 +1,18 @@
-# Trying Dark Watch on Windows
+# Developing Dark Watch on Windows
 
-What works today (Phases 0 to 2):
+To only run Dark Watch, use `start.cmd` ([web-app.md](web-app.md)). This page is for running
+the tests and the single tools without the website.
+
+What works today:
 
 | Part | Native Windows | Notes |
 | --- | --- | --- |
 | Tests (`pytest`) | Yes | DB tests run only if you point them at a test database |
 | Reading a Vers report (`darkwatch-ingest`) | Yes | |
 | NVD knowledge base (`darkwatch-kb`) | Yes | needs PostgreSQL |
-| Running Vers itself (scanner) | **No, use WSL** | Vers is a Bash tool that calls Linux scanners |
-| CVE matching, CAVIE, scores, reports | Not built yet | Phases 3 to 6 |
+| Running Vers itself (scanner) | **No, use Docker or WSL** | Vers is a Bash tool that calls Linux scanners |
+| CVE matching, CAVIE, scores, JSON and HTML reports | Yes | works without a database using `demo\kb` |
+| PDF reports | Print the HTML page to PDF | direct PDF output needs the Pango library; easiest in WSL |
 
 All commands below are for **PowerShell**.
 
@@ -57,6 +61,16 @@ darkwatch-ingest tests\fixtures\vers\sample-output.json --host example.com
 the ones that need a database or WSL. `darkwatch-ingest` prints the 7
 CVE-ready technologies and the reason each other technology can't be matched.
 
+Make a report from a recorded scan of a lab nginx server and open it:
+
+```powershell
+darkwatch-report demo\scans\t2-nginx-1.18.0.json --host 127.0.0.1 --snapshot demo\kb --detail CVE-2021-23017
+start reports\t2-nginx-1.18.0.html
+```
+
+It says that no PDF was written; press Ctrl+P in the browser and choose "Save
+as PDF". The full demo is in [demo.md](demo.md).
+
 ## 4. Settings file
 
 ```powershell
@@ -84,7 +98,7 @@ password instead:
 **Option A, Docker Desktop** (start Docker Desktop first):
 
 ```powershell
-docker compose up -d
+docker compose up -d postgres
 docker compose exec postgres createdb -U darkwatch darkwatch_test
 ```
 

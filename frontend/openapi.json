@@ -1,0 +1,2662 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dark Watch",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/meta": {
+      "get": {
+        "summary": "Meta",
+        "operationId": "meta_api_meta_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/status": {
+      "get": {
+        "summary": "Status",
+        "operationId": "status_api_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/websites": {
+      "get": {
+        "summary": "Websites",
+        "operationId": "websites_api_websites_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WebsiteOut"
+                  },
+                  "type": "array",
+                  "title": "Response Websites Api Websites Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Add Website",
+        "operationId": "add_website_api_websites_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewWebsite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebsiteOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/websites/{website_id}": {
+      "get": {
+        "summary": "Website",
+        "operationId": "website_api_websites__website_id__get",
+        "parameters": [
+          {
+            "name": "website_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Website Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebsiteOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Website",
+        "operationId": "delete_website_api_websites__website_id__delete",
+        "parameters": [
+          {
+            "name": "website_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Website Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/websites/{website_id}/verify": {
+      "post": {
+        "summary": "Verify Website",
+        "operationId": "verify_website_api_websites__website_id__verify_post",
+        "parameters": [
+          {
+            "name": "website_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Website Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebsiteOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/websites/{website_id}/scans": {
+      "post": {
+        "summary": "Start Scan",
+        "operationId": "start_scan_api_websites__website_id__scans_post",
+        "parameters": [
+          {
+            "name": "website_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Website Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/scans/{scan_id}": {
+      "get": {
+        "summary": "Scan",
+        "operationId": "scan_api_scans__scan_id__get",
+        "parameters": [
+          {
+            "name": "scan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Scan Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/scans/{scan_id}/report": {
+      "get": {
+        "summary": "Report",
+        "operationId": "report_api_scans__scan_id__report_get",
+        "parameters": [
+          {
+            "name": "scan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Scan Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssessmentReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/scans/{scan_id}/report.{kind}": {
+      "get": {
+        "summary": "Report File",
+        "operationId": "report_file_api_scans__scan_id__report__kind__get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "html",
+                "pdf",
+                "json"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "scan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Scan Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AlternativeMatch": {
+        "properties": {
+          "matched": {
+            "$ref": "#/components/schemas/MatchedCriterion"
+          },
+          "platform_conditions": {
+            "items": {
+              "$ref": "#/components/schemas/PlatformCondition"
+            },
+            "type": "array",
+            "title": "Platform Conditions",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "matched"
+        ],
+        "title": "AlternativeMatch",
+        "description": "Another NVD criterion of the same CVE that also covers the observation.\n\nAlternatives are joined by OR: the CVE is ruled out only if all of them are."
+      },
+      "ApplicabilityEvaluation": {
+        "properties": {
+          "contract": {
+            "type": "string",
+            "const": "ApplicabilityEvaluation",
+            "title": "Contract",
+            "default": "ApplicabilityEvaluation"
+          },
+          "contract_version": {
+            "type": "string",
+            "const": "1.0",
+            "title": "Contract Version",
+            "default": "1.0"
+          },
+          "evaluation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Evaluation Id"
+          },
+          "candidate_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Candidate Id"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id"
+          },
+          "cve_id": {
+            "type": "string",
+            "pattern": "^CVE-\\d{4}-\\d{4,}$",
+            "title": "Cve Id"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ApplicabilityState"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceItem"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Evidence"
+          },
+          "product_mapping": {
+            "type": "string",
+            "enum": [
+              "curated",
+              "vers_map",
+              "none"
+            ],
+            "title": "Product Mapping",
+            "description": "Confidence of the alias-to-CPE mapping used for this candidate."
+          },
+          "rule_ids": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Rule Ids",
+            "description": "CAVIE rules that produced this verdict."
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Rationale",
+            "description": "Short explanation shown in the report."
+          },
+          "engine_version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Engine Version"
+          },
+          "kb_snapshot_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Kb Snapshot Id"
+          },
+          "evaluated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Evaluated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "evaluation_id",
+          "candidate_id",
+          "organization_id",
+          "cve_id",
+          "state",
+          "evidence",
+          "product_mapping",
+          "rule_ids",
+          "rationale",
+          "engine_version",
+          "kb_snapshot_id",
+          "evaluated_at"
+        ],
+        "title": "ApplicabilityEvaluation",
+        "description": "CAVIE's verdict on one CandidateMatch (contract v1, tightened revision)."
+      },
+      "ApplicabilityState": {
+        "type": "string",
+        "enum": [
+          "applicable_strong_evidence",
+          "likely_applicable",
+          "potentially_applicable",
+          "not_applicable",
+          "unknown"
+        ],
+        "title": "ApplicabilityState",
+        "description": "The five CAVIE applicability states. Do not add or rename without a team decision."
+      },
+      "AssessmentReport": {
+        "properties": {
+          "contract": {
+            "type": "string",
+            "const": "AssessmentReport",
+            "title": "Contract",
+            "default": "AssessmentReport"
+          },
+          "contract_version": {
+            "type": "string",
+            "const": "1.0",
+            "title": "Contract Version",
+            "default": "1.0"
+          },
+          "report_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Report Id"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id"
+          },
+          "asset_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Asset Id"
+          },
+          "scan_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Scan Id"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "scan": {
+            "$ref": "#/components/schemas/ReportScan"
+          },
+          "asset_criticality": {
+            "type": "integer",
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Asset Criticality"
+          },
+          "internet_facing": {
+            "type": "boolean",
+            "title": "Internet Facing"
+          },
+          "kb_snapshot_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Kb Snapshot Id"
+          },
+          "kb_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kb As Of",
+            "description": "When the NVD data was last synced or frozen. None if not recorded."
+          },
+          "matcher_version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Matcher Version"
+          },
+          "engine_version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Engine Version"
+          },
+          "formula_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Formula Version"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReportItem"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Highest priority first, excluded last."
+          },
+          "abstentions": {
+            "items": {
+              "$ref": "#/components/schemas/TechnologyAbstention"
+            },
+            "type": "array",
+            "title": "Abstentions"
+          },
+          "coverage": {
+            "items": {
+              "$ref": "#/components/schemas/CoverageEntry"
+            },
+            "type": "array",
+            "title": "Coverage",
+            "description": "Technologies not checked, and why."
+          },
+          "checked_without_match": {
+            "items": {
+              "$ref": "#/components/schemas/CheckedTechnology"
+            },
+            "type": "array",
+            "title": "Checked Without Match",
+            "description": "Technologies that were checked and matched no CVE.",
+            "default": []
+          },
+          "unmatched_leads": {
+            "items": {
+              "$ref": "#/components/schemas/SourceReportedLead"
+            },
+            "type": "array",
+            "title": "Unmatched Leads",
+            "description": "Scanner-reported ids without a match, for analyst review.",
+            "default": []
+          },
+          "not_compared": {
+            "items": {
+              "$ref": "#/components/schemas/UncomparedCves"
+            },
+            "type": "array",
+            "title": "Not Compared",
+            "description": "CVEs left undecided because a version could not be ordered.",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "report_id",
+          "organization_id",
+          "asset_id",
+          "scan_id",
+          "generated_at",
+          "scan",
+          "asset_criticality",
+          "internet_facing",
+          "kb_snapshot_id",
+          "kb_as_of",
+          "matcher_version",
+          "engine_version",
+          "formula_version",
+          "items",
+          "abstentions",
+          "coverage"
+        ],
+        "title": "AssessmentReport"
+      },
+      "CandidateMatch": {
+        "properties": {
+          "contract": {
+            "type": "string",
+            "const": "CandidateMatch",
+            "title": "Contract",
+            "default": "CandidateMatch"
+          },
+          "contract_version": {
+            "type": "string",
+            "const": "1.0",
+            "title": "Contract Version",
+            "default": "1.0"
+          },
+          "candidate_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Candidate Id"
+          },
+          "observation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Observation Id"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id"
+          },
+          "cve_id": {
+            "type": "string",
+            "pattern": "^CVE-\\d{4}-\\d{4,}$",
+            "title": "Cve Id"
+          },
+          "observed_cpe23": {
+            "type": "string",
+            "pattern": "^cpe:2\\.3:[aoh](?::(?:\\\\.|[^:\\\\])+){10}$",
+            "title": "Observed Cpe23",
+            "description": "The CPE built from the observation."
+          },
+          "product_mapping": {
+            "type": "string",
+            "enum": [
+              "curated",
+              "vers_map",
+              "none"
+            ],
+            "title": "Product Mapping",
+            "description": "How the observed product was mapped to the matched NVD vendor:product."
+          },
+          "matched": {
+            "$ref": "#/components/schemas/MatchedCriterion"
+          },
+          "path": {
+            "$ref": "#/components/schemas/ConfigurationPath"
+          },
+          "platform_conditions": {
+            "items": {
+              "$ref": "#/components/schemas/PlatformCondition"
+            },
+            "type": "array",
+            "title": "Platform Conditions",
+            "description": "Other conditions in an AND configuration; each needs its own evidence.",
+            "default": []
+          },
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/AlternativeMatch"
+            },
+            "type": "array",
+            "title": "Alternatives",
+            "description": "Other matching criteria. Listed only when `matched` is conditional.",
+            "default": []
+          },
+          "kb_snapshot_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Kb Snapshot Id",
+            "description": "Which knowledge base snapshot was used, for reproducibility."
+          },
+          "matcher_version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Matcher Version"
+          },
+          "matched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Matched At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "candidate_id",
+          "observation_id",
+          "organization_id",
+          "cve_id",
+          "observed_cpe23",
+          "product_mapping",
+          "matched",
+          "path",
+          "kb_snapshot_id",
+          "matcher_version",
+          "matched_at"
+        ],
+        "title": "CandidateMatch",
+        "description": "A candidate CVE for one observation (contract v1). Not a confirmed vulnerability."
+      },
+      "CheckedTechnology": {
+        "properties": {
+          "technology": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Technology"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "technology",
+          "version"
+        ],
+        "title": "CheckedTechnology",
+        "description": "A technology compared with the knowledge base that matched no CVE."
+      },
+      "Choice": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "Choice"
+      },
+      "ConfigurationPath": {
+        "properties": {
+          "configuration_index": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Configuration Index"
+          },
+          "node_index": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Node Index"
+          },
+          "configuration_operator": {
+            "type": "string",
+            "enum": [
+              "AND",
+              "OR"
+            ],
+            "title": "Configuration Operator",
+            "default": "OR"
+          },
+          "node_operator": {
+            "type": "string",
+            "enum": [
+              "AND",
+              "OR"
+            ],
+            "title": "Node Operator",
+            "default": "OR"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "configuration_index",
+          "node_index"
+        ],
+        "title": "ConfigurationPath",
+        "description": "Where in the CVE's NVD configuration list the match was found."
+      },
+      "CoverageEntry": {
+        "properties": {
+          "contract": {
+            "type": "string",
+            "const": "CoverageEntry",
+            "title": "Contract",
+            "default": "CoverageEntry"
+          },
+          "contract_version": {
+            "type": "string",
+            "const": "1.0",
+            "title": "Contract Version",
+            "default": "1.0"
+          },
+          "observation_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observation Id",
+            "description": "The observation this entry explains. None only for ingest_rejected, where the Vers entry was too malformed to become an observation."
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id"
+          },
+          "scan_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Scan Id"
+          },
+          "technology": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Technology"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "exact_version_with_cpe_mapping",
+                  "no_version",
+                  "major_only",
+                  "range_not_exact",
+                  "low_version_confidence",
+                  "conflicting_versions",
+                  "no_cpe_mapping",
+                  "not_application_cpe",
+                  "unsafe_version_for_cpe"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "unmapped_product",
+                  "not_in_knowledge_base",
+                  "ingest_rejected"
+                ]
+              }
+            ],
+            "title": "Reason"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "default": ""
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recorded At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "observation_id",
+          "organization_id",
+          "scan_id",
+          "technology",
+          "reason",
+          "recorded_at"
+        ],
+        "title": "CoverageEntry",
+        "description": "Why a technology was not matched against CVEs (contract v1).\n\nThe coverage list is shown to the user next to the findings, so that\n\"no CVEs found\" is never confused with \"not checked\"."
+      },
+      "CpeReadiness": {
+        "properties": {
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "exact_version_with_cpe_mapping",
+              "no_version",
+              "major_only",
+              "range_not_exact",
+              "low_version_confidence",
+              "conflicting_versions",
+              "no_cpe_mapping",
+              "not_application_cpe",
+              "unsafe_version_for_cpe"
+            ],
+            "title": "Reason"
+          },
+          "cpe23": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^cpe:2\\.3:[aoh](?::(?:\\\\.|[^:\\\\])+){10}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpe23"
+          },
+          "vendor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor",
+            "description": "CPE vendor from the Vers map."
+          },
+          "product": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product",
+            "description": "CPE product from the Vers map."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ready",
+          "reason"
+        ],
+        "title": "CpeReadiness",
+        "description": "Vers's conservative decision on whether this technology can be CPE-matched."
+      },
+      "CvssScore": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "enum": [
+              "2.0",
+              "3.0",
+              "3.1",
+              "4.0"
+            ],
+            "title": "Version"
+          },
+          "vector": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Vector"
+          },
+          "base_score": {
+            "type": "number",
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Base Score"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "NONE",
+                  "LOW",
+                  "MEDIUM",
+                  "HIGH",
+                  "CRITICAL"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Source",
+            "description": "Who scored it, e.g. 'nvd@nist.gov' or a CNA."
+          },
+          "source_type": {
+            "type": "string",
+            "enum": [
+              "Primary",
+              "Secondary"
+            ],
+            "title": "Source Type"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "vector",
+          "base_score",
+          "source",
+          "source_type"
+        ],
+        "title": "CvssScore",
+        "description": "A CVSS score as published in the NVD record."
+      },
+      "EvidenceItem": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "supporting",
+              "contradictory",
+              "missing"
+            ],
+            "title": "Role"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "version_match",
+              "product_identity",
+              "platform_condition",
+              "configuration",
+              "exposure",
+              "vendor_backport",
+              "scanner_lead",
+              "nvd_status"
+            ],
+            "title": "Kind"
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Summary",
+            "description": "One sentence a user can read."
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "Where it came from: an observation evidence ref, NVD field, or rule id.",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role",
+          "kind",
+          "summary"
+        ],
+        "title": "EvidenceItem",
+        "description": "One labelled piece of evidence for or against applicability."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "LogEntry": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "stage",
+          "text"
+        ],
+        "title": "LogEntry"
+      },
+      "MatchedCriterion": {
+        "properties": {
+          "criteria": {
+            "type": "string",
+            "pattern": "^cpe:2\\.3:[aoh](?::(?:\\\\.|[^:\\\\])+){10}$",
+            "title": "Criteria",
+            "description": "CPE pattern from NVD, may contain '*' wildcards."
+          },
+          "match_criteria_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Match Criteria Id",
+            "description": "NVD matchCriteriaId."
+          },
+          "vulnerable": {
+            "type": "boolean",
+            "const": true,
+            "title": "Vulnerable",
+            "description": "Only vulnerable criteria can produce candidates.",
+            "default": true
+          },
+          "bounds": {
+            "$ref": "#/components/schemas/VersionBounds",
+            "default": {}
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "criteria",
+          "match_criteria_id"
+        ],
+        "title": "MatchedCriterion",
+        "description": "The NVD cpeMatch entry that produced this candidate."
+      },
+      "Meta": {
+        "properties": {
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "type": "array",
+            "title": "Stages"
+          },
+          "states": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "type": "array",
+            "title": "States"
+          },
+          "bands": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Bands"
+          },
+          "coverage_reasons": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Coverage Reasons"
+          },
+          "lab_targets": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "type": "array",
+            "title": "Lab Targets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stages",
+          "states",
+          "bands",
+          "coverage_reasons",
+          "lab_targets"
+        ],
+        "title": "Meta",
+        "description": "Texts and names that belong to the engine, so the website does not repeat them."
+      },
+      "NewWebsite": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "authorized": {
+            "type": "boolean",
+            "title": "Authorized",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "NewWebsite"
+      },
+      "ObservedEvidence": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Type",
+            "description": "Evidence type, e.g. 'header', 'service_banner'."
+          },
+          "location": {
+            "type": "string",
+            "title": "Location",
+            "description": "Where it was seen, e.g. a header name.",
+            "default": ""
+          },
+          "value": {
+            "type": "string",
+            "title": "Value",
+            "description": "The observed value, sanitized by Vers.",
+            "default": ""
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "URL the evidence was collected from.",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "title": "ObservedEvidence",
+        "description": "One piece of fingerprinting evidence, copied from the Vers report."
+      },
+      "PlatformCondition": {
+        "properties": {
+          "criteria": {
+            "type": "string",
+            "pattern": "^cpe:2\\.3:[aoh](?::(?:\\\\.|[^:\\\\])+){10}$",
+            "title": "Criteria"
+          },
+          "match_criteria_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Match Criteria Id"
+          },
+          "negate": {
+            "type": "boolean",
+            "title": "Negate",
+            "description": "True if the NVD node is negated.",
+            "default": false
+          },
+          "bounds": {
+            "$ref": "#/components/schemas/VersionBounds",
+            "default": {}
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "criteria",
+          "match_criteria_id"
+        ],
+        "title": "PlatformCondition",
+        "description": "A non-vulnerable criterion that must ALSO hold (AND node in NVD).\n\nExample: a CVE that affects an application only when it runs on a given\noperating system. CAVIE must find evidence for or against each condition;\nthe matcher only records that it exists."
+      },
+      "Remediation": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "patch",
+              "vendor_advisory",
+              "upgrade_beyond_affected_range"
+            ],
+            "title": "Kind"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2083,
+                "minLength": 1,
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "NVD reference URL tagged Patch or Vendor Advisory."
+          },
+          "nvd_reference_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Nvd Reference Tags",
+            "default": []
+          },
+          "first_unaffected_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Unaffected Version",
+            "description": "Only from an NVD versionEndExcluding bound. Never derived or guessed. Note: the next release is not always a fixed release; vendors may backport."
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "Remediation",
+        "description": "A remediation step taken from NVD data only."
+      },
+      "ReportItem": {
+        "properties": {
+          "technology": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Technology"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Version"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "NVD description, unchanged.",
+            "default": ""
+          },
+          "kev_added": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kev Added",
+            "description": "Date added to CISA KEV, from NVD."
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/CandidateMatch"
+          },
+          "evaluation": {
+            "$ref": "#/components/schemas/ApplicabilityEvaluation"
+          },
+          "finding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VulnerabilityFinding"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None when Not applicable."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "technology",
+          "version",
+          "candidate",
+          "evaluation",
+          "finding"
+        ],
+        "title": "ReportItem",
+        "description": "One baseline candidate, its CAVIE evaluation, and its finding if it has one."
+      },
+      "ReportScan": {
+        "properties": {
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Target"
+          },
+          "host": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Host"
+          },
+          "mode": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Mode"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Finished At"
+          },
+          "vers_version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Vers Version"
+          },
+          "technologies_seen": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Technologies Seen"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "target",
+          "host",
+          "mode",
+          "finished_at",
+          "vers_version",
+          "technologies_seen"
+        ],
+        "title": "ReportScan",
+        "description": "Where the fingerprints came from."
+      },
+      "RiskFactor": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Name"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight"
+          },
+          "contribution": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contribution"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "RiskFactor",
+        "description": "One input to the risk score, kept so the score can be explained."
+      },
+      "RiskScore": {
+        "properties": {
+          "score": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Score"
+          },
+          "band": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "informational"
+            ],
+            "title": "Band"
+          },
+          "formula_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Formula Version"
+          },
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/RiskFactor"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Factors"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "score",
+          "band",
+          "formula_version",
+          "factors"
+        ],
+        "title": "RiskScore"
+      },
+      "ScanDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "website_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Website Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "queued_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Queued At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScanSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "log": {
+            "items": {
+              "$ref": "#/components/schemas/LogEntry"
+            },
+            "type": "array",
+            "title": "Log"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "technologies": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TechnologyObservation"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technologies"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "website_id",
+          "status",
+          "stage",
+          "error",
+          "queued_at",
+          "started_at",
+          "finished_at",
+          "summary",
+          "url",
+          "log",
+          "warnings",
+          "technologies"
+        ],
+        "title": "ScanDetail"
+      },
+      "ScanOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "website_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Website Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "queued_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Queued At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScanSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "website_id",
+          "status",
+          "stage",
+          "error",
+          "queued_at",
+          "started_at",
+          "finished_at",
+          "summary"
+        ],
+        "title": "ScanOut"
+      },
+      "ScanSummary": {
+        "properties": {
+          "technologies": {
+            "type": "integer",
+            "title": "Technologies"
+          },
+          "matched": {
+            "type": "integer",
+            "title": "Matched"
+          },
+          "findings": {
+            "type": "integer",
+            "title": "Findings"
+          },
+          "ruled_out": {
+            "type": "integer",
+            "title": "Ruled Out"
+          },
+          "known_exploited": {
+            "type": "integer",
+            "title": "Known Exploited"
+          },
+          "cvss": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Cvss"
+          },
+          "bands": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Bands"
+          },
+          "not_checked": {
+            "type": "integer",
+            "title": "Not Checked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "technologies",
+          "matched",
+          "findings",
+          "ruled_out",
+          "known_exploited",
+          "cvss",
+          "bands",
+          "not_checked"
+        ],
+        "title": "ScanSummary"
+      },
+      "SourceReportedLead": {
+        "properties": {
+          "technology": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Technology"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Source"
+          },
+          "ids": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "technology",
+          "source",
+          "ids"
+        ],
+        "title": "SourceReportedLead",
+        "description": "CVE ids a scanner reported that did not match the knowledge base. Never a finding."
+      },
+      "Status": {
+        "properties": {
+          "worker": {
+            "type": "boolean",
+            "title": "Worker"
+          },
+          "scanner": {
+            "type": "boolean",
+            "title": "Scanner"
+          },
+          "cves": {
+            "type": "integer",
+            "title": "Cves"
+          },
+          "kb_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kb As Of"
+          }
+        },
+        "type": "object",
+        "required": [
+          "worker",
+          "scanner",
+          "cves",
+          "kb_as_of"
+        ],
+        "title": "Status"
+      },
+      "TechnologyAbstention": {
+        "properties": {
+          "contract": {
+            "type": "string",
+            "const": "TechnologyAbstention",
+            "title": "Contract",
+            "default": "TechnologyAbstention"
+          },
+          "contract_version": {
+            "type": "string",
+            "const": "1.0",
+            "title": "Contract Version",
+            "default": "1.0"
+          },
+          "abstention_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Abstention Id"
+          },
+          "observation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Observation Id"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id"
+          },
+          "scan_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Scan Id"
+          },
+          "technology": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Technology"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version",
+            "description": "What Vers reported, if anything."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "no_version",
+              "major_only",
+              "range_not_exact",
+              "low_version_confidence",
+              "conflicting_versions",
+              "unsafe_version_for_cpe"
+            ],
+            "title": "Reason"
+          },
+          "product_mapping": {
+            "type": "string",
+            "enum": [
+              "curated",
+              "vers_map",
+              "none"
+            ],
+            "title": "Product Mapping"
+          },
+          "nvd_products": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Nvd Products",
+            "description": "NVD vendor:product names the product maps to."
+          },
+          "state": {
+            "type": "string",
+            "const": "unknown",
+            "title": "State",
+            "default": "unknown"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceItem"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Evidence"
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Rationale"
+          },
+          "engine_version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Engine Version"
+          },
+          "evaluated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Evaluated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "abstention_id",
+          "observation_id",
+          "organization_id",
+          "scan_id",
+          "technology",
+          "reason",
+          "product_mapping",
+          "nvd_products",
+          "evidence",
+          "rationale",
+          "engine_version",
+          "evaluated_at"
+        ],
+        "title": "TechnologyAbstention",
+        "description": "CAVIE abstains once for a known product whose version is not usable (D2).\n\nThe product is identified, so it is not silently \"not checked\", but no CVE\nis listed for it: every CVE of the product would match, which says nothing.\nThe state is always Unknown and names the missing evidence."
+      },
+      "TechnologyObservation": {
+        "properties": {
+          "contract": {
+            "type": "string",
+            "const": "TechnologyObservation",
+            "title": "Contract",
+            "default": "TechnologyObservation"
+          },
+          "contract_version": {
+            "type": "string",
+            "const": "1.0",
+            "title": "Contract Version",
+            "default": "1.0"
+          },
+          "observation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Observation Id"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "Tenant. Taken from the scan job."
+          },
+          "asset_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Asset Id",
+            "description": "Verified, authorized asset. Taken from the scan job."
+          },
+          "scan_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Scan Id",
+            "description": "Scan run. Taken from the scan job."
+          },
+          "technology": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Technology",
+            "description": "Normalized technology name from Vers."
+          },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "description": "Vers category, e.g. 'Web Server'.",
+            "default": ""
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version",
+            "description": "Observed version. None when Vers reports Unknown; never filled in by us."
+          },
+          "version_type": {
+            "type": "string",
+            "enum": [
+              "Exact",
+              "Major",
+              "Range",
+              "Unknown"
+            ],
+            "title": "Version Type"
+          },
+          "version_range": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Range",
+            "description": "Version span when version_type is Range, e.g. '6.0-6.4'."
+          },
+          "version_confidence": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low",
+              "none"
+            ],
+            "title": "Version Confidence"
+          },
+          "detection_confidence": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low",
+              "none"
+            ],
+            "title": "Detection Confidence"
+          },
+          "conflict": {
+            "type": "boolean",
+            "title": "Conflict",
+            "default": false
+          },
+          "conflict_versions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Conflict Versions",
+            "default": []
+          },
+          "cpe": {
+            "$ref": "#/components/schemas/CpeReadiness"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/ObservedEvidence"
+            },
+            "type": "array",
+            "title": "Evidence",
+            "default": []
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sources",
+            "description": "Tools that reported it.",
+            "default": []
+          },
+          "source_tool": {
+            "type": "string",
+            "const": "vers",
+            "title": "Source Tool",
+            "default": "vers"
+          },
+          "source_tool_version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Source Tool Version",
+            "description": "Vers version, e.g. '3.0.0'."
+          },
+          "source_schema_version": {
+            "type": "string",
+            "const": "1.0",
+            "title": "Source Schema Version",
+            "description": "Vers report schema version."
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Observed At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "observation_id",
+          "organization_id",
+          "asset_id",
+          "scan_id",
+          "technology",
+          "version_type",
+          "version_confidence",
+          "detection_confidence",
+          "cpe",
+          "source_tool_version",
+          "source_schema_version",
+          "observed_at"
+        ],
+        "title": "TechnologyObservation",
+        "description": "One technology seen on one asset during one scan (contract v1)."
+      },
+      "UncomparedCves": {
+        "properties": {
+          "technology": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Technology"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Version"
+          },
+          "cve_ids": {
+            "items": {
+              "type": "string",
+              "pattern": "^CVE-\\d{4}-\\d{4,}$"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Cve Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "technology",
+          "version",
+          "cve_ids"
+        ],
+        "title": "UncomparedCves",
+        "description": "CVEs whose NVD version could not be ordered against the observed one."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "Verification": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          },
+          "file_url": {
+            "type": "string",
+            "title": "File Url"
+          },
+          "dns_name": {
+            "type": "string",
+            "title": "Dns Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "file_url",
+          "dns_name"
+        ],
+        "title": "Verification",
+        "description": "What a public website must show to prove who owns it. Either one is enough."
+      },
+      "VersionBounds": {
+        "properties": {
+          "start_including": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Including"
+          },
+          "start_excluding": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Excluding"
+          },
+          "end_including": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Including"
+          },
+          "end_excluding": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Excluding"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "VersionBounds",
+        "description": "Version bounds from an NVD cpeMatch entry. All four may be absent."
+      },
+      "VulnerabilityFinding": {
+        "properties": {
+          "contract": {
+            "type": "string",
+            "const": "VulnerabilityFinding",
+            "title": "Contract",
+            "default": "VulnerabilityFinding"
+          },
+          "contract_version": {
+            "type": "string",
+            "const": "1.0",
+            "title": "Contract Version",
+            "default": "1.0"
+          },
+          "finding_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Finding Id"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id"
+          },
+          "asset_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Asset Id"
+          },
+          "scan_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Scan Id"
+          },
+          "observation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Observation Id"
+          },
+          "candidate_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Candidate Id"
+          },
+          "evaluation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Evaluation Id"
+          },
+          "cve_id": {
+            "type": "string",
+            "pattern": "^CVE-\\d{4}-\\d{4,}$",
+            "title": "Cve Id"
+          },
+          "technology": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Technology"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Version"
+          },
+          "applicability": {
+            "$ref": "#/components/schemas/ApplicabilityState"
+          },
+          "cvss": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CvssScore"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None when NVD has not scored the CVE yet."
+          },
+          "risk": {
+            "$ref": "#/components/schemas/RiskScore"
+          },
+          "remediation": {
+            "items": {
+              "$ref": "#/components/schemas/Remediation"
+            },
+            "type": "array",
+            "title": "Remediation",
+            "default": []
+          },
+          "kb_snapshot_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Kb Snapshot Id"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "finding_id",
+          "organization_id",
+          "asset_id",
+          "scan_id",
+          "observation_id",
+          "candidate_id",
+          "evaluation_id",
+          "cve_id",
+          "technology",
+          "version",
+          "applicability",
+          "risk",
+          "kb_snapshot_id",
+          "generated_at"
+        ],
+        "title": "VulnerabilityFinding",
+        "description": "One scored candidate CVE on one asset (contract v1)."
+      },
+      "WebsiteOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "host": {
+            "type": "string",
+            "title": "Host"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "public",
+              "lab"
+            ],
+            "title": "Kind"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          },
+          "verified_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified By"
+          },
+          "verification": {
+            "$ref": "#/components/schemas/Verification"
+          },
+          "scans": {
+            "items": {
+              "$ref": "#/components/schemas/ScanOut"
+            },
+            "type": "array",
+            "title": "Scans"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "host",
+          "kind",
+          "created_at",
+          "verified_at",
+          "verified_by",
+          "verification",
+          "scans"
+        ],
+        "title": "WebsiteOut"
+      }
+    }
+  }
+}
