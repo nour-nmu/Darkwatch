@@ -1,0 +1,106 @@
+# The website
+
+Add a website, press **Scan now**, and watch the whole workflow: permission, technologies,
+CVE data, version matching, CAVIE applicability, score and report.
+
+## Start it on Windows
+
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running) and
+[Git](https://git-scm.com/download/win). Nothing else: Python, PostgreSQL and WSL packages
+are not needed.
+
+```powershell
+git clone https://github.com/nour-nmu/darkwatch.git
+cd darkwatch
+.\start.cmd
+```
+
+The first start downloads and builds everything, which takes several minutes. It opens
+http://localhost:8000. Later starts take seconds and need no internet.
+
+| Command | What it does |
+| --- | --- |
+| `start.cmd` | start, and build again if you pulled new code |
+| `start.cmd -Rebuild` | build again after you edited the code |
+| `scan.cmd shop.lab.local` | the same scan from the command line |
+| `stop.cmd` | stop; websites and scans are kept |
+| `docker compose down -v` | stop and **delete** all websites, scans and CVE data |
+
+On Linux or macOS, run `pwsh scripts/start.ps1`. Without PowerShell: clone Vers into `.vers`
+at the commit in `vers.ref`, set `POSTGRES_PASSWORD` and `DARKWATCH_SCANNER_TOKEN` in `.env`,
+and run `docker compose up -d --build --wait`.
+
+## Practice websites
+
+They are part of the Docker setup, have no published port and no internet access, and need
+no proof of ownership. Their versions are known, so a scan can be checked:
+
+| Address | Software | Matched / ruled out / findings on 2026-12-25 |
+| --- | --- | --- |
+| `shop.lab.local` | nginx 1.18.0, jQuery 3.4.1, Bootstrap 3.3.7, jQuery UI 1.12.1 | 39 / 0 / 39 |
+| `apache.lab.local` | Apache 2.4.49 | 87 / 6 / 81 |
+| `php.lab.local` | Apache 2.4.38, PHP 7.4.3 | 141 / 7 / 134 |
+
+The numbers change when NVD publishes new CVEs. They are counts, not a measure of accuracy.
+
+## Scan a website of your own
+
+1. Type the address and confirm that you may scan it.
+2. Put the code that is shown in one of two places: the file
+   `/.well-known/darkwatch-verification.txt` on the website, or a DNS TXT record named
+   `_darkwatch.<host>`.
+3. Press **Check the code**, then **Scan now**.
+
+There is no way around step 2, because Dark Watch scans only verified and authorized
+websites. The proof is checked again when it is older than 7 days. It covers exactly that host,
+not its subdomains.
+
+## How it works
+
+```
+browser -> app -> PostgreSQL <- worker -> scanner -> website
+                                  |
+                                  +-> NVD API (products that are not in the snapshot)
+```
+
+| Part | Code | Job |
+| --- | --- | --- |
+| app | `darkwatch/web`, `frontend/` | web API and the React website |
+| worker | `darkwatch/platform/worker.py` | takes queued scans, one at a time, and runs the pipeline |
+| scanner | `darkwatch/scanner/service.py`, `docker/scanner/` | runs Vers; no database access |
+| PostgreSQL | `platform/models.py`, `kb/models.py` | websites, scans, CVE data, and the scan queue |
+
+- **CVE data:** the first start loads `data/kb`, a snapshot of 3,015 CVEs for the 7 catalog
+  products. Other products that Vers can name are looked up at NVD during the scan, at most 5
+  per scan, and kept for 7 days. If that fails, the technology is listed under **Not
+  checked**. An `NVD_API_KEY` in `.env` makes lookups faster.
+- **The scanner's firewall:** it cannot connect to private networks, this computer or cloud
+  metadata addresses, whatever a page or DNS name points to. It then gives up root. If the
+  firewall cannot be set, the scanner does not start.
+- **The look:** every colour, font and size is in `frontend/src/theme.css`.
+- **The API types** in the website are generated. After changing the API run
+  `python scripts/export_openapi.py > frontend/openapi.json` and `npm run types`.
+
+For work on the website: `cd frontend`, `npm ci`, `npm run dev`. It forwards `/api` to the
+running app.
+
+## Limits
+
+- No login and one organization, so it is published on `localhost` only. Do not expose it.
+- Everything is judged from outside, by version. A finding is not a proven vulnerability, and
+  CAVIE's accuracy has not been measured.
+- **Our priority** is provisional: its formula is under review. Server criticality and
+  internet exposure are defaults (2 of 3, yes), not something the scan found.
+- `testssl.sh`, `Wappy`, `nmap` and the CMS scanners are not part of the scanner image.
+- Removing the Docker volume removes all results. There are no backups.
+
+## If something goes wrong
+
+| Message | Fix |
+| --- | --- |
+| Docker is not running | open Docker Desktop and wait until it says it is running |
+| `port is already allocated` | another program uses the port: set `DARKWATCH_PORT` or `POSTGRES_PORT` in `.env` |
+| `Pool overlaps with other one` | set another `LAB_SUBNET` in `.env`, for example `172.31.251.0/24` |
+| `password authentication failed` | the database was made with another password: put it back in `.env`, or delete the data with `docker compose down -v` |
+| Vers could not be downloaded | sign in to GitHub in Git, or check the internet connection |
+| Red dot at "Scanner" | `docker compose logs scanner` |
