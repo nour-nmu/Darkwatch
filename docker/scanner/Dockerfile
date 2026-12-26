@@ -28,7 +28,7 @@ RUN mkdir -p /opt/tool-home/nuclei-templates \
       nuclei-templates-${NUCLEI_TEMPLATES_VERSION}/http/technologies
 COPY docker/scanner/retire.sh /opt/tools/bin/retire
 COPY docker/scanner/entrypoint.sh /entrypoint.sh
-COPY --from=vers vers fingerprints.db release-files.tsv /opt/vers/
+COPY --from=vers vers fingerprints.db release-files.tsv library-signatures.tsv /opt/vers/
 
 WORKDIR /app
 COPY pyproject.toml README.md ./

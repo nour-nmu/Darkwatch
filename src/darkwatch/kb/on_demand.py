@@ -31,7 +31,7 @@ from darkwatch.matching.normalize import ProductNormalizer
 log = logging.getLogger(__name__)
 
 MAX_AGE = timedelta(days=7)
-MAX_PRODUCTS = 5  # per scan: without an API key NVD allows 5 requests in 30 seconds
+MAX_PRODUCTS = 10  # per scan; the client waits as NVD asks (without a key, 5 requests in 30 s)
 _PREFIX = "nvd:"
 
 
