@@ -1,0 +1,71 @@
+import { useCallback } from "react";
+import { api, type Meta, type ScanDetail } from "../api/client";
+import { Progress } from "../components/Progress";
+import { Results } from "../components/Results";
+import { Problem } from "../components/ui";
+import { duration, isActive, when, withoutScheme } from "../format";
+import { openScan, useAction, useLoaded } from "../hooks";
+
+export function ScanPage({ id, meta }: { id: string; meta: Meta }) {
+  const load = useCallback(() => api.scan(id), [id]);
+  const { data: scan, error } = useLoaded(load, (s) => (!s || isActive(s) ? 1000 : null));
+  return (
+    <>
+      <a className="back" href="#/">
+        All websites
+      </a>
+      <Problem>{error}</Problem>
+      {scan && (
+        <>
+          <Heading scan={scan} />
+          {scan.status === "failed" && <Problem>{scan.error}</Problem>}
+          {scan.status === "done" ? (
+            <Results scan={scan} meta={meta} />
+          ) : (
+            <Progress scan={scan} stages={meta.stages} />
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+function Heading({ scan }: { scan: ScanDetail }) {
+  const { busy, error, run } = useAction();
+  const again = () =>
+    run(async () => {
+      openScan((await api.startScan(scan.website_id)).id);
+    });
+  return (
+    <div className="scan-heading">
+      <div>
+        <h1>{withoutScheme(scan.url)}</h1>
+        <p className="muted">
+          {when(scan.queued_at)}
+          {duration(scan) && `, took ${duration(scan)}`}
+        </p>
+      </div>
+      {!isActive(scan) && (
+        <div className="actions">
+          {scan.status === "done" && (
+            <>
+              <a className="button" href={api.reportFile(scan.id, "html")} target="_blank">
+                Open report
+              </a>
+              <a className="button" href={api.reportFile(scan.id, "pdf")}>
+                PDF
+              </a>
+              <a className="button" href={api.reportFile(scan.id, "json")}>
+                JSON
+              </a>
+            </>
+          )}
+          <button className="button primary" onClick={again} disabled={busy}>
+            Scan again
+          </button>
+        </div>
+      )}
+      <Problem>{error}</Problem>
+    </div>
+  );
+}

@@ -7,6 +7,7 @@ from sqlalchemy import engine_from_config, pool
 
 from darkwatch.kb.db import database_url
 from darkwatch.kb.models import Base
+from darkwatch.platform import models as platform_models  # noqa: F401 - registers its tables
 
 config = context.config
 target_metadata = Base.metadata

@@ -17,6 +17,7 @@ agreed.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from darkwatch.contracts.common import ProductMapping
@@ -37,9 +38,15 @@ def _norm(text: str) -> str:
 
 
 class ProductNormalizer:
-    def __init__(self, catalog: tuple[CatalogProduct, ...] = MVP_CATALOG) -> None:
+    def __init__(
+        self,
+        catalog: tuple[CatalogProduct, ...] = MVP_CATALOG,
+        *,
+        also_synced: Iterable[tuple[str, str]] = (),
+    ) -> None:
+        """`also_synced`: NVD vendor:product pairs fetched outside the catalog (kb/on_demand.py)."""
         self._by_cpe = {p.vers_cpe: p for p in catalog}
-        self._synced = {pair for p in catalog for pair in p.nvd_products}
+        self._synced = {pair for p in catalog for pair in p.nvd_products} | set(also_synced)
         self._by_name = {_norm(name): p for p in catalog for name in p.vers_names}
 
     def is_synced(self, mapping: MappedProduct) -> bool:

@@ -11,6 +11,9 @@ build/
 .coverage
 htmlcov/
 
+# the Vers copy that start.cmd downloads
+/.vers/
+
 # generated reports
 /reports/
 /scans/

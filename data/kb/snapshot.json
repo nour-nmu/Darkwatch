@@ -1,0 +1,11 @@
+{
+  "snapshot_id": "nvd-0e65f786157585f9",
+  "sha256": "ba483f2e2e3dfde51e438e07470236bd9f53f5c8b3dd0de718ee0f55cff73a10",
+  "cve_count": 3015,
+  "created_at": "2026-12-25T22:18:35.949178+00:00",
+  "sync_run_ids": [
+    1
+  ],
+  "data_file": "snapshot.jsonl.gz",
+  "data_as_of": "2026-12-25T22:17:18.476090+00:00"
+}

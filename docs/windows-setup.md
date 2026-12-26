@@ -1,4 +1,7 @@
-# Trying Dark Watch on Windows
+# Developing Dark Watch on Windows
+
+To only run Dark Watch, use `start.cmd` ([web-app.md](web-app.md)). This page is for running
+the tests and the single tools without the website.
 
 What works today:
 
@@ -7,7 +10,7 @@ What works today:
 | Tests (`pytest`) | Yes | DB tests run only if you point them at a test database |
 | Reading a Vers report (`darkwatch-ingest`) | Yes | |
 | NVD knowledge base (`darkwatch-kb`) | Yes | needs PostgreSQL |
-| Running Vers itself (scanner) | **No, use WSL** | Vers is a Bash tool that calls Linux scanners |
+| Running Vers itself (scanner) | **No, use Docker or WSL** | Vers is a Bash tool that calls Linux scanners |
 | CVE matching, CAVIE, scores, JSON and HTML reports | Yes | works without a database using `demo\kb` |
 | PDF reports | Print the HTML page to PDF | direct PDF output needs the Pango library; easiest in WSL |
 
@@ -95,7 +98,7 @@ password instead:
 **Option A, Docker Desktop** (start Docker Desktop first):
 
 ```powershell
-docker compose up -d
+docker compose up -d postgres
 docker compose exec postgres createdb -U darkwatch darkwatch_test
 ```
 
