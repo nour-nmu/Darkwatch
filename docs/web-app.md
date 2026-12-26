@@ -101,6 +101,6 @@ running app.
 | Docker is not running | open Docker Desktop and wait until it says it is running |
 | `port is already allocated` | another program uses the port: set `DARKWATCH_PORT` or `POSTGRES_PORT` in `.env` |
 | `Pool overlaps with other one` | set another `LAB_SUBNET` in `.env`, for example `172.31.251.0/24` |
-| `password authentication failed` | the database was made with another password: put it back in `.env`, or delete the data with `docker compose down -v` |
+| `password authentication failed` | the database was made with another password. `start.cmd` repairs this and keeps the data; without it, run `docker compose exec postgres sh /set-password.sh` |
 | Vers could not be downloaded | sign in to GitHub in Git, or check the internet connection |
 | Red dot at "Scanner" | `docker compose logs scanner` |

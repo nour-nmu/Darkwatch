@@ -60,10 +60,12 @@ if ($Rebuild -or -not $built) {
     Set-Content $stamp $version -Encoding ascii
 }
 
-# 5. Start
-docker compose up --detach --wait
+# 5. Start. The database first: it may have been made earlier with another password.
+docker compose up --detach --wait postgres
+if ($LASTEXITCODE -eq 0) { docker compose exec -T postgres sh /set-password.sh }
+if ($LASTEXITCODE -eq 0) { docker compose up --detach --wait }
 if ($LASTEXITCODE -ne 0) {
-    docker compose logs --tail 5 init app worker scanner
+    docker compose logs --tail 5 postgres init app worker scanner
     Stop-WithMessage "Dark Watch did not start. docs\web-app.md lists the usual reasons."
 }
 $address = "http://$(docker compose port app 8000)".Replace("127.0.0.1", "localhost")
