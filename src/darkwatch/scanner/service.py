@@ -43,6 +43,8 @@ TOKEN_ENV = "DARKWATCH_SCANNER_TOKEN"  # noqa: S105 - the variable's name
 _ALIVE_EVERY_S = 5.0
 _SKIP_NOTICE_S = 0.3
 _STAGE = re.compile(r"━━ (?:Stage[\s\d]*·\s*)?(.+?) ━━")
+# Hints for someone who runs Vers by hand. The image leaves these tools out on purpose.
+_NOT_FOR_USERS = re.compile(r"skipped \(optional\)|--show-unresolved")
 _SKIPPED = re.compile(r"\bskipp(?:ed|ing)\b")
 
 
@@ -68,7 +70,7 @@ def run_config() -> VersRunConfig:
         vers_path=Path(os.environ.get("DARKWATCH_VERS", "/opt/vers/vers")),
         extra_path=(os.environ.get("DARKWATCH_TOOLS", "/opt/tools/bin"),),
         tool_home=Path(os.environ.get("DARKWATCH_TOOL_HOME", "/opt/tool-home")),
-        total_timeout_s=300,
+        total_timeout_s=600,
     )
 
 
@@ -105,7 +107,8 @@ def _result(result: VersRunResult) -> dict[str, Any]:
             report = json.loads(result.report)
         except ValueError:
             error = "Vers wrote a report that is not valid JSON."
-    return {"type": "result", "report": report, "warnings": result.warnings, "error": error}
+    warnings = [w for w in result.warnings if not _NOT_FOR_USERS.search(w)]
+    return {"type": "result", "report": report, "warnings": warnings, "error": error}
 
 
 def stream_scan(request: ScanRequest, config: VersRunConfig) -> Iterator[str]:

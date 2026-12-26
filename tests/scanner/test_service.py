@@ -24,6 +24,7 @@ import sys
 print("\\n━━ Stage 5  ·  WhatWeb (standard, non-aggressive) ━━", file=sys.stderr, flush=True)
 print("━━ Stage 9  ·  nmap ━━\\n[INFO] --no-nmap set — skipping nmap", file=sys.stderr, flush=True)
 print("[WARN]  a tool is missing", file=sys.stderr)
+print("[WARN]  Wappy skipped (optional): go install ...", file=sys.stderr)
 """
 
 

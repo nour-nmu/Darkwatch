@@ -9,13 +9,17 @@ import { Empty, Problem, SeverityCounts } from "./ui";
 export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
   const load = useCallback(() => api.report(scan.id), [scan.id]);
   const { data: report, error } = useLoaded(load);
-  const [tab, setTab] = useState("findings");
+  const [chosenTab, setTab] = useState<string>();
   if (!report) return <Problem>{error}</Problem>;
 
   const findings = report.items.filter((i) => i.finding);
   const ruledOut = report.items.filter((i) => !i.finding);
   const technologies = scan.technologies ?? [];
   const unchecked = report.coverage;
+  // Zeros would look like good news when no version could be read at all.
+  const nothingChecked =
+    report.items.length === 0 && (report.checked_without_match ?? []).length === 0;
+  const tab = chosenTab ?? (nothingChecked ? "technologies" : "findings");
   const tabs = [
     ["findings", "Findings", findings.length],
     ["technologies", "Technologies", technologies.length],
@@ -25,7 +29,21 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
 
   return (
     <>
-      <Summary scan={scan} />
+      {nothingChecked ? (
+        <section className="notice panel">
+          <h2>No CVE could be checked</h2>
+          <p>
+            {technologies.length === 0
+              ? "The website does not show which software it uses."
+              : technologies.some((t) => t.version)
+                ? `The CVE data for the versions that were found is missing. "Not checked" and the notes say why.`
+                : `${count(technologies.length, "technology", "technologies")} found, but none with a version. CVEs depend on the version, so there was nothing to compare.`}{" "}
+            This does not mean that the website is safe.
+          </p>
+        </section>
+      ) : (
+        <Summary scan={scan} />
+      )}
       {scan.warnings.length > 0 && (
         <details className="warnings">
           <summary>{count(scan.warnings.length, "note")} from the scan</summary>

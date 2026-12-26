@@ -93,7 +93,7 @@ function WebsiteCard({
               {last.summary.findings > 0 ? (
                 <SeverityCounts counts={last.summary.cvss} />
               ) : (
-                <span>No findings</span>
+                <span>{last.summary.matched > 0 ? "No findings" : "No CVE matched, open for details"}</span>
               )}
               {last.summary.known_exploited > 0 && (
                 <strong className="kev">{last.summary.known_exploited} known to be exploited</strong>

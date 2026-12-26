@@ -89,6 +89,11 @@ running app.
 ## Limits
 
 - No login and one organization, so it is published on `localhost` only. Do not expose it.
+- CVEs depend on the version. If a website hides all its versions, the results say that no CVE
+  could be checked. That is not a clean result.
+- A hidden Moodle version (3.5 and later) is found by comparing public files with every release.
+  A build made between two releases can look like the next release, so confirm the version with
+  the site's administrator.
 - Everything is judged from outside, by version. A finding is not a proven vulnerability, and
   CAVIE's accuracy has not been measured.
 - **Our priority** is provisional: its formula is under review. Server criticality and
