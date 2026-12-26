@@ -2621,6 +2621,10 @@
             ],
             "title": "Verified At"
           },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
           "verified_by": {
             "anyOf": [
               {
@@ -2651,6 +2655,7 @@
           "kind",
           "created_at",
           "verified_at",
+          "ready",
           "verified_by",
           "verification",
           "scans"

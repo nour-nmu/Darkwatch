@@ -43,17 +43,19 @@ no proof of ownership. Their versions are known, so a scan can be checked:
 
 The numbers change when NVD publishes new CVEs. They are counts, not a measure of accuracy.
 
-## Scan a website of your own
+## Scan a real website
 
-1. Type the address and confirm that you may scan it.
-2. Put the code that is shown in one of two places: the file
-   `/.well-known/darkwatch-verification.txt` on the website, or a DNS TXT record named
-   `_darkwatch.<host>`.
-3. Press **Check the code**, then **Scan now**.
+Type the address, confirm that you own the website or have written permission to scan it, and
+press **Add website**. The scan sends real traffic to it.
 
-There is no way around step 2, because Dark Watch scans only verified and authorized
-websites. The proof is checked again when it is older than 7 days. It covers exactly that host,
-not its subdomains.
+- **Approved domains need no code.** In this demo that is `nmu.edu.eg` with its subdomains,
+  because the university agreed. To change the list, set `DARKWATCH_APPROVED_DOMAINS` in `.env`
+  (comma-separated) and run `start.cmd`. Add only domains whose owner agreed in writing. For the
+  final release, set it to nothing, so that every website needs the code.
+- **Every other website needs a code.** Put it in the file
+  `/.well-known/darkwatch-verification.txt` on the website, or in a DNS TXT record named
+  `_darkwatch.<host>`, and press **Check the code**. The proof is checked again when it is
+  older than 7 days, and covers exactly that host, not its subdomains.
 
 ## How it works
 

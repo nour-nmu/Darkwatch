@@ -114,7 +114,7 @@ def stream_scan(request: ScanRequest, config: VersRunConfig) -> Iterator[str]:
     authorization = ScanAuthorization(
         asset_id=request.website_id,
         host=request.host,
-        verified=True,  # the worker checked it; the runner checks the host again
+        verified=True,  # the worker checked this; the runner checks the host again
         verified_at=request.verified_at,
         allowed_modes=frozenset({"standard"}),
         allow_cms_scanners=False,

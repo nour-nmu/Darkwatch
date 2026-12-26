@@ -126,7 +126,7 @@ def _print_result(report: AssessmentReport, limit: int) -> None:
 def _scan(sessions: sessionmaker[Session], args: argparse.Namespace) -> int:
     with sessions() as session:
         website = _find_or_add(session, args.address, args.i_have_permission)
-        if website.verified_at is None and not service.verify_website(
+        if not service.is_ready(website) and not service.verify_website(
             session, website, ScannerClient()
         ):
             proof = WebsiteOut.of(website).verification

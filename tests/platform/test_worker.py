@@ -276,3 +276,32 @@ def test_only_one_worker_can_run(engine: Engine, sessions: sessionmaker[Session]
             assert (first, second) == (True, False)
             assert worker_is_running(session)
         assert not worker_is_running(session)
+
+
+def test_an_approved_domain_needs_no_code(
+    sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(service.APPROVED_ENV, "example.com, ")
+    scanner = fake_scanner({"report": vers_report("lms.example.com")})
+    scan = run(sessions, scanner, address="lms.example.com")
+    assert scan.status == "done"
+    assert "approved" in scan.log[0]["text"]
+
+    with sessions() as session:
+        with pytest.raises(service.ConflictError):  # the permission tick is always needed
+            service.add_website(session, ORG, "example.com", authorized=False)
+        for other in ("notexample.com", "example.com.evil.org"):
+            website = service.add_website(session, ORG, other, authorized=True)
+            with pytest.raises(service.ConflictError):
+                service.queue_scan(session, website)
+
+
+def test_a_domain_taken_off_the_list_needs_the_code_again(
+    sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(service.APPROVED_ENV, "example.com")
+    with sessions() as session:
+        website = service.add_website(session, ORG, "example.com", authorized=True)
+        assert service.is_ready(website)
+        monkeypatch.setenv(service.APPROVED_ENV, "")
+        assert not service.is_ready(website)

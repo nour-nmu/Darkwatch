@@ -1284,6 +1284,8 @@ export interface components {
             created_at: string;
             /** Verified At */
             verified_at: string | null;
+            /** Ready */
+            ready: boolean;
             /** Verified By */
             verified_by: string | null;
             verification: components["schemas"]["Verification"];

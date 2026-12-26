@@ -62,9 +62,12 @@ function WebsiteCard({
             {website.kind === "lab"
               ? `Practice website: ${meta.lab_targets.find((l) => l.key === website.host)?.label}`
               : "Public website"}
-            {website.verified_at
-              ? website.kind === "public" && ", ownership verified"
-              : ", waiting for proof of ownership"}
+            {website.kind === "public" &&
+              (website.verified_at
+                ? ", ownership verified"
+                : website.ready
+                  ? ", approved by its owner"
+                  : ", waiting for proof of ownership")}
           </p>
         </div>
         {active ? (
@@ -75,7 +78,7 @@ function WebsiteCard({
           <button
             className="button primary"
             onClick={scanNow}
-            disabled={busy || !website.verified_at}
+            disabled={busy || !website.ready}
           >
             Scan now
           </button>
@@ -103,7 +106,7 @@ function WebsiteCard({
         </a>
       )}
 
-      {!website.verified_at && <Verify website={website} onVerified={onChange} />}
+      {!website.ready && <Verify website={website} onVerified={onChange} />}
       <Problem>{error}</Problem>
 
       <div className="website-more">

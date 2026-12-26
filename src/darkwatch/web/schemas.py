@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from darkwatch.contracts import TechnologyObservation
 from darkwatch.platform.models import Scan, Website
+from darkwatch.platform.service import is_ready
 from darkwatch.scanner.ownership import DNS_LABEL, FILE_PATH
 
 ScanStatus = Literal["queued", "running", "done", "failed"]
@@ -97,6 +98,7 @@ class WebsiteOut(BaseModel):
     kind: Literal["public", "lab"]
     created_at: datetime
     verified_at: datetime | None
+    ready: bool  # may be scanned now
     verified_by: str | None
     verification: Verification
     scans: list[ScanOut]
@@ -107,6 +109,7 @@ class WebsiteOut(BaseModel):
         return cls.model_validate(
             {
                 **_columns(website, cls),
+                "ready": is_ready(website),
                 "verification": Verification(
                     token=website.verify_token,
                     file_url=f"{scheme}://{rest.split('/')[0]}{FILE_PATH}",

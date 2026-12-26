@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import secrets
 from datetime import UTC, datetime
 from uuid import UUID
@@ -16,6 +17,10 @@ from darkwatch.platform.targets import parse_target
 
 # There is no login yet: everything belongs to this one organization.
 DEMO_ORGANIZATION = UUID("00000000-0000-4000-8000-00000000d001")
+
+# Domains whose owner agreed to be scanned, comma-separated, with their subdomains. They need
+# no ownership code. For the demo; set by the deployment, never on the website.
+APPROVED_ENV = "DARKWATCH_APPROVED_DOMAINS"
 
 STAGES: tuple[tuple[str, str], ...] = (
     ("permission", "Check permission"),
@@ -65,6 +70,16 @@ def get_scan(session: Session, org: UUID, scan_id: UUID) -> Scan:
     return scan
 
 
+def owner_approved(website: Website) -> bool:
+    names = (n.strip().lower() for n in os.environ.get(APPROVED_ENV, "").split(","))
+    return any(website.host == n or website.host.endswith(f".{n}") for n in names if n)
+
+
+def is_ready(website: Website) -> bool:
+    """May it be scanned? The permission itself (authorized_at) is always needed to add it."""
+    return website.verified_at is not None or owner_approved(website)
+
+
 def add_website(session: Session, org: UUID, address: str, *, authorized: bool) -> Website:
     """Add a website. A lab target is ready to scan; a public one must be verified first."""
     if not authorized:
@@ -112,7 +127,7 @@ def delete_website(session: Session, website: Website) -> None:
 
 
 def queue_scan(session: Session, website: Website) -> Scan:
-    if website.verified_at is None:
+    if not is_ready(website):
         raise ConflictError("Verify that you own this website before scanning it.")
     scan = Scan(
         organization_id=website.organization_id,

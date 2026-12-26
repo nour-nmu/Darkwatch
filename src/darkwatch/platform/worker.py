@@ -31,9 +31,9 @@ from darkwatch.kb.on_demand import ClientFactory, fetch_missing_products
 from darkwatch.kb.source import LocalKbSource
 from darkwatch.matching.normalize import ProductNormalizer
 from darkwatch.pipeline import run_pipeline
-from darkwatch.platform.models import Scan
+from darkwatch.platform.models import Scan, Website
 from darkwatch.platform.scanner_client import ScannerClient, ScannerError
-from darkwatch.platform.service import verify_website
+from darkwatch.platform.service import owner_approved, verify_website
 from darkwatch.reporting import build_report
 
 log = logging.getLogger(__name__)
@@ -149,6 +149,19 @@ class Worker:
         )
         session.commit()
 
+    def _check_permission(self, session: Session, website: Website) -> str:
+        """Say why the website may be scanned. Raises ScannerError if it may not."""
+        if website.kind == "lab":
+            return "Lab target, allowed"
+        if owner_approved(website):
+            return "On the list of approved domains"
+        proven = website.verified_at
+        if proven is None or datetime.now(UTC) - proven > PROOF_MAX_AGE:
+            verify_website(session, website, self._scanner)
+        if website.verified_at is None:
+            raise ScannerError("The ownership proof is no longer there. Verify the website again.")
+        return "Ownership and permission checked"
+
     def _run(self, session: Session, scan: Scan) -> None:
         website = scan.website
 
@@ -162,22 +175,14 @@ class Worker:
             session.commit()
 
         enter("permission")
-        verified_at = website.verified_at
-        if website.kind != "lab" and (
-            verified_at is None or datetime.now(UTC) - verified_at > PROOF_MAX_AGE
-        ):
-            verify_website(session, website, self._scanner)
-            verified_at = website.verified_at
-        if verified_at is None:
-            raise ScannerError("The ownership proof is no longer there. Verify the website again.")
-        note("Lab target, allowed" if website.kind == "lab" else "Ownership and permission checked")
+        note(self._check_permission(session, website))
 
         enter("detect")
         result = self._scanner.scan(
             url=website.url,
             host=website.host,
             website_id=website.id,
-            verified_at=verified_at,
+            verified_at=website.verified_at or website.authorized_at,
             on_stage=note,
         )
         context = ScanContext(scan.organization_id, website.id, scan.id, website.host)
