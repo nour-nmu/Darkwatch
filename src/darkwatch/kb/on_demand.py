@@ -26,7 +26,7 @@ from darkwatch.kb.catalog import CatalogProduct
 from darkwatch.kb.nvd_client import NvdClient, NvdError
 from darkwatch.kb.runs import complete_until
 from darkwatch.kb.sync import sync_products
-from darkwatch.matching.normalize import ProductNormalizer
+from darkwatch.matching.normalize import ProductNormalizer, matchable_versions
 
 log = logging.getLogger(__name__)
 
@@ -69,7 +69,7 @@ def fetch_missing_products(
     wanted: dict[str, CatalogProduct] = {}
     for obs in observations:
         mapping = normalizer.map(obs)
-        if obs.cpe.ready and mapping.confidence == "vers_map":
+        if matchable_versions(obs) and mapping.confidence == "vers_map":
             product = _product(obs, *mapping.nvd_products[0])
             wanted[product.key] = product
 

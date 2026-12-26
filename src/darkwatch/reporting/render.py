@@ -25,7 +25,8 @@ BANDS: tuple[RiskBand, ...] = get_args(RiskBand)
 COVERAGE_REASONS = {
     "no_version": "No version was visible.",
     "major_only": "Only the major version was visible.",
-    "range_not_exact": "Only a version range was visible.",
+    "range_not_exact": "Only a version range was visible. CVEs that affect every version in it "
+    "are listed, but not those that affect only a part of it.",
     "low_version_confidence": "The version evidence was too weak.",
     "conflicting_versions": "Different sources reported different versions.",
     "no_cpe_mapping": "The product has no NVD product name (CPE) mapping.",

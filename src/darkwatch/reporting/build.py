@@ -57,7 +57,7 @@ def build_report(
         items.append(
             ReportItem(
                 technology=observation.technology,
-                version=observation.version or "",
+                version=observation.version_range or observation.version or "",
                 description=record.description if record else "",
                 kev_added=record.cisa_exploit_add if record else None,
                 candidate=candidate,
@@ -97,6 +97,7 @@ def build_report(
             CheckedTechnology(technology=o.technology, version=o.version or "")
             for r in result.match.results
             if (o := r.observation).observation_id not in not_checked
+            and not o.version_range  # compared, but not for a part of the range
             and not r.candidates
             and not r.undecidable_cves
         ),
@@ -104,7 +105,7 @@ def build_report(
         not_compared=tuple(
             UncomparedCves(
                 technology=r.observation.technology,
-                version=r.observation.version or "",
+                version=r.observation.version_range or r.observation.version or "",
                 cve_ids=tuple(r.undecidable_cves),
             )
             for r in result.match.results

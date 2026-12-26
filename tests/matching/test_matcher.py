@@ -94,12 +94,45 @@ def test_matcher_without_aliases_misses_nginx(
     assert {c.product_mapping for c in run.candidates} == {"vers_map"}
 
 
-def test_only_cpe_ready_observations_are_matched(
+def test_only_usable_versions_are_matched(
     sample_ingest: IngestResult, fixture_kb: InMemoryKbSource
 ) -> None:
     run = match_observations(sample_ingest.observations, fixture_kb)
-    assert all(r.observation.cpe.ready for r in run.results)
-    assert len(run.results) == sum(o.cpe.ready for o in sample_ingest.observations)
+    matched = {r.observation.technology for r in run.results}
+    ready = {o.technology for o in sample_ingest.observations if o.cpe.ready}
+    assert matched == ready | {"Drupal"}  # Drupal is only known as a range
+
+
+def as_range(obs: TechnologyObservation, text: str) -> TechnologyObservation:
+    """The same observation, as Vers reports it when only a range is known."""
+    return TechnologyObservation.model_validate(
+        obs.model_dump()
+        | {"version": text, "version_range": text, "version_type": "Range"}
+        | {"version_confidence": "low"}
+        | {
+            "cpe": obs.cpe.model_dump()
+            | {"ready": False, "reason": "range_not_exact", "cpe23": None}
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        ("1.17.0 - 1.18.0", True),  # NVD: nginx 0.6.18 up to, not including, 1.20.1
+        ("1.18.0 - 1.20.1", False),  # the last version is fixed
+        ("0.6.17 - 1.18.0", False),  # the first version is not affected yet
+        ("1.17.x - 1.18.0", False),  # not comparable
+    ],
+)
+def test_range_matches_only_as_a_whole(
+    sample_ingest: IngestResult, fixture_kb: InMemoryKbSource, text: str, found: bool
+) -> None:
+    obs = as_range(_by_tech(sample_ingest, "Nginx"), text)
+    run = match_observations([obs], fixture_kb)
+    assert ("CVE-2021-23017" in {c.cve_id for c in run.candidates}) is found
+    for c in run.candidates:
+        assert c.observed_cpe23.split(":")[5] == "*"  # no version is invented
 
 
 def test_uncomparable_version_goes_to_coverage(

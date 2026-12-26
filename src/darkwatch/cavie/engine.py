@@ -11,7 +11,9 @@ CAVIE never confirms a vulnerability. "Applicable with strong evidence" means
 the external evidence is consistent and specific, not that exploitation works.
 
 For known products without a usable version, CAVIE abstains once per
-technology with Unknown (decision D2) instead of evaluating candidates.
+technology with Unknown (decision D2) instead of evaluating candidates. A version
+range is usable for the CVEs that affect every version in it; it is an abstention
+only if there are none.
 """
 
 from __future__ import annotations
@@ -89,15 +91,18 @@ def _range_text(c: CandidateMatch) -> str:
 
 def rule_version_range(ctx: _Context, out: _Collector) -> None:
     """CAVIE-VER-01 / CAVIE-VER-02."""
-    c, version = ctx.candidate, ctx.observation.version
-    rng = _range_text(c)
+    span, version = ctx.observation.version_range, ctx.observation.version
+    observed = (
+        f"Every version in the observed range {span}" if span else f"Observed version {version}"
+    )
+    rng = _range_text(ctx.candidate)
     if rng:
         out.facts.add("version_in_range")
         out.add(
             "CAVIE-VER-01",
             "supporting",
             "version_match",
-            f"Observed version {version} is inside the NVD range ({rng}).",
+            f"{observed} is inside the NVD range ({rng}).",
         )
     else:
         out.facts.add("version_unbounded")
@@ -490,7 +495,10 @@ def assess_run(
             )
         )
     normalizer = ProductNormalizer()
+    matched = {c.observation_id for c in match_run.candidates}
     for o in ingest.observations:
+        if o.observation_id in matched:
+            continue  # a range that some CVEs cover completely
         a = abstain(o, normalizer=normalizer, rules=rules, now=now)
         if a is not None:
             run.abstentions.append(a)

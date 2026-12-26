@@ -25,10 +25,10 @@ from darkwatch.contracts.candidate import (
 )
 from darkwatch.kb.source import KbMatch, VulnKnowledgeSource
 from darkwatch.matching.evaluator import ConfigurationHit, ObservedProduct, evaluate_cve
-from darkwatch.matching.normalize import MappedProduct, ProductNormalizer
+from darkwatch.matching.normalize import MappedProduct, ProductNormalizer, matchable_versions
 from darkwatch.matching.version import is_comparable
 
-MATCHER_VERSION = "baseline-1.2"
+MATCHER_VERSION = "baseline-1.3"
 
 
 @dataclass
@@ -94,7 +94,8 @@ def match_observations(
     run = MatchRun(kb.snapshot_id, use_aliases)
 
     for obs in observations:
-        if not obs.cpe.ready or obs.version is None:
+        versions = matchable_versions(obs)
+        if versions is None:
             continue  # ingest already put it on the coverage list with Vers's reason
 
         mapping = normalizer.map(obs, use_aliases=use_aliases)
@@ -104,13 +105,13 @@ def match_observations(
         if mapping.confidence == "none":
             run.coverage.append(_coverage(obs, "unmapped_product", mapping.reason, now))
             continue
-        if not is_comparable(obs.version):
+        if not is_comparable(versions[0]):
             run.coverage.append(
                 _coverage(obs, "unsafe_version_for_cpe", "version cannot be ordered", now)
             )
             continue
 
-        observed = ObservedProduct(frozenset(mapping.nvd_products), obs.version)
+        observed = ObservedProduct(frozenset(mapping.nvd_products), *versions)
         records = {}
         for vendor, product in mapping.nvd_products:
             for record in kb.cves_for_product(vendor, product):
@@ -135,7 +136,7 @@ def match_observations(
                     observation_id=obs.observation_id,
                     organization_id=obs.organization_id,
                     cve_id=cve_id,
-                    observed_cpe23=obs.cpe.cpe23 or "",
+                    observed_cpe23=_observed_cpe(obs),
                     product_mapping=mapping.confidence,
                     matched=_criterion(hit),
                     path=ConfigurationPath(
@@ -162,13 +163,18 @@ def match_observations(
     return run
 
 
+def _observed_cpe(obs: TechnologyObservation) -> str:
+    """Vers's CPE. It gives none for a range, which a CPE cannot express: any version (*)."""
+    return obs.cpe.cpe23 or f"cpe:2.3:a:{obs.cpe.vendor}:{obs.cpe.product}:*:*:*:*:*:*:*:*"
+
+
 def _coverage(obs: TechnologyObservation, reason: str, detail: str, now: datetime) -> CoverageEntry:
     return CoverageEntry(
         observation_id=obs.observation_id,
         organization_id=obs.organization_id,
         scan_id=obs.scan_id,
         technology=obs.technology,
-        version=obs.version,
+        version=obs.version_range or obs.version,
         reason=reason,  # type: ignore[arg-type]
         detail=detail,
         recorded_at=now,

@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from darkwatch.contracts.common import ProductMapping
 from darkwatch.contracts.observation import TechnologyObservation
 from darkwatch.kb.catalog import MVP_CATALOG, CatalogProduct
+from darkwatch.matching.version import version_span
 
 
 @dataclass(frozen=True)
@@ -31,6 +32,18 @@ class MappedProduct:
     nvd_products: tuple[tuple[str, str], ...]
     catalog_key: str | None
     reason: str
+
+
+def matchable_versions(obs: TechnologyObservation) -> tuple[str, str | None] | None:
+    """The version to match, as (version, None) or as the ends of a range, or None.
+
+    A range is enough for CVEs that affect every version in it (decided by Nour, 2026-12-26).
+    """
+    if obs.cpe.ready and obs.version is not None:
+        return obs.version, None
+    if obs.cpe.reason == "range_not_exact" and obs.version_range:
+        return version_span(obs.version_range)
+    return None
 
 
 def _norm(text: str) -> str:
