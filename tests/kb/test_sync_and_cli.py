@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,7 @@ from darkwatch.kb.__main__ import main as kb_main
 from darkwatch.kb.catalog import MVP_CATALOG, get_product
 from darkwatch.kb.models import KbCve, KbSyncRun
 from darkwatch.kb.nvd_client import NvdClient, RateLimiter
+from darkwatch.kb.source import LocalKbSource
 from darkwatch.kb.sync import OVERLAP, sync_products
 from tests.kb.conftest import NOW, TEST_DB, load_raw_cve, needs_db
 
@@ -23,14 +25,19 @@ BY_MATCH = {
     "cpe:2.3:a:openssl:openssl": ["CVE-2014-0160"],
 }
 
+BY_ID: dict[str, dict[str, Any]] = {}
+
 
 def _client(requests: list[httpx.Request], fail: bool = False) -> NvdClient:
     def handler(request: httpx.Request) -> httpx.Response:
         requests.append(request)
         if fail:
             return httpx.Response(400)
-        ids = BY_MATCH.get(request.url.params.get("virtualMatchString", ""), [])
-        cves = [{"cve": load_raw_cve(i)} for i in ids]
+        if cve_id := request.url.params.get("cveId"):
+            cves = [{"cve": BY_ID[cve_id]}]
+        else:
+            ids = BY_MATCH.get(request.url.params.get("virtualMatchString", ""), [])
+            cves = [{"cve": load_raw_cve(i)} for i in ids]
         body: dict[str, Any] = {
             "resultsPerPage": len(cves),
             "startIndex": 0,
@@ -137,3 +144,100 @@ def test_cli_needs_a_database(
     monkeypatch.delenv("DARKWATCH_DATABASE_URL", raising=False)
     assert kb_main(["stats"]) == 2
     assert "DARKWATCH_DATABASE_URL" in capsys.readouterr().err
+
+
+def test_full_sync_notices_a_cve_that_nvd_rejected(
+    sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """NVD drops the products of a rejected CVE, so the match string stops returning it."""
+    sync_products(sessions, _client([]), PRODUCTS, now=lambda: NOW)
+    monkeypatch.setitem(BY_MATCH, "cpe:2.3:a:apache:http_server", ["CVE-2021-41773"])
+    rejected = load_raw_cve("CVE-2021-42013") | {"vulnStatus": "Rejected", "configurations": []}
+    monkeypatch.setitem(BY_ID, "CVE-2021-42013", rejected)
+
+    incremental: list[httpx.Request] = []
+    sync_products(sessions, _client(incremental), PRODUCTS, incremental=True, now=lambda: NOW)
+    assert not any("cveId" in r.url.params for r in incremental)
+
+    sync_products(sessions, _client([]), PRODUCTS, now=lambda: NOW)
+    with sessions() as s:
+        stored = LocalKbSource(s)
+        assert [r.cve_id for r in stored.cves_for_product("apache", "http_server")] == [
+            "CVE-2021-41773"
+        ]
+        record = stored.get_cve("CVE-2021-42013")
+        assert record is not None
+        assert record.vuln_status == "Rejected"
+
+
+def test_interrupted_sync_is_recorded_as_failed(sessions: sessionmaker[Session]) -> None:
+    times: Iterator[datetime | KeyboardInterrupt] = iter([NOW, KeyboardInterrupt(), NOW])
+
+    def clock() -> datetime:
+        value = next(times)
+        if isinstance(value, KeyboardInterrupt):
+            raise value
+        return value
+
+    with pytest.raises(KeyboardInterrupt):
+        sync_products(sessions, _client([]), PRODUCTS, now=clock)
+    with sessions() as s:
+        run = s.scalars(select(KbSyncRun)).one()
+        assert (run.status, run.error) == ("failed", "interrupted")
+
+
+def test_data_date_is_the_oldest_product_sync(sessions: sessionmaker[Session]) -> None:
+    apache, openssl = PRODUCTS
+    later = NOW + timedelta(days=30)
+    with sessions() as s:
+        assert LocalKbSource(s).as_of is None
+    sync_products(sessions, _client([]), [apache], now=lambda: NOW)
+    sync_products(sessions, _client([]), [openssl], now=lambda: later)
+    with sessions() as s:
+        assert LocalKbSource(s).as_of == NOW
+    sync_products(sessions, _client([]), [apache], now=lambda: later)
+    with sessions() as s:
+        assert LocalKbSource(s).as_of == later
+
+
+@pytest.mark.parametrize("args", [["export", "x", "--product", "nope"], ["sync", "--product", "x"]])
+def test_cli_unknown_product(args: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit, match="2"):
+        kb_main(["--database-url", "unused", *args])
+    assert "invalid choice" in capsys.readouterr().err
+
+
+def test_cli_import_errors_are_one_line(
+    sessions: sessionmaker[Session], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert TEST_DB is not None
+    assert kb_main(["--database-url", TEST_DB, "import", str(tmp_path / "none")]) == 2
+    assert capsys.readouterr().err.startswith("error: ")
+
+
+def test_partial_sync_does_not_hide_a_gap(sessions: sessionmaker[Session]) -> None:
+    """`--since` after a gap must not move the date an incremental sync continues from."""
+    first = NOW - timedelta(days=30)
+    sync_products(sessions, _client([]), PRODUCTS, now=lambda: first)
+    recent = NOW - timedelta(days=2)
+    sync_products(sessions, _client([]), PRODUCTS, since=recent, now=lambda: NOW)
+    with sessions() as s:
+        assert LocalKbSource(s).as_of == first
+    summary = sync_products(sessions, _client([]), PRODUCTS, incremental=True, now=lambda: NOW)
+    assert summary.since == first - OVERLAP
+    with sessions() as s:
+        assert LocalKbSource(s).as_of == NOW
+
+
+def test_incremental_after_only_a_partial_sync_is_full(sessions: sessionmaker[Session]) -> None:
+    sync_products(sessions, _client([]), PRODUCTS, since=NOW - OVERLAP, now=lambda: NOW)
+    with sessions() as s:
+        assert LocalKbSource(s).as_of is None
+    assert sync_products(sessions, _client([]), PRODUCTS, incremental=True).since is None
+
+
+def test_incremental_continues_products_synced_separately(sessions: sessionmaker[Session]) -> None:
+    apache, openssl = PRODUCTS
+    sync_products(sessions, _client([]), [apache], now=lambda: NOW)
+    sync_products(sessions, _client([]), [openssl], now=lambda: NOW + timedelta(days=1))
+    assert sync_products(sessions, _client([]), PRODUCTS, incremental=True).since == NOW - OVERLAP

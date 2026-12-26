@@ -57,6 +57,7 @@
         {
           "enum": [
             "unmapped_product",
+            "not_in_knowledge_base",
             "ingest_rejected"
           ],
           "type": "string"

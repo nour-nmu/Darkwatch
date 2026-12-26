@@ -179,8 +179,13 @@ class NvdClient:
             cves = [v["cve"] for v in data.vulnerabilities]
             yield Page(start, data.total_results, cves)
             start += len(cves)
-            if not cves or start >= data.total_results:
+            if start >= data.total_results:
                 return
+            if not cves:
+                raise NvdError(
+                    f"NVD returned an empty page at {start} of {data.total_results}; "
+                    "run the sync again"
+                )
 
     def iter_cves(
         self,

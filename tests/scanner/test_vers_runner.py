@@ -198,3 +198,33 @@ def test_refused_scan_runs_nothing(tmp_path: Path) -> None:
     with pytest.raises(ScanRefusedError):
         run_vers("https://other.com", "standard", auth(), config)
     assert not marker.exists()
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc")
+def test_timeout_kills_tools_in_their_own_process_group(tmp_path: Path) -> None:
+    """GNU timeout moves itself to a new group, which killing Vers's group misses."""
+    body = (
+        "import subprocess, time\n"
+        "subprocess.Popen(['sleep', '31.7'], process_group=0)\n"
+        "time.sleep(30)\n"
+    )
+    config = VersRunConfig(vers_path=_fake_vers(tmp_path, body), total_timeout_s=1)
+    result = run_vers("https://example.com", "standard", auth(), config)
+    assert result.timed_out
+    assert result.duration_s < 10
+    commands = [p.read_bytes() for p in Path("/proc").glob("[0-9]*/cmdline") if p.exists()]
+    assert b"sleep\x0031.7\x00" not in commands
+
+
+@posix_only
+def test_tool_home_is_passed_as_home(tmp_path: Path) -> None:
+    body = "import os, sys; print('home:', os.environ['HOME'])\n"
+    config = VersRunConfig(vers_path=_fake_vers(tmp_path, body), tool_home=tmp_path)
+    result = run_vers("https://example.com", "standard", auth(), config)
+    assert f"home: {tmp_path}" in result.stdout_tail
+
+
+def test_trailing_newline_in_url_is_refused(tmp_path: Path) -> None:
+    config = VersRunConfig(vers_path=tmp_path / "vers")
+    with pytest.raises(ScanRefusedError):
+        run_vers("https://example.com\n", "standard", auth(), config)

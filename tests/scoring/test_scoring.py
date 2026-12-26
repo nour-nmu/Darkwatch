@@ -1,4 +1,4 @@
-"""Risk formula v1, CVSS selection, NVD-only remediation and finding assembly."""
+"""Risk formula v2, CVSS selection, NVD-only remediation and finding assembly."""
 
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ def test_formula_by_hand() -> None:
     # 100 * 0.85 * (0.55*0.98 + 0.25*1 + 0.10*0.5 + 0.10*1) = 79.8
     assert r.score == pytest.approx(79.8)
     assert r.band == "high"
-    assert r.formula_version == 1
+    assert r.formula_version == 2
     by_name = {f.name: f for f in r.factors}
     assert by_name["threat"].value == 1.0
     assert "KEV" in by_name["threat"].note
@@ -191,3 +191,10 @@ def test_kev_date_in_note() -> None:
         f for f in score(S.LIKELY_APPLICABLE, record, AssetContext()).factors if f.name == "threat"
     )
     assert "2025-01-02" in threat.note
+
+
+def test_cvss_2_is_used_only_without_a_newer_score() -> None:
+    """CVE-2012-1823 (KEV): NVD scored it 7.5 in CVSS 2.0; the 9.8 in 3.1 is Secondary."""
+    old, new = _metric("2.0", 7.5), _metric("3.1", 9.8, "Secondary")
+    assert select_cvss((new, old)) == new
+    assert select_cvss((old,)) == old

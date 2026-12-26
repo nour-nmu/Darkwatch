@@ -39,7 +39,12 @@ def _norm(text: str) -> str:
 class ProductNormalizer:
     def __init__(self, catalog: tuple[CatalogProduct, ...] = MVP_CATALOG) -> None:
         self._by_cpe = {p.vers_cpe: p for p in catalog}
+        self._synced = {pair for p in catalog for pair in p.nvd_products}
         self._by_name = {_norm(name): p for p in catalog for name in p.vers_names}
+
+    def is_synced(self, mapping: MappedProduct) -> bool:
+        """Is NVD data fetched for this product? Other products are at best there by chance."""
+        return any(pair in self._synced for pair in mapping.nvd_products)
 
     def map(self, obs: TechnologyObservation, *, use_aliases: bool = True) -> MappedProduct:
         vendor, product = obs.cpe.vendor, obs.cpe.product

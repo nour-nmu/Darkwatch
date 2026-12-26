@@ -2,7 +2,7 @@
 
 ```
 ApplicabilityEvaluation + NVD record + asset context
-        ──formula v1──▶ RiskScore (0–100, band, factor breakdown)
+        ──formula v2──▶ RiskScore (0–100, band, factor breakdown)
         ──+ CVSS + NVD remediation──▶ VulnerabilityFinding
 ```
 
@@ -11,7 +11,7 @@ applicability multipliers and bands are a starting point. The evaluation must
 tune and justify them against labelled cases. Any change bumps
 `FORMULA_VERSION` so old scores stay explainable.
 
-## Formula v1 (`scoring/risk.py`)
+## Formula v2 (`scoring/risk.py`)
 
     Priority = 100 × A × (0.55 S + 0.25 T + 0.10 C + 0.10 X)
 
@@ -37,7 +37,11 @@ the priority score.
 ### Data sources and choices
 
 - **CVSS**: the NVD record's Primary score first, then by version
-  (3.1, 4.0, 3.0, 2.0). It is used as published; it is not recomputed.
+  (3.1, 4.0, 3.0). CVSS 2.0 is used only when no newer score exists, even if the
+  2.0 score is the Primary one. It is used as published; it is not recomputed.
+  *Changed in formula v2 (2026-12-24)*; weights and bands are the same as in v1.
+  On the MVP knowledge base v1 used an old 2.0 score for 15 CVEs that also had a
+  newer one, including CVE-2012-1823 (in KEV): 7.5 instead of 9.8.
 - **KEV**: taken from the CISA fields that NVD includes in each CVE record
   (`cisaExploitAdd`), so no extra feed or network access is needed. KEV
   freshness follows the NVD sync.
@@ -67,30 +71,26 @@ the priority score.
 ## Results on the real knowledge base
 
 `darkwatch-assess tests/fixtures/vers/sample-output.json`, KB
-`nvd-83c78434b9f848b2`, default asset (criticality 2, internet-facing):
-328 findings (331 candidates minus 3 Not applicable).
+`nvd-0e65f786157585f9`, default asset (criticality 2, internet-facing):
+324 findings (330 candidates minus 6 Not applicable).
 
 | Band | Findings |
 | --- | --- |
-| Critical | 3 |
-| High | 36 |
-| Medium | 231 |
-| Low | 58 |
+| Critical | 0 |
+| High | 4 |
+| Medium | 160 |
+| Low | 160 |
 | Informational | 0 |
 
-Top of the list: two WordPress CVEs and nginx CVE-2023-44487 (Strong, KEV),
-then Apache CVE-2021-41773 / CVE-2021-42013 (CVSS 9.8, KEV, Likely because of
-the Ubuntu banner) at 79.8.
+(Computed with `cavie-1.4` and formula v2. Earlier rule sets give other numbers.)
 
-Two cases that show the limits of v1:
-
-- **CVE-2023-44487** (HTTP/2 Rapid Reset) is Critical on nginx, but it needs
-  HTTP/2 to be enabled, which CAVIE v1 does not check (see `docs/cavie.md`).
-- **CVE-2024-4577** (PHP-CGI) only affects Windows setups with certain
-  locales, but NVD's configuration does not encode Windows, so the OS rule
-  cannot catch it.
-
-These are known v1 gaps for configuration evidence, not scoring errors.
+**To review during tuning.** Apache CVE-2021-41773 (CVSS 9.8, in KEV) scores
+56.3, *Medium*, because its applicability is only "Potentially" (× 0.6). That
+follows the formula, but a known-exploited CVE on an exactly matching version
+may deserve a higher band. Since `cavie-1.4`, four Apache CVEs with the same CVSS
+that are *not* known to be exploited rank above it (58.6), because they are
+"Likely". Options are a higher "Potentially" multiplier or a
+minimum band for KEV entries. CVSS and KEV are always shown next to the score.
 
 ## Usage
 

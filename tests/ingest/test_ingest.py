@@ -8,6 +8,7 @@ import pytest
 
 from darkwatch.ingest import IngestError, ScanContext, ingest_report
 from darkwatch.ingest.__main__ import main as cli_main
+from darkwatch.ingest.ingest import parse_report
 from darkwatch.ingest.vers_report import MAX_REPORT_BYTES
 from tests.contracts.factories import ASSET, FIXTURES, NOW, ORG, SCAN, load_vers_sample
 
@@ -187,3 +188,9 @@ def test_cli_json_and_host_error(capsys: pytest.CaptureFixture[str]) -> None:
     data = json.loads(capsys.readouterr().out)
     assert len(data["observations"]) == 17
     assert cli_main([str(path), "--host", "other.com"]) == 2
+
+
+@pytest.mark.parametrize("raw", ["[" * 200_000, '{"a": ' + "9" * 5000 + "}"])
+def test_hostile_json_is_rejected_not_a_crash(raw: str) -> None:
+    with pytest.raises(IngestError, match="not valid JSON"):
+        parse_report(raw)

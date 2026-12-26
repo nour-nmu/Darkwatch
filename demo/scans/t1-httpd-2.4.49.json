@@ -1,0 +1,309 @@
+{
+  "schema_version": "1.0",
+  "tool": "vers",
+  "version": "3.0.0",
+  "generated_at": "2026-12-21T16:08:41Z",
+  "started_at": "2026-12-21T16:08:20Z",
+  "finished_at": "2026-12-21T16:08:41Z",
+  "target": "http://127.0.0.1:8081",
+  "host": "127.0.0.1",
+  "mode": "standard",
+  "waf_detected": false,
+  "artifacts": "runs/final-t1.artifacts",
+  "technologies": [
+    {
+      "category": "Web Server",
+      "technology": "Apache",
+      "vendor": "apache",
+      "product": "http_server",
+      "version": "2.4.49",
+      "version_type": "Exact",
+      "version_confidence": "medium",
+      "detection_confidence": "medium",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "2.4.49"
+      ],
+      "primary_source": "whatweb",
+      "sources": [
+        "whatweb",
+        "nuclei"
+      ],
+      "all_sources": [
+        "httpx",
+        "whatweb",
+        "nuclei"
+      ],
+      "source_count": 3,
+      "stage": "probing",
+      "evidence": [
+        {
+          "type": "header",
+          "location": "Server",
+          "value": "Apache/2.4.49 (Unix)",
+          "url": "http://127.0.0.1:8081"
+        },
+        {
+          "type": "technology",
+          "location": "httpx.tech",
+          "value": "Apache HTTP Server",
+          "url": "http://127.0.0.1:8081"
+        },
+        {
+          "type": "plugin",
+          "location": "Apache",
+          "value": "Default",
+          "url": "http://127.0.0.1:8081"
+        },
+        {
+          "type": "header",
+          "location": "Apache",
+          "value": "Apache/2.4.49 (Unix)",
+          "url": "http://127.0.0.1:8081"
+        },
+        {
+          "type": "plugin",
+          "location": "Apache",
+          "value": "Default",
+          "url": "http://127.0.0.1:8081"
+        },
+        {
+          "type": "header",
+          "location": "Apache",
+          "value": "Apache/2.4.49 (Unix)",
+          "url": "http://127.0.0.1:8081"
+        },
+        {
+          "type": "template",
+          "location": "apache-detect:http://127.0.0.1:8081",
+          "value": "Apache",
+          "url": "http://127.0.0.1:8081"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "apache",
+        "product": "http_server",
+        "cpe23": "cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*",
+        "ready": true,
+        "reason": "exact_version_with_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "Technology",
+      "technology": "Apachegeneric",
+      "vendor": "",
+      "product": "",
+      "version": "Unknown",
+      "version_type": "Unknown",
+      "version_confidence": "none",
+      "detection_confidence": "medium",
+      "has_version": false,
+      "confirmed_version": false,
+      "resolved": false,
+      "range": "",
+      "observed_versions": [],
+      "primary_source": "nuclei",
+      "sources": [
+        "nuclei"
+      ],
+      "all_sources": [
+        "nuclei"
+      ],
+      "source_count": 1,
+      "stage": "deep",
+      "evidence": [
+        {
+          "type": "template",
+          "location": "apachegeneric:http://127.0.0.1:8081",
+          "value": "apachegeneric",
+          "url": "http://127.0.0.1:8081"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "",
+        "product": "",
+        "cpe23": "",
+        "ready": false,
+        "reason": "no_version"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "Technology",
+      "technology": "Unix",
+      "vendor": "",
+      "product": "",
+      "version": "Unknown",
+      "version_type": "Unknown",
+      "version_confidence": "none",
+      "detection_confidence": "medium",
+      "has_version": false,
+      "confirmed_version": false,
+      "resolved": false,
+      "range": "",
+      "observed_versions": [],
+      "primary_source": "httpx",
+      "sources": [
+        "httpx"
+      ],
+      "all_sources": [
+        "httpx"
+      ],
+      "source_count": 1,
+      "stage": "probing",
+      "evidence": [
+        {
+          "type": "technology",
+          "location": "httpx.tech",
+          "value": "UNIX",
+          "url": "http://127.0.0.1:8081"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "",
+        "product": "",
+        "cpe23": "",
+        "ready": false,
+        "reason": "no_version"
+      },
+      "ecosystem": "",
+      "package": ""
+    }
+  ],
+  "cve_ready": [
+    {
+      "category": "Web Server",
+      "technology": "Apache",
+      "vendor": "apache",
+      "product": "http_server",
+      "version": "2.4.49",
+      "version_type": "Exact",
+      "version_confidence": "medium",
+      "detection_confidence": "medium",
+      "has_version": true,
+      "confirmed_version": true,
+      "resolved": true,
+      "range": "",
+      "observed_versions": [
+        "2.4.49"
+      ],
+      "primary_source": "whatweb",
+      "sources": [
+        "whatweb",
+        "nuclei"
+      ],
+      "all_sources": [
+        "httpx",
+        "whatweb",
+        "nuclei"
+      ],
+      "source_count": 3,
+      "stage": "probing",
+      "evidence": [
+        {
+          "type": "header",
+          "location": "Server",
+          "value": "Apache/2.4.49 (Unix)",
+          "url": "http://127.0.0.1:8081"
+        },
+        {
+          "type": "technology",
+          "location": "httpx.tech",
+          "value": "Apache HTTP Server",
+          "url": "http://127.0.0.1:8081"
+        },
+        {
+          "type": "plugin",
+          "location": "Apache",
+          "value": "Default",
+          "url": "http://127.0.0.1:8081"
+        },
+        {
+          "type": "header",
+          "location": "Apache",
+          "value": "Apache/2.4.49 (Unix)",
+          "url": "http://127.0.0.1:8081"
+        },
+        {
+          "type": "plugin",
+          "location": "Apache",
+          "value": "Default",
+          "url": "http://127.0.0.1:8081"
+        },
+        {
+          "type": "header",
+          "location": "Apache",
+          "value": "Apache/2.4.49 (Unix)",
+          "url": "http://127.0.0.1:8081"
+        },
+        {
+          "type": "template",
+          "location": "apache-detect:http://127.0.0.1:8081",
+          "value": "Apache",
+          "url": "http://127.0.0.1:8081"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "apache",
+        "product": "http_server",
+        "cpe23": "cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*",
+        "ready": true,
+        "reason": "exact_version_with_cpe_mapping"
+      },
+      "ecosystem": "",
+      "package": ""
+    }
+  ],
+  "vulnerabilities": [],
+  "summary": {
+    "technologies": 3,
+    "exact_versions": 1,
+    "major_versions": 0,
+    "range_versions": 0,
+    "unknown_versions": 2,
+    "with_version": 1,
+    "confirmed_versions": 1,
+    "unresolved": 2,
+    "vulnerable": 0,
+    "conflicts": 0,
+    "cve_ready": 1
+  }
+}

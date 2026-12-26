@@ -33,6 +33,7 @@ from darkwatch.contracts.observation import (
     ObservedEvidence,
     TechnologyObservation,
 )
+from darkwatch.contracts.report import AssessmentReport, ReportItem, ReportScan
 
 ALL_CONTRACTS = (
     TechnologyObservation,
@@ -41,6 +42,7 @@ ALL_CONTRACTS = (
     ApplicabilityEvaluation,
     TechnologyAbstention,
     VulnerabilityFinding,
+    AssessmentReport,
 )
 
 __all__ = [
@@ -48,6 +50,7 @@ __all__ = [
     "CONTRACTS_VERSION",
     "ApplicabilityEvaluation",
     "ApplicabilityState",
+    "AssessmentReport",
     "CandidateMatch",
     "ConfigurationPath",
     "CoverageEntry",
@@ -58,6 +61,8 @@ __all__ = [
     "ObservedEvidence",
     "PlatformCondition",
     "Remediation",
+    "ReportItem",
+    "ReportScan",
     "RiskFactor",
     "RiskScore",
     "TechnologyAbstention",

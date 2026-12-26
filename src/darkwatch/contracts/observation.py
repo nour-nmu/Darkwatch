@@ -159,7 +159,9 @@ class TechnologyObservation(Contract):
         return self
 
 
-CoverageReason = VersCpeReason | Literal["unmapped_product", "ingest_rejected"]
+CoverageReason = (
+    VersCpeReason | Literal["unmapped_product", "not_in_knowledge_base", "ingest_rejected"]
+)
 
 
 class CoverageEntry(Contract):

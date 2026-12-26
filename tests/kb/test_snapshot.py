@@ -1,12 +1,19 @@
 from __future__ import annotations
 
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
-from darkwatch.kb.snapshot import export_snapshot, import_snapshot, kb_fingerprint
+from darkwatch.kb.models import KbSyncRun
+from darkwatch.kb.snapshot import (
+    data_as_of,
+    export_snapshot,
+    import_snapshot,
+    kb_fingerprint,
+)
 from darkwatch.kb.store import write_cve
 from tests.kb.conftest import ALL_FIXTURE_IDS, NOW, load_raw_cve, needs_db
 
@@ -68,3 +75,21 @@ def test_import_refuses_non_empty_kb(session: Session, run_id: int, tmp_path: Pa
     export_snapshot(session, tmp_path)
     with pytest.raises(ValueError, match="not empty"):
         import_snapshot(session, tmp_path)
+
+
+def test_snapshot_keeps_the_date_nvd_was_read(
+    sessions: sessionmaker[Session], run_id: int, tmp_path: Path
+) -> None:
+    """Exporting or importing later must not make old data look new."""
+    synced = NOW - timedelta(days=90)
+    with sessions() as s:
+        run = s.get(KbSyncRun, run_id)
+        assert run is not None
+        run.scope = {"products": ["openssl"]}
+        run.started_at = synced
+        _fill(s, run_id)
+        assert export_snapshot(s, tmp_path).data_as_of == data_as_of(s).isoformat()  # type: ignore[union-attr]
+        _wipe(s)
+    with sessions() as s:
+        import_snapshot(s, tmp_path)
+        assert data_as_of(s) == synced

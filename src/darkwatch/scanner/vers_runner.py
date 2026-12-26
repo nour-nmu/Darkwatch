@@ -11,14 +11,15 @@ Safety rules enforced here (see docs/vers-runner.md):
   "no" default.
 - Minimal environment. The WPScan token is passed by environment variable, not
   on the command line, and is redacted from captured output.
-- A hard wall-clock timeout kills the whole process group (Vers starts child
-  tools).
+- A hard wall-clock timeout kills every process of the scan, including tools that
+  moved to their own process group (GNU timeout does that).
 - The report is read with a size limit and returned as bytes. Validation is the
   ingest step's job; the runner never touches the database.
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import signal
@@ -38,8 +39,8 @@ from darkwatch.ingest.vers_report import MAX_REPORT_BYTES
 Mode = Literal["passive", "standard", "deep"]
 
 # Same shape Vers itself accepts (validate_target in vers).
-_VERS_URL = re.compile(r"^https?://[A-Za-z0-9._~-]+(:[0-9]+)?(/.*)?$")
-_OUTPUT_TAIL = 4000
+_VERS_URL = re.compile(r"https?://[A-Za-z0-9._~-]+(:[0-9]+)?(/.*)?")
+_OUTPUT_TAIL = 20_000
 
 
 class UnsupportedPlatformError(RuntimeError):
@@ -75,6 +76,9 @@ class VersRunConfig:
     wpscan_token: str | None = field(default=None, repr=False)
     work_root: Path | None = None
     extra_path: tuple[str, ...] = ()
+    # HOME for the tools, holding data they need: nuclei-templates/ (without it nuclei
+    # finds nothing) and .wpscan/. Default: an empty directory per scan.
+    tool_home: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -95,7 +99,7 @@ class VersRunResult:
 def _check_target(target_url: str, auth: ScanAuthorization) -> None:
     if not auth.verified or auth.verified_at is None:
         raise ScanRefusedError("asset ownership is not verified")
-    if not _VERS_URL.match(target_url):
+    if not _VERS_URL.fullmatch(target_url):
         raise ScanRefusedError("target URL is not a plain http(s) URL")
     parts = urlsplit(target_url)
     if parts.username or parts.password:
@@ -164,6 +168,24 @@ def _tail(data: bytes, secret: str | None) -> str:
     return text
 
 
+def _kill_scan(proc: subprocess.Popen[bytes]) -> None:
+    """Kill the scan's whole session. start_new_session made proc its leader."""
+    pids = [proc.pid]
+    for stat in Path("/proc").glob("[0-9]*/stat"):  # Linux and WSL; no matches on macOS
+        try:
+            # pid (comm) state ppid pgrp session ...; comm may contain spaces and ")"
+            session = int(stat.read_text().rpartition(")")[2].split()[3])
+        except (OSError, ValueError, IndexError):
+            continue  # it ended meanwhile
+        if session == proc.pid:
+            pids.append(int(stat.parent.name))
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(proc.pid, signal.SIGKILL)
+    for pid in pids[1:]:
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(pid, signal.SIGKILL)
+
+
 def _read_report(path: Path) -> bytes | None:
     if not path.is_file():
         return None
@@ -183,8 +205,8 @@ def run_vers(
         work = Path(tmp)
         output = work / "report.json"
         artifacts = work / "artifacts"
-        home = work / "home"
-        home.mkdir()
+        home = config.tool_home or work / "home"
+        home.mkdir(exist_ok=True)
         cmd = build_command(target_url, mode, auth, config, output, artifacts)
         if sys.platform == "win32":
             # Vers is a Bash tool and the timeout kills a POSIX process group.
@@ -207,7 +229,7 @@ def run_vers(
             stdout, stderr = proc.communicate(timeout=config.total_timeout_s)
         except subprocess.TimeoutExpired:
             timed_out = True
-            os.killpg(proc.pid, signal.SIGKILL)
+            _kill_scan(proc)
             stdout, stderr = proc.communicate()
         duration = time.monotonic() - start
 

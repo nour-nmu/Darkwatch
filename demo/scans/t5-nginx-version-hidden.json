@@ -1,0 +1,155 @@
+{
+  "schema_version": "1.0",
+  "tool": "vers",
+  "version": "3.0.0",
+  "generated_at": "2026-12-21T16:09:54Z",
+  "started_at": "2026-12-21T16:09:35Z",
+  "finished_at": "2026-12-21T16:09:54Z",
+  "target": "http://127.0.0.1:8085",
+  "host": "127.0.0.1",
+  "mode": "standard",
+  "waf_detected": false,
+  "artifacts": "runs/final-t5.artifacts",
+  "technologies": [
+    {
+      "category": "Web Server",
+      "technology": "Nginx",
+      "vendor": "nginx",
+      "product": "nginx",
+      "version": "Unknown",
+      "version_type": "Unknown",
+      "version_confidence": "none",
+      "detection_confidence": "medium",
+      "has_version": false,
+      "confirmed_version": false,
+      "resolved": false,
+      "range": "",
+      "observed_versions": [],
+      "primary_source": "nuclei",
+      "sources": [
+        "whatweb",
+        "nuclei"
+      ],
+      "all_sources": [
+        "httpx",
+        "whatweb",
+        "nuclei"
+      ],
+      "source_count": 3,
+      "stage": "deep",
+      "evidence": [
+        {
+          "type": "header",
+          "location": "Server",
+          "value": "nginx",
+          "url": "http://127.0.0.1:8085"
+        },
+        {
+          "type": "technology",
+          "location": "httpx.tech",
+          "value": "Nginx",
+          "url": "http://127.0.0.1:8085"
+        },
+        {
+          "type": "plugin",
+          "location": "nginx",
+          "value": "Unknown",
+          "url": "http://127.0.0.1:8085"
+        },
+        {
+          "type": "plugin",
+          "location": "nginx",
+          "value": "Unknown",
+          "url": "http://127.0.0.1:8085"
+        },
+        {
+          "type": "template",
+          "location": "nginx:http://127.0.0.1:8085",
+          "value": "nginx",
+          "url": "http://127.0.0.1:8085"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "nginx",
+        "product": "nginx",
+        "cpe23": "",
+        "ready": false,
+        "reason": "no_version"
+      },
+      "ecosystem": "",
+      "package": ""
+    },
+    {
+      "category": "Technology",
+      "technology": "Nginxgeneric",
+      "vendor": "",
+      "product": "",
+      "version": "Unknown",
+      "version_type": "Unknown",
+      "version_confidence": "none",
+      "detection_confidence": "medium",
+      "has_version": false,
+      "confirmed_version": false,
+      "resolved": false,
+      "range": "",
+      "observed_versions": [],
+      "primary_source": "nuclei",
+      "sources": [
+        "nuclei"
+      ],
+      "all_sources": [
+        "nuclei"
+      ],
+      "source_count": 1,
+      "stage": "deep",
+      "evidence": [
+        {
+          "type": "template",
+          "location": "nginxgeneric:http://127.0.0.1:8085",
+          "value": "nginxgeneric",
+          "url": "http://127.0.0.1:8085"
+        }
+      ],
+      "vulnerable": false,
+      "vulnerability_count": 0,
+      "vulnerability_ids": [],
+      "vulnerability_detail": "",
+      "conflict": false,
+      "conflict_detail": "",
+      "conflict_versions": [],
+      "cpe": {
+        "type": "a",
+        "vendor": "",
+        "product": "",
+        "cpe23": "",
+        "ready": false,
+        "reason": "no_version"
+      },
+      "ecosystem": "",
+      "package": ""
+    }
+  ],
+  "cve_ready": [],
+  "vulnerabilities": [],
+  "summary": {
+    "technologies": 2,
+    "exact_versions": 0,
+    "major_versions": 0,
+    "range_versions": 0,
+    "unknown_versions": 2,
+    "with_version": 0,
+    "confirmed_versions": 0,
+    "unresolved": 2,
+    "vulnerable": 0,
+    "conflicts": 0,
+    "cve_ready": 0
+  }
+}

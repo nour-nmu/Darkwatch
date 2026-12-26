@@ -29,13 +29,14 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from darkwatch.config import load_dotenv, nvd_settings
 from darkwatch.kb.catalog import MVP_CATALOG, get_product
-from darkwatch.kb.db import database_url, make_engine, make_sessionmaker
+from darkwatch.kb.db import database_url, describe_error, make_engine, make_sessionmaker
 from darkwatch.kb.models import KbCpeMatch, KbCve, KbSyncRun
-from darkwatch.kb.nvd_client import NvdClient
+from darkwatch.kb.nvd_client import NvdClient, NvdError
 from darkwatch.kb.snapshot import export_snapshot, import_snapshot, kb_fingerprint
 from darkwatch.kb.source import LocalKbSource
 from darkwatch.kb.sync import sync_products
@@ -125,7 +126,10 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("migrate")
     p_sync = sub.add_parser("sync")
-    p_sync.add_argument("--product", action="append", help="catalog key (default: all)")
+    keys = [p.key for p in MVP_CATALOG]
+    p_sync.add_argument(
+        "--product", action="append", choices=keys, help="catalog key (default: all)"
+    )
     p_sync.add_argument("--incremental", action="store_true")
     p_sync.add_argument(
         "--since", type=datetime.fromisoformat, help="ISO date, overrides --incremental"
@@ -135,6 +139,9 @@ def main(argv: list[str] | None = None) -> int:
     p_show.add_argument("cve_id")
     p_export = sub.add_parser("export")
     p_export.add_argument("directory", type=Path)
+    p_export.add_argument(
+        "--product", action="append", choices=keys, help="only this catalog product"
+    )
     p_import = sub.add_parser("import")
     p_import.add_argument("directory", type=Path)
     args = parser.parse_args(argv)
@@ -142,11 +149,15 @@ def main(argv: list[str] | None = None) -> int:
     load_dotenv()
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING)
     try:
-        url = database_url(args.database_url)
-    except RuntimeError as exc:
+        return _run(args, database_url(args.database_url))
+    except SQLAlchemyError as exc:
+        print(f"error: {describe_error(exc)}", file=sys.stderr)
+    except (RuntimeError, NvdError, OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
-        return 2
+    return 2
 
+
+def _run(args: argparse.Namespace, url: str) -> int:
     if args.cmd == "migrate":
         command.upgrade(alembic_config(url), "head")
         print("knowledge base schema is up to date")
@@ -178,7 +189,12 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "show":
             print(_show(session, args.cve_id))
         elif args.cmd == "export":
-            m = export_snapshot(session, args.directory)
+            pairs = (
+                [pair for key in args.product for pair in get_product(key).nvd_products]
+                if args.product
+                else None
+            )
+            m = export_snapshot(session, args.directory, pairs)
             print(f"snapshot {m.snapshot_id}: {m.cve_count} CVEs, sha256 {m.sha256}")
         elif args.cmd == "import":
             m = import_snapshot(session, args.directory)

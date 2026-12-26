@@ -103,7 +103,7 @@ def parse_report(raw: bytes | str) -> VersReport:
         raise IngestError(f"report is larger than {MAX_REPORT_BYTES} bytes")
     try:
         decoded = json.loads(data)
-    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+    except (ValueError, RecursionError) as exc:  # also huge integers and absurd nesting
         raise IngestError(f"report is not valid JSON: {exc}") from exc
     if not isinstance(decoded, dict):
         raise IngestError("report must be a JSON object")
