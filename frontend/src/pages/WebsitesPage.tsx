@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, type Meta, type ScanSummary, type Website } from "../api/client";
 import { AddWebsite } from "../components/AddWebsite";
-import { Empty, Problem, SeverityCounts } from "../components/ui";
+import { Empty, PageHeading, Problem, SeverityCounts } from "../components/ui";
 import { Verify } from "../components/Verify";
 import { count, isActive, when, withoutScheme } from "../format";
 import { openScan, useAction, useLoaded } from "../hooks";
@@ -12,7 +12,9 @@ export function WebsitesPage({ meta }: { meta: Meta }) {
   );
   return (
     <>
-      <h1>Websites</h1>
+      <PageHeading title="Websites">
+        Add a website you are allowed to scan, then press Scan now.
+      </PageHeading>
       <AddWebsite labTargets={meta.lab_targets} added={data ?? []} onAdded={reload} />
       <Problem>{error}</Problem>
       {data?.length === 0 && (

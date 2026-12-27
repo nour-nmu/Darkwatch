@@ -1,6 +1,6 @@
 import type { Changes, Upgrade } from "../api/client";
 import { count, when } from "../format";
-import { Level } from "./ui";
+import { Level, Panel } from "./ui";
 
 const severity = (score: number) =>
   score >= 9 ? "critical" : score >= 7 ? "high" : score >= 4 ? "medium" : "low";
@@ -8,8 +8,7 @@ const severity = (score: number) =>
 /** The updates that remove the most findings, most urgent technology first. */
 export function FixFirst({ upgrades }: { upgrades: Upgrade[] }) {
   return (
-    <section className="fix-first panel">
-      <h2>What to fix first</h2>
+    <Panel title="What to fix first" className="fix-first">
       <ol>
         {upgrades.map((u) => (
           <li key={u.technology}>
@@ -35,7 +34,7 @@ export function FixFirst({ upgrades }: { upgrades: Upgrade[] }) {
         Worked out from the affected versions in the CVE records. Check with the vendor which release
         is still supported before you update.
       </p>
-    </section>
+    </Panel>
   );
 }
 

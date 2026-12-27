@@ -9,6 +9,8 @@
     "types": "openapi-typescript openapi.json -o src/api/schema.ts --default-non-nullable=false"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "^6.0.0",
+    "@fontsource/space-mono": "^6.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
