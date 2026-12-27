@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import { api, type Meta, type ScanDetail } from "../api/client";
 import { Progress } from "../components/Progress";
 import { Results } from "../components/Results";
-import { Problem } from "../components/ui";
+import { PageHeading, Problem } from "../components/ui";
 import { duration, isActive, when, withoutScheme } from "../format";
 import { openScan, useAction, useLoaded } from "../hooks";
 
@@ -11,8 +11,8 @@ export function ScanPage({ id, meta }: { id: string; meta: Meta }) {
   const { data: scan, error } = useLoaded(load, (s) => (!s || isActive(s) ? 1000 : null));
   return (
     <>
-      <a className="back" href="#/">
-        All websites
+      <a className="button small back" href="#/websites">
+        ← All websites
       </a>
       <Problem>{error}</Problem>
       {scan && (
@@ -36,46 +36,48 @@ function Heading({ scan }: { scan: ScanDetail }) {
     run(async () => {
       openScan((await api.startScan(scan.website_id)).id);
     });
+  const took = duration(scan);
   return (
-    <div className="scan-heading">
-      <div>
-        <h1>{withoutScheme(scan.url)}</h1>
-        <p className="muted">
-          {when(scan.queued_at)}
-          {duration(scan) && `, took ${duration(scan)}`}
-        </p>
-      </div>
-      {!isActive(scan) && (
-        <div className="actions">
-          {scan.status === "done" && (
+    <>
+      <PageHeading
+        title={withoutScheme(scan.url)}
+        actions={
+          !isActive(scan) && (
             <>
-              <a className="button" href={api.reportFile(scan.id, "html")} target="_blank">
-                Open report
-              </a>
-              <a className="button" href={api.reportFile(scan.id, "pdf")}>
-                PDF
-              </a>
-              <a className="button" href={api.reportFile(scan.id, "json")}>
-                JSON
-              </a>
+              {scan.status === "done" && (
+                <>
+                  <a className="button" href={api.reportFile(scan.id, "html")} target="_blank">
+                    Open report
+                  </a>
+                  <a className="button" href={api.reportFile(scan.id, "pdf")}>
+                    PDF
+                  </a>
+                  <a className="button" href={api.reportFile(scan.id, "json")}>
+                    JSON
+                  </a>
+                </>
+              )}
+              {scan.status === "done" && (
+                <button
+                  className="button"
+                  title="Compare the same technologies with today's CVE data. Nothing is sent to the website."
+                  onClick={() => run(async () => openScan((await api.recheck(scan.id)).id))}
+                  disabled={busy}
+                >
+                  Check CVEs again
+                </button>
+              )}
+              <button className="button primary" onClick={again} disabled={busy}>
+                Scan again
+              </button>
             </>
-          )}
-          {scan.status === "done" && (
-            <button
-              className="button"
-              title="Compare the same technologies with today's CVE data. Nothing is sent to the website."
-              onClick={() => run(async () => openScan((await api.recheck(scan.id)).id))}
-              disabled={busy}
-            >
-              Check CVEs again
-            </button>
-          )}
-          <button className="button primary" onClick={again} disabled={busy}>
-            Scan again
-          </button>
-        </div>
-      )}
+          )
+        }
+      >
+        {when(scan.queued_at)}
+        {took && `, took ${took}`}
+      </PageHeading>
       <Problem>{error}</Problem>
-    </div>
+    </>
   );
 }

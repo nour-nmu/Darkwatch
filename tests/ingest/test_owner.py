@@ -89,6 +89,24 @@ def test_what_is_not_a_version_is_refused(text: str) -> None:
     assert not is_version(text)
 
 
+@pytest.mark.parametrize(
+    ("product", "entered", "release"),
+    [
+        ("http_server", "2.4.6-1", "2.4.6"),
+        ("php", "7.4.3-4ubuntu2.18", "7.4.3"),
+        ("openssl", "1.0.1e-fips", "1.0.1e"),
+        ("openssh", "9.2p1-2+deb12u3", "9.2p1"),
+        ("tomcat", "9.0.0-rc1", "9.0.0-rc1"),
+        ("imagemagick", "7.0.10-23", "7.0.10-23"),
+    ],
+)
+def test_a_package_version_counts_as_its_release(product: str, entered: str, release: str) -> None:
+    known = KnownVersion("Example", "example", product, entered)
+    added = apply_known_versions(scan(), [known], CONTEXT).observations[-1]
+    assert added.version == release
+    assert added.evidence[0].value == entered  # the distribution can still be seen
+
+
 def test_the_shipped_list_can_be_read() -> None:
     names = known_technologies()
     assert names["Tomcat"] == ("apache", "tomcat")

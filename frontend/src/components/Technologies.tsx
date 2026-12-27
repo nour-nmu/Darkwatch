@@ -81,16 +81,17 @@ function StateVersion({
   stated: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const entered = technology.evidence?.find((e) => e.type === OWNER)?.value;
   // The name a version is stored under can be another name of the same product.
   const name =
     stating.technologies.find((n) => n === technology.technology) ??
-    Object.keys(stating.known).find((n) => stating.known[n] === technology.version);
+    Object.keys(stating.known).find((n) => stating.known[n] === entered);
   const { busy, error, run } = useAction();
   if (!name) return null;
   if (!open) {
     return (
       <div className="muted">
-        {stated && "Entered by you. "}
+        {stated && `You entered ${entered}. `}
         <button className="link" onClick={() => setOpen(true)}>
           {stated ? "Change" : "I know the version"}
         </button>
