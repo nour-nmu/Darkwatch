@@ -105,7 +105,7 @@ def build_findings(
                 evaluation_id=e.evaluation_id,
                 cve_id=c.cve_id,
                 technology=obs.technology,
-                version=obs.version or "",
+                version=obs.version_range or obs.version or "",
                 applicability=e.state,
                 cvss=cvss_contract(metric) if metric else None,
                 risk=score(e.state, record, asset, policy),

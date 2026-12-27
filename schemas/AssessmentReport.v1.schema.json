@@ -1100,6 +1100,93 @@
       "title": "UncomparedCves",
       "type": "object"
     },
+    "UpgradeAdvice": {
+      "additionalProperties": false,
+      "description": "What an update of one technology would fix, by version alone.",
+      "properties": {
+        "findings": {
+          "minimum": 1,
+          "title": "Findings",
+          "type": "integer"
+        },
+        "highest_cvss": {
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Highest Cvss"
+        },
+        "known_exploited": {
+          "minimum": 0,
+          "title": "Known Exploited",
+          "type": "integer"
+        },
+        "options": {
+          "default": [],
+          "description": "The best in the same release line, then the best of all.",
+          "items": {
+            "$ref": "#/$defs/UpgradeOption"
+          },
+          "title": "Options",
+          "type": "array"
+        },
+        "technology": {
+          "minLength": 1,
+          "title": "Technology",
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "technology",
+        "version",
+        "findings",
+        "known_exploited"
+      ],
+      "title": "UpgradeAdvice",
+      "type": "object"
+    },
+    "UpgradeOption": {
+      "additionalProperties": false,
+      "properties": {
+        "fixes": {
+          "description": "Findings of this technology that do not affect it.",
+          "minimum": 0,
+          "title": "Fixes",
+          "type": "integer"
+        },
+        "known_cves_left": {
+          "description": "All known CVEs that list it as affected.",
+          "minimum": 0,
+          "title": "Known Cves Left",
+          "type": "integer"
+        },
+        "version": {
+          "description": "First version a CVE record names as not affected.",
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "fixes",
+        "known_cves_left"
+      ],
+      "title": "UpgradeOption",
+      "type": "object"
+    },
     "VersionBounds": {
       "additionalProperties": false,
       "description": "Version bounds from an NVD cpeMatch entry. All four may be absent.",
@@ -1413,6 +1500,15 @@
         "$ref": "#/$defs/SourceReportedLead"
       },
       "title": "Unmatched Leads",
+      "type": "array"
+    },
+    "upgrades": {
+      "default": [],
+      "description": "One per technology with findings, most urgent first.",
+      "items": {
+        "$ref": "#/$defs/UpgradeAdvice"
+      },
+      "title": "Upgrades",
       "type": "array"
     }
   },

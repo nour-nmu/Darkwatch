@@ -135,6 +135,20 @@ def is_comparable(version: str) -> bool:
     return True
 
 
+_SPAN = re.compile(r"(\S+) - (\S+)|(\d+(?:\.\d+)*)-(\d+(?:\.\d+)*)")
+
+
+def version_span(text: str) -> tuple[str, str] | None:
+    """Both ends of "5.0.1 - 5.0.2" or "7.50-7.59", or None if it is not such a range."""
+    m = _SPAN.fullmatch(text.strip())
+    if m is None:
+        return None
+    low, high = (m[1], m[2]) if m[1] else (m[3], m[4])
+    if not (is_comparable(low) and is_comparable(high)) or compare(low, high) > 0:
+        return None
+    return low, high
+
+
 @total_ordering
 class Version:
     """Convenience wrapper so versions can be sorted and compared with < and ==."""

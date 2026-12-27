@@ -233,7 +233,7 @@
         }
       ],
       "default": null,
-      "description": "Observed version. None when Vers reports Unknown; never filled in by us.",
+      "description": "Observed version, or the one the owner stated (evidence 'owner_statement'). None when it is unknown; never guessed.",
       "title": "Version"
     },
     "version_confidence": {

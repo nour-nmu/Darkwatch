@@ -26,6 +26,9 @@ from darkwatch.contracts.common import (
     cpe23_unescape,
 )
 
+OWNER_STATEMENT = "owner_statement"
+"""Evidence type of a version that the website's owner stated. It was not seen from outside."""
+
 VersionType = Literal["Exact", "Major", "Range", "Unknown"]
 
 # Reasons Vers 3.0 gives for cpe.ready (see vers refresh_cpe_state()).
@@ -91,7 +94,8 @@ class TechnologyObservation(Contract):
 
     version: str | None = Field(
         default=None,
-        description="Observed version. None when Vers reports Unknown; never filled in by us.",
+        description="Observed version, or the one the owner stated (evidence 'owner_statement'). "
+        "None when it is unknown; never guessed.",
     )
     version_type: VersionType
     version_range: str | None = Field(
@@ -111,6 +115,10 @@ class TechnologyObservation(Contract):
     source_tool_version: NonEmptyStr = Field(description="Vers version, e.g. '3.0.0'.")
     source_schema_version: Literal["1.0"] = Field(description="Vers report schema version.")
     observed_at: AwareDatetime
+
+    @property
+    def stated_by_owner(self) -> bool:
+        return any(e.type == OWNER_STATEMENT for e in self.evidence)
 
     @model_validator(mode="after")
     def _version_consistency(self) -> Self:

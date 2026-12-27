@@ -290,6 +290,145 @@
         }
       }
     },
+    "/api/scans/{scan_id}/versions": {
+      "put": {
+        "summary": "State Version",
+        "description": "Store a version the owner states, and assess the scan again with it.",
+        "operationId": "state_version_api_scans__scan_id__versions_put",
+        "parameters": [
+          {
+            "name": "scan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Scan Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnownVersion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/scans/{scan_id}/recheck": {
+      "post": {
+        "summary": "Recheck",
+        "operationId": "recheck_api_scans__scan_id__recheck_post",
+        "parameters": [
+          {
+            "name": "scan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Scan Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/scans/{scan_id}/changes": {
+      "get": {
+        "summary": "Scan Changes",
+        "operationId": "scan_changes_api_scans__scan_id__changes_get",
+        "parameters": [
+          {
+            "name": "scan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Scan Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ChangesOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Scan Changes Api Scans  Scan Id  Changes Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/scans/{scan_id}/report": {
       "get": {
         "summary": "Report",
@@ -613,6 +752,15 @@
             "title": "Items",
             "description": "Highest priority first, excluded last."
           },
+          "upgrades": {
+            "items": {
+              "$ref": "#/components/schemas/UpgradeAdvice"
+            },
+            "type": "array",
+            "title": "Upgrades",
+            "description": "One per technology with findings, most urgent first.",
+            "default": []
+          },
           "abstentions": {
             "items": {
               "$ref": "#/components/schemas/TechnologyAbstention"
@@ -786,6 +934,44 @@
         ],
         "title": "CandidateMatch",
         "description": "A candidate CVE for one observation (contract v1). Not a confirmed vulnerability."
+      },
+      "ChangesOut": {
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Since"
+          },
+          "new_cves": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "New Cves"
+          },
+          "gone_cves": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Gone Cves"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/VersionChange"
+            },
+            "type": "array",
+            "title": "Versions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "since",
+          "new_cves",
+          "gone_cves",
+          "versions"
+        ],
+        "title": "ChangesOut"
       },
       "CheckedTechnology": {
         "properties": {
@@ -1167,6 +1353,31 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "KnownVersion": {
+        "properties": {
+          "technology": {
+            "type": "string",
+            "title": "Technology"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "technology",
+          "version"
+        ],
+        "title": "KnownVersion"
+      },
       "LogEntry": {
         "properties": {
           "at": {
@@ -1269,6 +1480,13 @@
             },
             "type": "array",
             "title": "Lab Targets"
+          },
+          "technologies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Technologies"
           }
         },
         "type": "object",
@@ -1277,7 +1495,8 @@
           "states",
           "bands",
           "coverage_reasons",
-          "lab_targets"
+          "lab_targets",
+          "technologies"
         ],
         "title": "Meta",
         "description": "Texts and names that belong to the engine, so the website does not repeat them."
@@ -1730,6 +1949,13 @@
             "type": "string",
             "title": "Url"
           },
+          "known_versions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Known Versions"
+          },
           "log": {
             "items": {
               "$ref": "#/components/schemas/LogEntry"
@@ -1771,6 +1997,7 @@
           "finished_at",
           "summary",
           "url",
+          "known_versions",
           "log",
           "warnings",
           "technologies"
@@ -2209,7 +2436,7 @@
               }
             ],
             "title": "Version",
-            "description": "Observed version. None when Vers reports Unknown; never filled in by us."
+            "description": "Observed version, or the one the owner stated (evidence 'owner_statement'). None when it is unknown; never guessed."
           },
           "version_type": {
             "type": "string",
@@ -2361,6 +2588,92 @@
         "title": "UncomparedCves",
         "description": "CVEs whose NVD version could not be ordered against the observed one."
       },
+      "UpgradeAdvice": {
+        "properties": {
+          "technology": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Technology"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Version"
+          },
+          "findings": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Findings"
+          },
+          "known_exploited": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Known Exploited"
+          },
+          "highest_cvss": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highest Cvss"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/UpgradeOption"
+            },
+            "type": "array",
+            "title": "Options",
+            "description": "The best in the same release line, then the best of all.",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "technology",
+          "version",
+          "findings",
+          "known_exploited"
+        ],
+        "title": "UpgradeAdvice",
+        "description": "What an update of one technology would fix, by version alone."
+      },
+      "UpgradeOption": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Version",
+            "description": "First version a CVE record names as not affected."
+          },
+          "fixes": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Fixes",
+            "description": "Findings of this technology that do not affect it."
+          },
+          "known_cves_left": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Known Cves Left",
+            "description": "All known CVEs that list it as affected."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "fixes",
+          "known_cves_left"
+        ],
+        "title": "UpgradeOption"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -2476,6 +2789,43 @@
         "type": "object",
         "title": "VersionBounds",
         "description": "Version bounds from an NVD cpeMatch entry. All four may be absent."
+      },
+      "VersionChange": {
+        "properties": {
+          "technology": {
+            "type": "string",
+            "title": "Technology"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "now": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Now"
+          }
+        },
+        "type": "object",
+        "required": [
+          "technology",
+          "before",
+          "now"
+        ],
+        "title": "VersionChange"
       },
       "VulnerabilityFinding": {
         "properties": {

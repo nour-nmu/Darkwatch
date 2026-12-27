@@ -126,11 +126,11 @@ def test_a_scan_produces_a_report(sessions: sessionmaker[Session]) -> None:
     assert (scan.status, scan.error, scan.stage) == ("done", None, "score")
     report = AssessmentReport.model_validate(scan.report)
     assert report.scan_id == scan.id
-    # Bootstrap is outside the catalog: its CVEs came live from NVD.
-    assert requests == ["cpe:2.3:a:getbootstrap:bootstrap"]
+    # Bootstrap is outside the catalog, and Apache was never loaded: both came live from NVD.
+    assert requests == ["cpe:2.3:a:apache:http_server", "cpe:2.3:a:getbootstrap:bootstrap"]
     assert {i.technology for i in report.items} == {"Bootstrap"}
     assert "Bootstrap" not in {c.technology for c in report.coverage}
-    # The knowledge base is empty for Apache, and that must be visible.
+    # NVD had nothing for Apache, and that must be visible.
     assert "Apache" in {c.technology for c in report.coverage}
     assert scan.summary is not None
     assert scan.summary["matched"] == len(report.items)
@@ -149,7 +149,7 @@ def test_live_data_is_kept_for_the_next_scan(sessions: sessionmaker[Session]) ->
         website = service.list_websites(session, ORG)[0]
         service.queue_scan(session, website)
     Worker(sessions, scanner, fake_nvd(requests)).run_next()
-    assert len(requests) == 1
+    assert len(requests) == 2  # one per product, none for the second scan
 
 
 def test_a_failed_nvd_lookup_is_shown_and_not_a_clean_result(
@@ -375,3 +375,62 @@ def test_a_domain_taken_off_the_list_needs_the_code_again(
         assert service.is_ready(website)
         monkeypatch.setenv(service.APPROVED_ENV, "")
         assert not service.is_ready(website)
+
+
+def test_a_stated_version_is_checked_without_contacting_the_website(
+    sessions: sessionmaker[Session],
+) -> None:
+    calls: list[str] = []
+    hidden = vers_report(LAB)
+    for tech in hidden["technologies"]:
+        tech |= {"version": "Unknown", "version_type": "Unknown", "version_confidence": "none"}
+        tech["cpe"] |= {"ready": False, "cpe23": "", "reason": "no_version"}
+    hidden["cve_ready"] = []
+    scanner = fake_scanner({"report": hidden, "warnings": ["from the scanner"]}, calls=calls)
+    first = run(sessions, scanner)
+    assert first.summary is not None
+    assert first.summary["matched"] == 0
+    assert len(calls) == 1
+
+    with sessions() as session:
+        scan = service.get_scan(session, ORG, first.id)
+        service.set_known_version(session, scan.website, "Bootstrap", " 3.4.1 ")
+        second_id = service.queue_recheck(session, scan).id
+    Worker(sessions, scanner, fake_nvd([])).run_next()
+    assert len(calls) == 1  # nothing was sent
+
+    with sessions() as session:
+        second = service.get_scan(session, ORG, second_id)
+        assert (second.status, second.error) == ("done", None)
+        assert second.summary is not None
+        assert second.summary["matched"] == 1
+        assert second.warnings == ["from the scanner"]
+        changes = service.changes(session, second)
+        assert changes is not None
+        assert changes.new_cves == ["CVE-2099-0001"]
+        assert changes.versions == [("Bootstrap", None, "3.4.1")]
+        first_again = service.get_scan(session, ORG, first.id)
+        assert service.changes(session, first_again) is None  # nothing before it
+
+
+@pytest.mark.parametrize(("name", "version"), [("Bootstrap", "newest"), ("Not a product", "1.0")])
+def test_an_unusable_stated_version_is_refused(
+    sessions: sessionmaker[Session], name: str, version: str
+) -> None:
+    with sessions() as session:
+        website = service.add_website(session, ORG, LAB, authorized=True)
+        with pytest.raises(service.ConflictError):
+            service.set_known_version(session, website, name, version)
+        assert website.known_versions == {}
+
+
+def test_old_catalog_data_is_read_again(sessions: sessionmaker[Session]) -> None:
+    requests: list[str] = []
+    scanner = fake_scanner({"report": vers_report(LAB)})
+    run(sessions, scanner, fake_nvd(requests))
+    with sessions() as session:
+        old = datetime.now(UTC) - timedelta(days=8)
+        session.execute(update(KbSyncRun).values(started_at=old))
+        service.queue_scan(session, service.list_websites(session, ORG)[0])
+    Worker(sessions, scanner, fake_nvd(requests)).run_next()
+    assert requests.count("cpe:2.3:a:apache:http_server") == 2

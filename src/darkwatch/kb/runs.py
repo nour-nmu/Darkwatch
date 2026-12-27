@@ -7,6 +7,7 @@ between were never read, so the product stays as old as it was before.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from datetime import datetime
 
@@ -48,7 +49,8 @@ def data_as_of(session: Session, on_demand: Iterable[tuple[str, str]] = ()) -> d
     """
     counted = {p.key for p in MVP_CATALOG} | {on_demand_key(*pair) for pair in on_demand}
     until = complete_until(session, snapshots=True)
-    dates = [date for key, date in until.items() if key in counted]
+    # The end of a key can say how many other names were read with it ("+2").
+    dates = [date for key, date in until.items() if re.sub(r"\+\d+$", "", key) in counted]
     known = [d for d in dates if d is not None]
     return min(known, default=None) if len(known) == len(dates) else None
 

@@ -63,7 +63,7 @@ a { color:#1a5a96; }
 
 <table class="meta">
 <tr><th>Scanned</th><td>{{ report.scan.finished_at | when }} ({{ report.scan.mode }} mode, Vers {{ report.scan.vers_version }})</td></tr>
-<tr><th>Vulnerability data</th><td>NVD, {{ report.kb_as_of | day if report.kb_as_of else "date not recorded" }} (snapshot {{ report.kb_snapshot_id }})</td></tr>
+<tr><th>Vulnerability data</th><td>NVD and CVE Program records, NVD data from {{ report.kb_as_of | day if report.kb_as_of else "date not recorded" }} (snapshot {{ report.kb_snapshot_id }})</td></tr>
 <tr><th>Asset</th><td>Criticality {{ report.asset_criticality }} of 3, {{ "internet-facing" if report.internet_facing else "internal" }}</td></tr>
 <tr><th>Report generated</th><td>{{ report.generated_at | when }}</td></tr>
 </table>
@@ -109,6 +109,18 @@ a { color:#1a5a96; }
 <p>Checked, with no matching CVE in our NVD data: {% for t in report.checked_without_match %}{{ t.technology }} {{ t.version }}{{ "" if loop.last else ", " }}{% endfor %}.</p>
 {% endif %}
 
+{% if report.upgrades %}
+<h2>What to fix first</h2>
+<div class="wide"><table>
+<thead><tr><th>Technology</th><th class="num">Findings</th><th class="num">Highest CVSS</th><th>Update</th></tr></thead>
+<tbody>
+{% for u in report.upgrades %}
+<tr><td>{{ u.technology }} {{ u.version }}{% if u.known_exploited %} ({{ u.known_exploited }} known exploited){% endif %}</td><td class="num">{{ u.findings }}</td><td class="num">{{ u.highest_cvss if u.highest_cvss is not none else "–" }}</td><td>{% for o in u.options %}{{ o.version }} or later fixes {{ o.fixes }} of {{ u.findings }}, {{ o.known_cves_left or "no" }} known CVE{{ "" if o.known_cves_left == 1 else "s" }} left.{{ "" if loop.last else " " }}{% else %}The CVE records name no fixed version.{% endfor %}</td></tr>
+{% endfor %}
+</tbody></table></div>
+<p class="note">Worked out from the affected versions in the CVE records. Check with the vendor which release is still supported before you update.</p>
+{% endif %}
+
 {% if detailed %}
 <h2>{% if findings | length > detailed | length %}Top {{ top_count }} findings{% else %}Findings{% endif %}</h2>
 {% for item in detailed %}
@@ -120,7 +132,7 @@ a { color:#1a5a96; }
 <header><h3>{{ f.cve_id }} in {{ f.technology }} {{ f.version }}</h3><span class="score">{{ band(f) }} {{ f.risk.score }}/100</span></header>
 <p><strong>{{ f.applicability.label }}.</strong> CVSS {{ cvss(f) }}{% if f.cvss and f.cvss.severity %} ({{ f.cvss.severity | lower }}){% endif %}.{% if item.kev_added %} Known to be exploited (CISA KEV, {{ item.kev_added | day }}).{% endif %}</p>
 <p>{{ item.description }}</p>
-<p class="muted">NVD lists as affected: {{ affected_range(item) }}.</p>
+<p class="muted">Listed as affected: {{ affected_range(item) }}.</p>
 {{ evidence(item, "supporting", "Evidence for") }}
 {{ evidence(item, "contradictory", "Evidence against") }}
 {{ evidence(item, "missing", "Not known from outside") }}

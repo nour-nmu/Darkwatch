@@ -11,6 +11,7 @@ from uuid import UUID
 import pytest
 
 from darkwatch.cavie import abstain, assess_candidate, assess_run, default_rule_set
+from darkwatch.cavie.engine import AssessmentRun
 from darkwatch.cavie.rules import CuratedCondition, RuleSet
 from darkwatch.contracts import (
     ApplicabilityState,
@@ -24,7 +25,7 @@ from darkwatch.ingest import IngestResult, ScannerLead
 from darkwatch.kb.source import InMemoryKbSource
 from darkwatch.matching.matcher import match_observations
 from tests.matching.conftest import SAMPLE_REPORT, raw_fixture
-from tests.matching.test_matcher import _write_snapshot
+from tests.matching.test_matcher import _write_snapshot, as_range
 
 S = ApplicabilityState
 WINDOWS = "cpe:2.3:o:microsoft:windows:-:*:*:*:*:*:*:*"
@@ -291,6 +292,27 @@ def test_run_on_fixtures(sample_ingest: IngestResult, fixture_kb: InMemoryKbSour
     assert run.engine_version == default_rule_set().version
     for e in run.evaluations:
         assert "confirm" not in e.rationale.lower()
+
+
+def test_range_is_assessed_or_abstained_on(
+    sample_ingest: IngestResult, fixture_kb: InMemoryKbSource
+) -> None:
+    """A range is assessed for the CVEs that cover it, and is Unknown if there are none."""
+    nginx = _obs(sample_ingest, "Nginx")
+
+    def run(text: str) -> AssessmentRun:
+        ingest = dataclasses.replace(sample_ingest, observations=[as_range(nginx, text)])
+        return assess_run(match_observations(ingest.observations, fixture_kb), ingest, fixture_kb)
+
+    covered = run("1.17.0 - 1.18.0")
+    assert covered.abstentions == []
+    evaluation = next(e for e in covered.evaluations if e.cve_id == "CVE-2021-23017")
+    assert evaluation.state is S.POTENTIALLY_APPLICABLE
+    assert "Every version in the observed range 1.17.0 - 1.18.0" in evaluation.evidence[0].summary
+
+    not_covered = run("1.18.0 - 99.0")
+    assert not_covered.evaluations == []
+    assert [a.reason for a in not_covered.abstentions] == ["range_not_exact"]
 
 
 def test_cli(

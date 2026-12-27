@@ -6,7 +6,13 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from darkwatch.matching.version import UncomparableVersionError, Version, compare, is_comparable
+from darkwatch.matching.version import (
+    UncomparableVersionError,
+    Version,
+    compare,
+    is_comparable,
+    version_span,
+)
 
 
 @pytest.mark.parametrize(
@@ -96,3 +102,19 @@ def test_transitive(a: str, b: str, c: str) -> None:
 @given(versions)
 def test_reflexive(a: str) -> None:
     assert compare(a, a) == 0
+
+
+@pytest.mark.parametrize(
+    ("text", "ends"),
+    [
+        ("5.0.1 - 5.0.2", ("5.0.1", "5.0.2")),
+        ("7.50-7.59", ("7.50", "7.59")),
+        ("5.0.9 - 5.0.10", ("5.0.9", "5.0.10")),
+        ("5.0.2 - 5.0.1", None),
+        ("5.0.1", None),
+        ("9.5.0-rc1", None),
+        ("2.4.x - 2.4.9", None),
+    ],
+)
+def test_version_span(text: str, ends: tuple[str, str] | None) -> None:
+    assert version_span(text) == ends

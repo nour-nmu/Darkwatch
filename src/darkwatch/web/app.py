@@ -7,6 +7,7 @@ requests that change something are refused when another website's page sends the
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from collections.abc import Awaitable, Callable, Iterator
@@ -23,6 +24,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from darkwatch.contracts import ApplicabilityState, AssessmentReport
+from darkwatch.ingest.owner import known_technologies
 from darkwatch.kb.db import make_engine, make_sessionmaker
 from darkwatch.kb.models import KbCve
 from darkwatch.kb.runs import data_as_of
@@ -34,7 +36,9 @@ from darkwatch.platform.worker import worker_is_running
 from darkwatch.reporting import PdfUnavailableError, render_html, render_pdf
 from darkwatch.reporting.render import BANDS, COVERAGE_REASONS
 from darkwatch.web.schemas import (
+    ChangesOut,
     Choice,
+    KnownVersion,
     Meta,
     NewWebsite,
     ScanDetail,
@@ -92,6 +96,7 @@ def meta() -> Meta:
         bands=list(BANDS),
         coverage_reasons=COVERAGE_REASONS,
         lab_targets=[Choice(key=name, label=text) for name, text in lab_targets().items()],
+        technologies=sorted(known_technologies(), key=str.casefold),
     )
 
 
@@ -142,7 +147,25 @@ def start_scan(website: OwnWebsite, session: Db) -> ScanOut:
 
 @api.get("/scans/{scan_id}")
 def scan(scan: OwnScan) -> ScanDetail:
-    return ScanDetail.of(scan, url=scan.website.url)
+    return ScanDetail.of(scan, url=scan.website.url, known_versions=scan.website.known_versions)
+
+
+@api.put("/scans/{scan_id}/versions", status_code=202)
+def state_version(stated: KnownVersion, scan: OwnScan, session: Db) -> ScanOut:
+    """Store a version the owner states, and assess the scan again with it."""
+    service.set_known_version(session, scan.website, stated.technology, stated.version)
+    return ScanOut.of(service.queue_recheck(session, scan))
+
+
+@api.post("/scans/{scan_id}/recheck", status_code=202)
+def recheck(scan: OwnScan, session: Db) -> ScanOut:
+    return ScanOut.of(service.queue_recheck(session, scan))
+
+
+@api.get("/scans/{scan_id}/changes")
+def scan_changes(scan: OwnScan, session: Db) -> ChangesOut | None:
+    found = service.changes(session, scan)
+    return ChangesOut.of(found) if found else None
 
 
 def stored_report(scan: OwnScan) -> dict[str, Any]:
@@ -165,7 +188,9 @@ def report_file(kind: Literal["html", "pdf", "json"], report: Report, scan: OwnS
     headers = {"Content-Disposition": f'attachment; filename="darkwatch-{name}.{kind}"'}
     parsed = AssessmentReport.model_validate(report)
     if kind == "json":
-        text = parsed.model_dump_json(indent=2)
+        # With what the scan saw and could not do, so that the file alone explains a result.
+        seen = {"technologies": scan.technologies or [], "scan_notes": scan.warnings}
+        text = json.dumps(parsed.model_dump(mode="json") | seen, indent=2, ensure_ascii=False)
         return Response(text, media_type="application/json", headers=headers)
     html = render_html(parsed)
     if kind == "html":

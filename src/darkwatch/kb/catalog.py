@@ -103,6 +103,9 @@ def catalog_pairs(keys: Iterable[str]) -> frozenset[tuple[str, str]]:
     return frozenset(pair for p in MVP_CATALOG if p.key in wanted for pair in p.nvd_products)
 
 
-def on_demand_key(vendor: str, product: str) -> str:
-    """The key in the sync history of a product outside the catalog (kb/on_demand.py)."""
-    return f"nvd:{vendor}:{product}"
+def on_demand_key(vendor: str, product: str, other_names: int = 0) -> str:
+    """The key in the sync history of a product outside the catalog (kb/on_demand.py).
+
+    `other_names`: how many other names NVD uses for it. A new name means reading it again.
+    """
+    return f"nvd:{vendor}:{product}" + (f"+{other_names}" if other_names else "")
