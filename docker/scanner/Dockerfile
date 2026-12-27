@@ -43,7 +43,7 @@ RUN mkdir -p /opt/tool-home/nuclei-templates \
 COPY docker/scanner/retire.sh /opt/tools/bin/retire
 COPY docker/scanner/node.sh /opt/tools/bin/node
 COPY docker/scanner/entrypoint.sh /entrypoint.sh
-COPY --from=vers vers browser-detect.js bundle-detect.js *.db *.tsv *.tsv.gz /opt/vers/
+COPY --from=vers vers browser-detect.js bundle-detect.js own-fingerprints.json *.db *.tsv *.tsv.gz /opt/vers/
 
 WORKDIR /app
 COPY docker/requirements.txt pyproject.toml README.md ./

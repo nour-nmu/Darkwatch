@@ -25,6 +25,8 @@ MAX_LENGTH = 50
 _PACKAGE = re.compile(r"(\d+(?:\.\d+)+(?:[a-z]|p\d+)?)[-+](?:\d|fips|dfsg|ubuntu|deb|el\d).*", re.I)
 # "7.0.10-23" is ImageMagick's own way to number its releases.
 _NUMBERED_WITH_HYPHEN = frozenset({"imagemagick"})
+# Oracle names PeopleTools 8.61.05 only as 8.61 in its CVEs, whatever the patch.
+_WITHOUT_PATCH = frozenset({"peoplesoft_enterprise_peopletools"})
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,8 @@ def is_version(text: str) -> bool:
 
 def _release(known: KnownVersion) -> str:
     """The maker's release in the version as it was entered."""
+    if known.product in _WITHOUT_PATCH:
+        return ".".join(known.version.split(".")[:2])
     package = _PACKAGE.fullmatch(known.version)
     return package[1] if package and known.product not in _NUMBERED_WITH_HYPHEN else known.version
 

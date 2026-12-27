@@ -98,6 +98,8 @@ def test_what_is_not_a_version_is_refused(text: str) -> None:
         ("openssh", "9.2p1-2+deb12u3", "9.2p1"),
         ("tomcat", "9.0.0-rc1", "9.0.0-rc1"),
         ("imagemagick", "7.0.10-23", "7.0.10-23"),
+        ("peoplesoft_enterprise_peopletools", "8.61.05", "8.61"),
+        ("peoplesoft_enterprise_peopletools", "8.62", "8.62"),
     ],
 )
 def test_a_package_version_counts_as_its_release(product: str, entered: str, release: str) -> None:
