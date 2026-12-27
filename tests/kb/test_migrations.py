@@ -5,13 +5,14 @@ from pathlib import Path
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from darkwatch.kb.__main__ import alembic_config
-from darkwatch.kb.models import Base, KbSyncRun
+from darkwatch.kb.models import Base, KbCvss, KbReference, KbSyncRun
 from darkwatch.kb.snapshot import read_manifest
-from tests.kb.conftest import NOW, needs_db
+from darkwatch.kb.store import write_cve
+from tests.kb.conftest import NOW, load_raw_cve, needs_db
 
 pytestmark = needs_db
 
@@ -57,9 +58,42 @@ def test_a_database_of_the_test_version_can_be_upgraded(
         s.add(run)
         s.commit()
     config = alembic_config(engine.url.render_as_string(hide_password=False))
+    command.downgrade(config, "0004")
     command.stamp(config, "0003")
     command.upgrade(config, "head")
     with engine.connect() as conn:
         assert compare_metadata(MigrationContext.configure(conn), Base.metadata) == []
     with sessions() as s:
         assert s.scalars(select(KbSyncRun)).one().scope["products"] == manifest.products
+
+
+def test_repeated_links_and_scores_are_removed(
+    sessions: sessionmaker[Session], engine: Engine, run_id: int
+) -> None:
+    config = alembic_config(engine.url.render_as_string(hide_password=False))
+    with sessions() as s:
+        write_cve(s, load_raw_cve("CVE-2021-23017"), run_id, NOW)
+        s.commit()
+        links, scores = (len(s.scalars(select(t)).all()) for t in (KbReference, KbCvss))
+        first = s.scalars(select(KbReference).order_by(KbReference.id)).first()
+        assert first is not None
+    command.downgrade(config, "0004")
+    with engine.begin() as conn:
+        for copies in (
+            "INSERT INTO kb_reference (cve_id, url, source, tags) "
+            "SELECT cve_id, url, source, tags FROM kb_reference",
+            "INSERT INTO kb_cvss (cve_id, version, source, type, vector, base_score) "
+            "SELECT cve_id, version, source, type, vector, base_score FROM kb_cvss",
+        ):
+            conn.execute(text(copies))
+        conn.execute(
+            text("""UPDATE kb_reference SET tags = '["Extra"]' WHERE url = :url AND id <> :id"""),
+            {"url": first.url, "id": first.id},
+        )
+    command.upgrade(config, "head")
+    with sessions() as s:
+        assert len(s.scalars(select(KbReference)).all()) == links
+        assert len(s.scalars(select(KbCvss)).all()) == scores
+        kept = s.get(KbReference, first.id)
+        assert kept is not None
+        assert set(kept.tags) == {*first.tags, "Extra"}

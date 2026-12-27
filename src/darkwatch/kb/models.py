@@ -25,6 +25,8 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -91,6 +93,9 @@ class KbCve(Base):
 
 class KbCvss(Base):
     __tablename__ = "kb_cvss"
+    __table_args__ = (
+        UniqueConstraint("cve_id", "source", "type", "version", "vector", name="uq_kb_cvss"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     cve_id: Mapped[str] = mapped_column(ForeignKey("kb_cve.cve_id", ondelete="CASCADE"), index=True)
@@ -120,6 +125,8 @@ class KbWeakness(Base):
 
 class KbReference(Base):
     __tablename__ = "kb_reference"
+    # By hash, because a link can be longer than an index entry may be.
+    __table_args__ = (Index("uq_kb_reference", "cve_id", text("md5(url)"), unique=True),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     cve_id: Mapped[str] = mapped_column(ForeignKey("kb_cve.cve_id", ondelete="CASCADE"), index=True)

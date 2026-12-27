@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class _Nvd(BaseModel):
@@ -69,7 +69,12 @@ class Metrics(_Nvd):
     cvss_v2: list[CvssMetric] = Field(default=[], alias="cvssMetricV2")
 
     def all(self) -> list[CvssMetric]:
-        return [*self.cvss_v40, *self.cvss_v31, *self.cvss_v30, *self.cvss_v2]
+        """Every score once. NVD sometimes repeats one."""
+        unique: dict[tuple[str, ...], CvssMetric] = {}
+        for m in (*self.cvss_v40, *self.cvss_v31, *self.cvss_v30, *self.cvss_v2):
+            key = (m.source, m.type, m.cvss_data.version, m.cvss_data.vector_string)
+            unique.setdefault(key, m)
+        return list(unique.values())
 
 
 class Weakness(_Nvd):
@@ -99,6 +104,17 @@ class Cve(_Nvd):
     cisa_action_due: date | None = Field(default=None, alias="cisaActionDue")
     cisa_required_action: str | None = Field(default=None, alias="cisaRequiredAction")
     cisa_vulnerability_name: str | None = Field(default=None, alias="cisaVulnerabilityName")
+
+    @field_validator("references")
+    @classmethod
+    def _each_link_once(cls, references: list[Reference]) -> list[Reference]:
+        """NVD repeats a link for every publisher that names it. Keep the first, with all tags."""
+        unique: dict[str, Reference] = {}
+        for r in references:
+            first = unique.get(r.url, r)
+            tags = list(dict.fromkeys([*first.tags, *r.tags]))
+            unique[r.url] = first.model_copy(update={"tags": tags})
+        return list(unique.values())
 
     def description_en(self) -> str:
         for d in self.descriptions:
