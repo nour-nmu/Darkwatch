@@ -20,6 +20,12 @@ from darkwatch.matching.version import compare, is_comparable, version_span
 TECHNOLOGIES = Path("data/technologies.tsv")
 MAX_LENGTH = 50
 
+# What a distribution or a build adds: "2.4.6-1", "7.4.3-4ubuntu2.18", "1.0.1e-fips". CVE
+# records name the maker's release, and with the addition a version would sort after it.
+_PACKAGE = re.compile(r"(\d+(?:\.\d+)+(?:[a-z]|p\d+)?)[-+](?:\d|fips|dfsg|ubuntu|deb|el\d).*", re.I)
+# "7.0.10-23" is ImageMagick's own way to number its releases.
+_NUMBERED_WITH_HYPHEN = frozenset({"imagemagick"})
+
 
 @dataclass(frozen=True)
 class KnownVersion:
@@ -42,8 +48,14 @@ def is_version(text: str) -> bool:
     return len(text) <= MAX_LENGTH and is_comparable(text)
 
 
+def _release(known: KnownVersion) -> str:
+    """The maker's release in the version as it was entered."""
+    package = _PACKAGE.fullmatch(known.version)
+    return package[1] if package and known.product not in _NUMBERED_WITH_HYPHEN else known.version
+
+
 def _cpe(known: KnownVersion) -> str:
-    version = re.sub(r"([^A-Za-z0-9._-])", r"\\\1", known.version)
+    version = re.sub(r"([^A-Za-z0-9._-])", r"\\\1", _release(known))
     return f"cpe:2.3:a:{known.vendor}:{known.product}:{version}:*:*:*:*:*:*:*"
 
 
@@ -61,7 +73,7 @@ def _stated(
         scan_id=ctx.scan_id,
         technology=seen.technology if seen else known.technology,
         category=seen.category if seen else "",
-        version=known.version,
+        version=_release(known),
         version_type="Exact",
         version_confidence="medium",  # a person can be out of date
         detection_confidence=seen.detection_confidence if seen else "medium",
@@ -114,13 +126,13 @@ def apply_known_versions(
             continue
         seen = observations[index]
         if seen.cpe.ready and seen.version:
-            if compare(seen.version, item.version) != 0:
+            if compare(seen.version, _release(item)) != 0:
                 warnings.append(
                     f"{seen.technology}: you entered {item.version}, but the website shows "
                     f"{seen.version}. The version from the website was used."
                 )
             continue
-        if _contradicts(seen, item.version):
+        if _contradicts(seen, _release(item)):
             warnings.append(
                 f"{seen.technology}: you entered {item.version}, but the scan suggests "
                 f"{seen.version_range or seen.version}. Your version was used. Please check it."
