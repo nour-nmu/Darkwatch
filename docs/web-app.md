@@ -97,8 +97,13 @@ running app.
 - A website that redirects to another host (often `example.com` to `www.example.com`) is not
   followed there, because permission covers one host. The results name the other address: add it
   as its own website.
-- Libraries inside one bundled script (React, React Router, Lenis and others) are recognized by
-  marks they leave in it. Some leave no version, and React Router 6 leaves only "6".
+- The scanner opens the page in a headless browser and compares it with a public list of about
+  7,800 technologies. It stays on the website's host, sends only GET and HEAD requests, and
+  clicks nothing. Some products and libraries publish no version anywhere (Caddy, RabbitMQ,
+  Redmine, React Router 6), so no tool can read it from outside.
+- On 36 test websites with known versions, 89 of 102 versions were right and 1 was wrong. We
+  tuned the scanner on them, so expect less on others: on 11 websites that it had never seen,
+  16 of 32 were right. How often a CVE applies has not been measured.
 - Everything is judged from outside, by version. A finding is not a proven vulnerability, and
   CAVIE's accuracy has not been measured.
 - **Our priority** is provisional: its formula is under review. Server criticality and
