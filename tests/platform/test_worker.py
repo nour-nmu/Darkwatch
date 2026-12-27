@@ -14,9 +14,11 @@ from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from darkwatch.contracts import AssessmentReport
+from darkwatch.kb.catalog import MVP_CATALOG, catalog_pairs
 from darkwatch.kb.models import KbSyncRun
 from darkwatch.kb.nvd_client import NvdClient, RateLimiter
 from darkwatch.kb.snapshot import canonical_json
+from darkwatch.kb.source import LocalKbSource
 from darkwatch.platform import service
 from darkwatch.platform.models import Scan, Website
 from darkwatch.platform.scanner_client import ScannerClient
@@ -132,6 +134,7 @@ def test_a_scan_produces_a_report(sessions: sessionmaker[Session]) -> None:
     assert "Apache" in {c.technology for c in report.coverage}
     assert scan.summary is not None
     assert scan.summary["matched"] == len(report.items)
+    assert scan.summary["checked"] == 1
     assert sum(scan.summary["bands"].values()) == scan.summary["findings"]
     assert sum(scan.summary["cvss"].values()) == scan.summary["findings"]
     assert "WhatWeb" in [e["text"] for e in scan.log]
@@ -181,6 +184,72 @@ def test_a_report_about_another_host_is_refused(sessions: sessionmaker[Session])
     scan = run(sessions, fake_scanner({"report": vers_report("other.example")}))
     assert scan.status == "failed"
     assert "does not match the authorized host" in (scan.error or "")
+
+
+def test_old_cve_data_is_reported(sessions: sessionmaker[Session]) -> None:
+    _record_sync(sessions, {p.key: timedelta(days=8) for p in MVP_CATALOG})
+    scan = run(sessions, fake_scanner({"report": vers_report(LAB)}))
+    assert any("newer CVEs are missing" in w for w in scan.warnings)
+
+
+def test_cve_data_of_unknown_age_is_reported(sessions: sessionmaker[Session]) -> None:
+    with sessions() as session:
+        row = KbSyncRun(source="snapshot", started_at=datetime.now(UTC), status="succeeded")
+        row.scope = {"snapshot_id": "nvd-x", "data_as_of": None, "products": ["php"]}
+        row.cves_seen = row.cves_written = 0
+        session.add(row)
+        session.commit()
+    scan = run(sessions, fake_scanner({"report": vers_report(LAB)}))
+    assert any("age of the CVE data is not known" in w for w in scan.warnings)
+
+
+def test_recent_cve_data_needs_no_warning(sessions: sessionmaker[Session]) -> None:
+    _record_sync(sessions, {p.key: timedelta(days=2) for p in MVP_CATALOG})
+    scan = run(sessions, fake_scanner({"report": vers_report(LAB)}))
+    assert not any("newer CVEs are missing" in w for w in scan.warnings)
+
+
+# --- keeping the CVE data current ---------------------------------------------------
+
+
+def _record_sync(sessions: sessionmaker[Session], ages: dict[str, timedelta]) -> None:
+    now = datetime.now(UTC)
+    with sessions() as session:
+        for key, age in ages.items():
+            run = KbSyncRun(source="test", started_at=now - age, status="succeeded")
+            run.scope, run.cves_seen, run.cves_written = {"products": [key]}, 0, 0
+            session.add(run)
+        session.commit()
+
+
+def test_the_oldest_product_is_refreshed_first(sessions: sessionmaker[Session]) -> None:
+    ages = {p.key: timedelta(hours=1) for p in MVP_CATALOG}
+    _record_sync(sessions, ages | {"php": timedelta(days=2), "openssl": timedelta(days=3)})
+    requests: list[str] = []
+    worker = Worker(sessions, fake_scanner(), fake_nvd(requests))
+    assert [worker.refresh_next() for _ in range(3)] == [True, True, False]
+    assert requests == ["cpe:2.3:a:openssl:openssl", "cpe:2.3:a:php:php"]
+
+
+def test_products_without_data_are_read(sessions: sessionmaker[Session]) -> None:
+    worker = Worker(sessions, fake_scanner(), fake_nvd([]))
+    while worker.refresh_next():
+        pass
+    with sessions() as session:
+        assert LocalKbSource(session).covered == catalog_pairs(p.key for p in MVP_CATALOG)
+
+
+def test_a_failed_refresh_waits_and_lets_the_others_go_on(
+    sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr("darkwatch.platform.worker.time.monotonic", lambda: clock[0])
+    requests: list[str] = []
+    worker = Worker(sessions, fake_scanner(), fake_nvd(requests, status=503))
+    assert [worker.refresh_next() for _ in range(8)] == [True] * 7 + [False]
+    assert len(requests) == len(set(requests)) == 7
+    clock[0] += 3601
+    assert worker.refresh_next()
 
 
 # --- permission -------------------------------------------------------------------

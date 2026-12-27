@@ -21,7 +21,9 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
   const unchecked = report.coverage;
   // Zeros would look like good news when no version could be read at all.
   const nothingChecked =
-    report.items.length === 0 && (report.checked_without_match ?? []).length === 0;
+    findings.length === 0 &&
+    (scan.summary?.checked ??
+      report.items.length + (report.checked_without_match ?? []).length) === 0;
   const stating: Stating = {
     scanId: scan.id,
     known: scan.known_versions,
@@ -53,6 +55,12 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
         </section>
       ) : (
         <Summary scan={scan} />
+      )}
+      {report.scan.waf_detected && (
+        <p className="notice panel">
+          A web application firewall or CDN answers for this website. It can hide software from the
+          scan or block it, so these results may be incomplete.
+        </p>
       )}
       {elsewhere && (
         <section className="notice panel">
@@ -88,8 +96,11 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
           <Findings items={findings} meta={meta} fresh={new Set(changes?.new_cves)} />
         ) : (
           <Empty title="No findings">
-            No CVE in our data matched a version we could read. Look at "Not checked" before you
-            treat this as a clean result.
+            {nothingChecked
+              ? "No CVE could be checked, so this is not a clean result."
+              : ruledOut.length > 0
+                ? `Every CVE that matched by version was ruled out. Look at "Not checked" before you treat this as a clean result.`
+                : `No CVE in our data matched a version we could read. Look at "Not checked" before you treat this as a clean result.`}
           </Empty>
         ))}
       {tab === "technologies" && (
@@ -146,7 +157,9 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
           </div>
         ) : (
           <Empty title="Nothing was ruled out">
-            For every CVE that matched by version, nothing seen from outside argues against it.
+            {findings.length > 0
+              ? "For every CVE that matched by version, nothing seen from outside argues against it."
+              : "No CVE matched by version, so there was nothing to rule out."}
           </Empty>
         ))}
       {tab === "unchecked" &&
@@ -171,6 +184,10 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
               </tbody>
             </table>
           </div>
+        ) : technologies.length === 0 ? (
+          <Empty title="Nothing was checked">
+            No technology was found, so there was nothing to compare. That is not a clean result.
+          </Empty>
         ) : (
           <Empty title="Everything was checked">
             Every technology that was found was compared with the CVE data.

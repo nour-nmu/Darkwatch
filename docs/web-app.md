@@ -48,11 +48,11 @@ The numbers change when NVD publishes new CVEs. They are counts, not a measure o
 Type the address, confirm that you own the website or have written permission to scan it, and
 press **Add website**. The scan sends real traffic to it.
 
-- **Approved domains need no code.** In this demo that is `nmu.edu.eg` with its subdomains,
-  because the university agreed. To change the list, set `DARKWATCH_APPROVED_DOMAINS` in `.env`
-  (comma-separated) and run `start.cmd`. Add only domains whose owner agreed in writing. For the
-  final release, set it to nothing, so that every website needs the code.
-- **Every other website needs a code.** Put it in the file
+- **Every website needs a code, unless you approved its domain.** No domain is approved by
+  default. If an owner agreed in writing, add the domain to `.env` and run `start.cmd`. Its
+  subdomains are included, and a comma separates several domains:
+  `DARKWATCH_APPROVED_DOMAINS=example.com,example.org`
+- **The code:** put it in the file
   `/.well-known/darkwatch-verification.txt` on the website, or in a DNS TXT record named
   `_darkwatch.<host>`, and press **Check the code**. The proof is checked again when it is
   older than 7 days, and covers exactly that host, not its subdomains.
@@ -78,7 +78,7 @@ From the command line: `scan.cmd shop.lab.local --known "MySQL=8.0.30"`.
 ```
 browser -> app -> PostgreSQL <- worker -> scanner -> website
                                   |
-                                  +-> NVD API (products that are new or older than 7 days)
+                                  +-> NVD API (daily refresh, and products outside the catalog)
                                   +-> CVE Program (one file for each day since the last scan)
 ```
 
@@ -90,10 +90,12 @@ browser -> app -> PostgreSQL <- worker -> scanner -> website
 | PostgreSQL | `platform/models.py`, `kb/models.py` | websites, scans, CVE data, and the scan queue |
 
 - **CVE data from NVD:** the first start loads `data/kb`, a snapshot of 3,015 CVEs for the 7
-  catalog products. Other products that Vers can name are looked up during the scan, at most 25
-  per scan. Everything a scan needs is read again when it is older than 7 days. If a lookup
-  fails, the technology is listed under **Not checked**. An `NVD_API_KEY` in `.env` makes
-  lookups faster.
+  catalog products. After that the worker reads each of them again from NVD once a day, one
+  product at a time between scans, so a queued scan waits for one product at most. If NVD cannot
+  be reached, the worker keeps the data it has and tries again an hour later (its log says why).
+  Scans warn when the data is more than 7 days old. Other products that Vers can name are looked
+  up at NVD during the scan, at most 25 per scan, and kept for 7 days. If that fails, the
+  technology is listed under **Not checked**. An `NVD_API_KEY` in `.env` makes lookups faster.
 - **CVE data from the CVE Program:** NVD publishes many recent CVEs without saying which
   product they affect. For those, `data/cve_program` holds the product and versions that the
   publisher of the CVE stated. NVD's own analysis replaces it as soon as there is one, and the

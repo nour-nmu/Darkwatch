@@ -15,7 +15,6 @@ from darkwatch.contracts import VulnerabilityFinding
 from darkwatch.ingest import IngestResult
 from darkwatch.kb.source import VulnKnowledgeSource
 from darkwatch.matching.matcher import MatchRun, match_observations
-from darkwatch.matching.normalize import ProductNormalizer
 from darkwatch.scoring import AssetContext, build_findings
 
 Step = Literal["match", "assess", "score"]
@@ -35,13 +34,12 @@ def run_pipeline(
     kb: VulnKnowledgeSource,
     asset: AssetContext | None = None,
     *,
-    normalizer: ProductNormalizer | None = None,
     on_step: Callable[[Step], None] = lambda _: None,
 ) -> PipelineResult:
     """`on_step` is called as each step starts, so a caller can show progress."""
     asset = asset or AssetContext()
     on_step("match")
-    match = match_observations(ingest.observations, kb, normalizer=normalizer)
+    match = match_observations(ingest.observations, kb)
     on_step("assess")
     assessment = assess_run(match, ingest, kb)
     on_step("score")

@@ -48,7 +48,11 @@ def open_kb(snapshot: Path | None, database_url: str | None) -> Iterator[VulnKno
         try:
             manifest, records = read_snapshot_records(snapshot)
             as_of = manifest.data_as_of
-            source = InMemoryKbSource(records, datetime.fromisoformat(as_of) if as_of else None)
+            source = InMemoryKbSource(
+                records,
+                datetime.fromisoformat(as_of) if as_of else None,
+                manifest.covered,
+            )
         except (OSError, ValueError, TypeError) as exc:
             raise RuntimeError(f"cannot read the snapshot in {snapshot}: {exc}") from exc
         yield source

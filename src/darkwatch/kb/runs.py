@@ -7,21 +7,22 @@ between were never read, so the product stays as old as it was before.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from darkwatch.kb.catalog import MVP_CATALOG
+from darkwatch.kb.catalog import MVP_CATALOG, on_demand_key
 from darkwatch.kb.models import KbSyncRun
 
 
 def complete_until(session: Session, *, snapshots: bool) -> dict[str, datetime | None]:
     """Per product, the date up to which every NVD change was read (None: not recorded).
 
-    With `snapshots`, an imported snapshot counts for every product. A snapshot can hold
-    only some products, so that is good enough for a date but not to sync on from.
+    With `snapshots`, an imported snapshot counts for the products it says it covers. That
+    is good enough to match with, but not to sync on from.
     """
     until: dict[str, datetime | None] = {}
     runs = select(KbSyncRun).where(KbSyncRun.status == "succeeded").order_by(KbSyncRun.id)
@@ -30,7 +31,7 @@ def complete_until(session: Session, *, snapshots: bool) -> dict[str, datetime |
             if snapshots:
                 stamp = run.scope.get("data_as_of")
                 as_of = datetime.fromisoformat(stamp) if stamp else None
-                until = {p.key: as_of for p in MVP_CATALOG}
+                until = dict.fromkeys(run.scope.get("products", []), as_of)
             continue
         since = run.scope.get("last_modified_since")
         for key in run.scope.get("products", []):
@@ -40,9 +41,16 @@ def complete_until(session: Session, *, snapshots: bool) -> dict[str, datetime |
     return until
 
 
-def data_as_of(session: Session) -> datetime | None:
-    """The date the whole KB is current to: the oldest of its products' dates."""
-    dates = list(complete_until(session, snapshots=True).values())
+def data_as_of(session: Session, on_demand: Iterable[tuple[str, str]] = ()) -> datetime | None:
+    """The date the KB is current to: the oldest date of its catalog products.
+
+    Products outside the catalog count only if they are named in `on_demand`. Nobody
+    refreshes them until a scan finds them again, so they would hold the date back.
+    """
+    counted = {p.key for p in MVP_CATALOG} | {on_demand_key(*pair) for pair in on_demand}
+    until = complete_until(session, snapshots=True)
+    # The end of a key can say how many other names were read with it ("+2").
+    dates = [date for key, date in until.items() if re.sub(r"\+\d+$", "", key) in counted]
     known = [d for d in dates if d is not None]
     return min(known, default=None) if len(known) == len(dates) else None
 

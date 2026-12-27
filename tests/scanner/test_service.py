@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
+import os
 import socket
 import threading
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -11,9 +13,10 @@ from uuid import uuid4
 
 import httpx
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 
-from darkwatch.scanner import VersRunConfig, ownership, run_vers
+from darkwatch.scanner import VersRunConfig, ownership, run_vers, service
 from darkwatch.scanner.ownership import find_proof
 from darkwatch.scanner.service import TOKEN_ENV, ScanRequest, app, stream_scan
 
@@ -37,6 +40,21 @@ def _scan(tmp_path: Path, body: str, **config: Any) -> list[dict[str, Any]]:
     )
     settings = VersRunConfig(vers_path=_fake_vers(tmp_path, body), **config)
     return [json.loads(line) for line in stream_scan(request, settings)]
+
+
+def _wait_for(condition: Callable[[], bool], timeout_s: float = 10) -> None:
+    deadline = time.monotonic() + timeout_s
+    while not condition():
+        assert time.monotonic() < deadline, "timed out"
+        time.sleep(0.05)
+
+
+def _is_running(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
 
 
 @posix_only
@@ -74,6 +92,48 @@ def test_stop_kills_the_scan(tmp_path: Path) -> None:
     result = run_vers("https://example.com", "standard", auth(), config, stop=stop)
     assert not result.ok
     assert time.monotonic() - start < 5
+
+
+@posix_only
+def test_a_scan_ends_when_the_worker_disconnects(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Over real HTTP: the web server, not the test, has to notice that nobody is listening."""
+    pid_file = tmp_path / "pid"
+    body = f"import os, time; open({str(pid_file)!r}, 'w').write(str(os.getpid())); time.sleep(60)"
+    config = VersRunConfig(vers_path=_fake_vers(tmp_path, body))
+    monkeypatch.setattr(service, "run_config", lambda: config)
+    monkeypatch.setattr(service, "can_connect", lambda url: True)
+    monkeypatch.setattr(service, "_ALIVE_EVERY_S", 0.2)
+    monkeypatch.setenv(TOKEN_ENV, "secret")
+
+    server = uvicorn.Server(uvicorn.Config(app, port=0, log_level="error"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        _wait_for(lambda: server.started)
+        port = server.servers[0].sockets[0].getsockname()[1]
+        request = {
+            "url": "https://example.com",
+            "host": "example.com",
+            "website_id": str(uuid4()),
+            "verified_at": datetime.now(UTC).isoformat(),
+        }
+        with httpx.stream(
+            "POST",
+            f"http://127.0.0.1:{port}/scan",
+            json=request,
+            headers={"X-Scanner-Token": "secret"},
+            trust_env=False,
+        ) as response:
+            next(response.iter_lines())
+            _wait_for(lambda: pid_file.exists() and pid_file.read_text() != "")
+            pid = int(pid_file.read_text())
+            os.kill(pid, 0)  # the scan is running
+        _wait_for(lambda: not _is_running(pid))
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
 
 
 def test_every_endpoint_needs_the_token(monkeypatch: pytest.MonkeyPatch) -> None:

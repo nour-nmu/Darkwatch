@@ -9,7 +9,6 @@ from uuid import uuid4
 from darkwatch.contracts import AssessmentReport
 from darkwatch.ingest import KnownVersion, ScanContext, apply_known_versions, ingest_report
 from darkwatch.kb.source import InMemoryKbSource
-from darkwatch.matching.normalize import ProductNormalizer
 from darkwatch.pipeline import run_pipeline
 from darkwatch.reporting import build_report
 from tests.kb.conftest import load_raw_cve
@@ -42,9 +41,8 @@ def report(version: str, *cves: dict[str, Any]) -> AssessmentReport:
     vers |= {"host": HOST, "technologies": [], "cve_ready": [], "vulnerabilities": []}
     known = [KnownVersion("Shop", "acme", "shop", version)]
     ingest = apply_known_versions(ingest_report(json.dumps(vers), CONTEXT), known, CONTEXT)
-    kb = InMemoryKbSource(list(cves))
-    normalizer = ProductNormalizer(also_synced=[("acme", "shop")])
-    return build_report(run_pipeline(ingest, kb, normalizer=normalizer), kb, CONTEXT)
+    kb = InMemoryKbSource(list(cves), covered=[("acme", "shop")])
+    return build_report(run_pipeline(ingest, kb), kb, CONTEXT)
 
 
 def options(result: AssessmentReport) -> list[tuple[str, int, int]]:

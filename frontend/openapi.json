@@ -1750,6 +1750,12 @@
             "type": "integer",
             "minimum": 0.0,
             "title": "Technologies Seen"
+          },
+          "waf_detected": {
+            "type": "boolean",
+            "title": "Waf Detected",
+            "description": "A web application firewall or CDN answered, so software may be hidden.",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -2101,6 +2107,17 @@
           "technologies": {
             "type": "integer",
             "title": "Technologies"
+          },
+          "checked": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked"
           },
           "matched": {
             "type": "integer",

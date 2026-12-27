@@ -77,6 +77,7 @@ class Status(BaseModel):
 
 class ScanSummary(BaseModel):
     technologies: int
+    checked: int | None = None  # compared with CVE data; scans before this field: unknown
     matched: int
     findings: int
     ruled_out: int

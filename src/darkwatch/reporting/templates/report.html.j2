@@ -73,10 +73,17 @@ a { color:#1a5a96; }
 <p>{{ findings | length }} CVE{{ "" if findings | length == 1 else "s" }} may apply to this asset.
 {{ known_exploited }} of them {{ "is" if known_exploited == 1 else "are" }} in CISA's Known Exploited Vulnerabilities (KEV) catalog.
 {% if excluded %}CAVIE ruled out {{ excluded | length }} more that version matching alone would have listed.{% endif %}</p>
-{% elif report.items %}
+{% elif report.items and report.technologies_checked %}
 <p>Version matching found {{ report.items | length }} CVEs, and CAVIE ruled out all of them.</p>
-{% else %}
+{% elif report.technologies_checked %}
 <p>No CVE matched the technologies that could be checked. See "Not checked" for what this report does not cover.</p>
+{% elif report.scan.technologies_seen %}
+<p><strong>No CVE could be checked.</strong> The scan detected {{ report.scan.technologies_seen }} {{ "technology" if report.scan.technologies_seen == 1 else "technologies" }}, but none of them could be compared with complete NVD data. This is not a clean result.</p>
+{% else %}
+<p><strong>No CVE could be checked.</strong> The scan did not detect any technology, so there was nothing to compare. This is not a clean result.</p>
+{% endif %}
+{% if report.scan.waf_detected %}
+<p>A web application firewall or CDN answers for this website. It can hide software from the scan or block it, so this report may be incomplete.</p>
 {% endif %}
 <p class="note">This report assesses, from the outside only, how well the evidence supports each CVE. It does not prove that any vulnerability is present or exploitable, and nothing was exploited.</p>
 
@@ -179,6 +186,8 @@ a { color:#1a5a96; }
 <tr><td>{{ c.technology }}{% if c.version %} {{ c.version }}{% endif %}</td><td>Not assessed</td><td>{{ coverage_reasons[c.reason] }}</td></tr>
 {% endfor %}
 </tbody></table>
+{% elif not report.scan.technologies_seen %}
+<p>No technology was detected, so nothing was checked.</p>
 {% else %}
 <p>Every technology the scan detected was compared with our NVD data.</p>
 {% endif %}

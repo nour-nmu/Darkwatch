@@ -6,6 +6,8 @@ PostgreSQL is the queue, so there is no second system to run. An advisory lock m
 sure that only one worker is active. That also makes recovery simple: when a
 worker starts, a scan still marked "running" was interrupted. It is marked failed, not
 repeated, because a scan sends traffic and only the user may start one.
+
+Between scans it keeps the CVE data of the catalog products current.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from functools import cache
 from typing import Any
 from uuid import UUID
 
@@ -28,10 +31,12 @@ from darkwatch.config import nvd_settings
 from darkwatch.contracts import AssessmentReport
 from darkwatch.ingest import IngestError, ScanContext, apply_known_versions, ingest_report
 from darkwatch.kb import cve_program_sync
-from darkwatch.kb.nvd_client import NvdClient
+from darkwatch.kb.catalog import MVP_CATALOG, get_product
+from darkwatch.kb.nvd_client import NvdClient, NvdError, RateLimiter
 from darkwatch.kb.on_demand import ClientFactory, fetch_missing_products
+from darkwatch.kb.runs import complete_until
 from darkwatch.kb.source import LocalKbSource
-from darkwatch.matching.normalize import ProductNormalizer
+from darkwatch.kb.sync import MAX_REREADS, sync_products
 from darkwatch.pipeline import run_pipeline
 from darkwatch.platform.models import Scan, Website
 from darkwatch.platform.scanner_client import ScannerClient, ScannerError
@@ -41,13 +46,25 @@ from darkwatch.reporting import build_report
 log = logging.getLogger(__name__)
 
 PROOF_MAX_AGE = timedelta(days=7)
+REFRESH_AFTER = timedelta(days=1)
+RETRY_AFTER_S = 3600.0
+CHECK_EVERY_S = 60.0
+OLD_DATA = timedelta(days=7)
+_NEVER = datetime.min.replace(tzinfo=UTC)
 _LOCK = 0x4441524B  # "DARK"
+
+
+@cache
+def _rate_limiter(keyed: bool) -> RateLimiter:
+    """One for the whole process: NVD counts requests per address, not per client."""
+    return RateLimiter.for_nvd(keyed)
 
 
 def _live_client() -> NvdClient:
     """An NVD client for use while someone waits: it gives up sooner than a sync."""
     nvd = nvd_settings()
     return NvdClient(
+        rate_limiter=_rate_limiter(nvd.keyed),
         api_key=nvd.api_key,
         key_added_by_proxy=nvd.key_added_by_proxy,
         max_attempts=2,
@@ -76,10 +93,20 @@ def worker_is_running(session: Session) -> bool:
     return not free
 
 
+def _age_warning(kb: LocalKbSource) -> str | None:
+    if kb.as_of is None:
+        unknown = "The age of the CVE data is not known, so newer CVEs may be missing."
+        return unknown if kb.covered else None  # without data, everything is "not checked"
+    if datetime.now(UTC) - kb.as_of > OLD_DATA:
+        return f"The CVE data was last updated on {kb.as_of:%Y-%m-%d}, so newer CVEs are missing."
+    return None
+
+
 def summarize(report: AssessmentReport) -> dict[str, Any]:
     findings = [i.finding for i in report.items if i.finding]
     return {
         "technologies": report.scan.technologies_seen,
+        "checked": report.technologies_checked,
         "matched": len(report.items),
         "findings": len(findings),
         "ruled_out": len(report.items) - len(findings),
@@ -104,6 +131,8 @@ class Worker:
         self._scanner = scanner
         self._nvd_client = nvd_client
         self._update_cve_program = update_cve_program
+        self._check_at = 0.0
+        self._retry_at: dict[str, float] = {}  # catalog products whose last refresh failed
 
     def fail_interrupted(self) -> None:
         with self._sessions() as session:
@@ -214,18 +243,47 @@ class Worker:
         for vendor, product in sorted(fetched.available):
             note(f"{vendor}:{product} read from the NVD API")
 
-        kb = LocalKbSource(session)
-        pipeline = run_pipeline(
-            ingest, kb, normalizer=ProductNormalizer(also_synced=fetched.available), on_step=enter
-        )
+        kb = LocalKbSource(session, on_demand=fetched.available)
+        if warning := _age_warning(kb):
+            scan.warnings = [*scan.warnings, warning]
+        pipeline = run_pipeline(ingest, kb, on_step=enter)
         report = build_report(pipeline, kb, context)
         scan.report = report.model_dump(mode="json")
         scan.summary = summarize(report)
         note(f"{scan.summary['matched']} CVEs matched, {scan.summary['ruled_out']} ruled out")
 
+    def refresh_next(self) -> bool:
+        """Read the catalog product with the oldest CVE data again. Returns False if none is due.
+
+        One product at a time, so that a new scan waits seconds, not for the whole catalog.
+        Always a full read: it is small, and only that notices CVEs that NVD has rejected.
+        """
+        clock = time.monotonic()
+        if clock < self._check_at:
+            return False
+        with self._sessions() as session:
+            read_at = complete_until(session, snapshots=True)
+        now = datetime.now(UTC)
+        waiting = {key for key, retry_at in self._retry_at.items() if clock < retry_at}
+        ages = {p.key: now - (read_at.get(p.key) or _NEVER) for p in MVP_CATALOG}
+        due = {k: age for k, age in ages.items() if age > REFRESH_AFTER and k not in waiting}
+        if not due:
+            self._check_at = clock + CHECK_EVERY_S
+            return False
+        key = max(due, key=lambda k: due[k])
+        try:
+            with self._nvd_client() as client:
+                sync_products(self._sessions, client, [get_product(key)], max_rereads=MAX_REREADS)
+            log.info("CVE data for %s is up to date", key)
+        except Exception as exc:  # a scan with older data is better than no worker
+            expected = isinstance(exc, NvdError | httpx.HTTPError)
+            log.warning("could not refresh %s: %s", key, exc, exc_info=not expected)
+            self._retry_at[key] = time.monotonic() + RETRY_AFTER_S
+        return True
+
     def run_forever(self, poll_s: float = 1.0) -> None:
         self.fail_interrupted()
         log.info("worker ready")
         while True:
-            if not self.run_next():
+            if not self.run_next() and not self.refresh_next():
                 time.sleep(poll_s)

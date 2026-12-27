@@ -862,6 +862,12 @@ export interface components {
             vers_version: string;
             /** Technologies Seen */
             technologies_seen: number;
+            /**
+             * Waf Detected
+             * @description A web application firewall or CDN answered, so software may be hidden.
+             * @default false
+             */
+            waf_detected?: boolean;
         };
         /**
          * RiskFactor
@@ -976,6 +982,8 @@ export interface components {
         ScanSummary: {
             /** Technologies */
             technologies: number;
+            /** Checked */
+            checked?: number | null;
             /** Matched */
             matched: number;
             /** Findings */

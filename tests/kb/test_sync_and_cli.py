@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -11,9 +12,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from darkwatch.kb.__main__ import main as kb_main
-from darkwatch.kb.catalog import MVP_CATALOG, get_product
+from darkwatch.kb.catalog import MVP_CATALOG, get_product, on_demand_key
 from darkwatch.kb.models import KbCve, KbSyncRun
-from darkwatch.kb.nvd_client import NvdClient, RateLimiter
+from darkwatch.kb.nvd_client import NvdClient, NvdError, RateLimiter
 from darkwatch.kb.source import LocalKbSource
 from darkwatch.kb.sync import OVERLAP, sync_products
 from tests.kb.conftest import NOW, TEST_DB, load_raw_cve, needs_db
@@ -241,3 +242,49 @@ def test_incremental_continues_products_synced_separately(sessions: sessionmaker
     sync_products(sessions, _client([]), [apache], now=lambda: NOW)
     sync_products(sessions, _client([]), [openssl], now=lambda: NOW + timedelta(days=1))
     assert sync_products(sessions, _client([]), PRODUCTS, incremental=True).since == NOW - OVERLAP
+
+
+def test_only_completely_read_products_are_covered(sessions: sessionmaker[Session]) -> None:
+    apache, openssl = PRODUCTS
+    sync_products(sessions, _client([]), [apache], now=lambda: NOW)
+    sync_products(sessions, _client([]), [openssl], since=NOW - OVERLAP, now=lambda: NOW)
+    with pytest.raises(NvdError):
+        sync_products(sessions, _client([], fail=True), [openssl], now=lambda: NOW)
+    with sessions() as s:
+        assert LocalKbSource(s).covered == frozenset(apache.nvd_products)
+
+
+def test_an_old_lookup_does_not_make_other_data_look_old(
+    sessions: sessionmaker[Session],
+) -> None:
+    old = NOW - timedelta(days=60)
+    pair = ("getbootstrap", "bootstrap")
+    bootstrap = replace(PRODUCTS[0], key=on_demand_key(*pair), nvd_products=(pair,))
+    sync_products(sessions, _client([]), [bootstrap], now=lambda: old)
+    sync_products(sessions, _client([]), PRODUCTS, now=lambda: NOW)
+    with sessions() as s:
+        assert LocalKbSource(s).as_of == NOW
+        used = LocalKbSource(s, on_demand=[pair])
+        assert (used.as_of, pair in used.covered) == (old, True)
+
+
+def test_vanished_cves_are_re_read_over_several_runs(
+    sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sync_products(sessions, _client([]), PRODUCTS, now=lambda: NOW)
+    for cve_id in ("CVE-2021-41773", "CVE-2021-42013", "CVE-2014-0160"):
+        rejected = load_raw_cve(cve_id) | {"vulnStatus": "Rejected", "configurations": []}
+        monkeypatch.setitem(BY_ID, cve_id, rejected)
+    for match in BY_MATCH:
+        monkeypatch.setitem(BY_MATCH, match, [])
+    later = NOW + timedelta(days=1)
+    requests: list[httpx.Request] = []
+    with pytest.raises(NvdError, match="3 stored CVEs"):
+        sync_products(sessions, _client(requests), PRODUCTS, max_rereads=2, now=lambda: later)
+    assert sum("cveId" in r.url.params for r in requests) == 2
+    with sessions() as s:
+        assert LocalKbSource(s).as_of == NOW
+    sync_products(sessions, _client([]), PRODUCTS, max_rereads=2, now=lambda: later)
+    with sessions() as s:
+        assert LocalKbSource(s).as_of == later
+        assert LocalKbSource(s).cves_for_product("openssl", "openssl") == []

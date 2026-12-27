@@ -85,6 +85,12 @@ darkwatch-kb show CVE-2021-23017
 - `--incremental` continues from the point up to which the data is complete, and
   reports show that date. A `--since` run that starts later than that point leaves
   a gap, so it does not move the date; the next `--incremental` run fills the gap.
+- The web app's worker runs a full sync of each catalog product once a day (`docs/web-app.md`).
+  The database therefore changes daily: evaluate against a snapshot, not the live database. Do
+  not run `darkwatch-kb sync` at the same time as the worker. If both write the same new CVE,
+  one of them fails and has to run again.
+- A product counts as checked only after a complete sync or a snapshot that covers it. Until
+  then, reports list it under **Not checked**.
 - Every run is recorded. A failed run is marked `failed` with its error, keeps
   what it already committed, and can safely be re-run.
 - The API key goes in the `apiKey` header. It never appears in URLs or logs.
@@ -170,6 +176,9 @@ darkwatch-kb import snapshots/2026-03-14   # into a fresh, migrated database
 - The snapshot ID comes from the content (`nvd-` plus a hash of every CVE ID
   and record hash). The same data always gives the same ID and the same file
   bytes.
+- The manifest lists the catalog products it covers in `products`. A few CVEs of other
+  products are always there too, because NVD names several products in one CVE. A product
+  that is not listed is reported as not checked. A snapshot without the list covers nothing.
 - The manifest records `data_as_of`, the date NVD was read: the oldest successful
   sync among the exported products. Reports print this date.
 - Import checks the file's SHA-256 against the manifest, refuses a non-empty
@@ -186,6 +195,8 @@ day should be committed or archived along with the ground truth.
 ```python
 class VulnKnowledgeSource(Protocol):
     snapshot_id: str
+    as_of: datetime | None  # when NVD was read
+    covered: frozenset[tuple[str, str]]  # the products whose CVEs were all read
 
     def cves_for_product(self, vendor: str, product: str) -> list[KbCveRecord]: ...
     def get_cve(self, cve_id: str) -> KbCveRecord | None: ...

@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from darkwatch.kb.catalog import CatalogProduct
 from darkwatch.kb.cve_program import NOT_ANALYSED
 from darkwatch.kb.models import KbCpeMatch, KbCve, KbSyncRun
-from darkwatch.kb.nvd_client import NvdClient
+from darkwatch.kb.nvd_client import NvdClient, NvdError
 from darkwatch.kb.runs import resume_point
 from darkwatch.kb.store import write_cve
 
@@ -35,6 +35,7 @@ log = logging.getLogger(__name__)
 SOURCE = "nvd-cve-api-2.0"
 OVERLAP = timedelta(days=1)
 COMMIT_EVERY = 200
+MAX_REREADS = 20  # while a scan may be waiting: two minutes without an API key
 
 
 @dataclass(frozen=True)
@@ -62,7 +63,11 @@ def _stored_cves(session: Session, products: Iterable[CatalogProduct]) -> set[st
 
 
 def _fetch(
-    session: Session, client: NvdClient, products: list[CatalogProduct], since: datetime | None
+    session: Session,
+    client: NvdClient,
+    products: list[CatalogProduct],
+    since: datetime | None,
+    max_rereads: int | None,
 ) -> Iterator[dict[str, Any]]:
     returned: set[str] = set()
     for product in products:
@@ -72,9 +77,12 @@ def _fetch(
                 returned.add(raw["id"])
                 yield raw
     if since is None:
-        for cve_id in sorted(_stored_cves(session, products) - returned):
+        missing = sorted(_stored_cves(session, products) - returned)
+        for cve_id in missing[:max_rereads]:
             log.info("re-reading %s, which NVD no longer lists for these products", cve_id)
             yield from client.iter_cves(cve_id=cve_id)
+        if max_rereads is not None and len(missing) > max_rereads:
+            raise NvdError(f"NVD no longer lists {len(missing)} stored CVEs, too many for one run")
 
 
 def sync_products(
@@ -84,8 +92,13 @@ def sync_products(
     *,
     since: datetime | None = None,
     incremental: bool = False,
+    max_rereads: int | None = None,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> SyncSummary:
+    """`max_rereads`: re-read at most this many stored CVEs that vanished from NVD's answer.
+    Each costs a request, so a wrong answer could keep a caller busy for an hour. If there
+    are more, the run fails but keeps its work, and the next run continues.
+    """
     products = list(products)
     keys = [p.key for p in products]
 
@@ -114,14 +127,18 @@ def sync_products(
     try:
         with sessions() as session:
             pending = 0
-            for raw in _fetch(session, client, products, since):
-                seen += 1
-                if write_cve(session, raw, run_id, now()):
-                    written += 1
-                    pending += 1
-                if pending >= COMMIT_EVERY:
-                    session.commit()
-                    pending = 0
+            try:
+                for raw in _fetch(session, client, products, since, max_rereads):
+                    seen += 1
+                    if write_cve(session, raw, run_id, now()):
+                        written += 1
+                        pending += 1
+                    if pending >= COMMIT_EVERY:
+                        session.commit()
+                        pending = 0
+            except NvdError:
+                session.commit()  # raised between two CVEs, so what is written is whole
+                raise
             session.commit()
         status, error = "succeeded", ""
     except Exception as exc:

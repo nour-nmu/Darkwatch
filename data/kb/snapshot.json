@@ -7,5 +7,14 @@
     1
   ],
   "data_file": "snapshot.jsonl.gz",
-  "data_as_of": "2026-12-25T22:17:18.476090+00:00"
+  "data_as_of": "2026-12-25T22:17:18.476090+00:00",
+  "products": [
+    "apache_http_server",
+    "nginx",
+    "php",
+    "joomla",
+    "wordpress",
+    "jquery",
+    "openssl"
+  ]
 }

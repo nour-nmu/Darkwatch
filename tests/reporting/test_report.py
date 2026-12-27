@@ -22,8 +22,10 @@ from darkwatch.pipeline import run_pipeline
 from darkwatch.reporting import PdfUnavailableError, build_report, render_html, render_pdf
 from darkwatch.reporting.__main__ import main
 from darkwatch.reporting.render import BANDS, COVERAGE_REASONS
+from tests.matching.conftest import all_raw_fixtures
 
 DEMO = Path(__file__).resolve().parents[2] / "demo"
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 
 
 @pytest.fixture
@@ -114,7 +116,7 @@ def test_no_candidates_never_reads_as_safe(
     ingest = IngestResult(report=sample_ingest.report)
     result = run_pipeline(ingest, fixture_kb)
     html = render_html(build_report(result, fixture_kb, demo_context("example.com")))
-    assert "No CVE matched the technologies that could be checked" in html
+    assert "No CVE could be checked" in html
 
 
 def test_every_coverage_reason_has_a_sentence() -> None:
@@ -245,8 +247,13 @@ def test_uncompared_cves_are_shown(
     sample_ingest: IngestResult, fixture_kb: InMemoryKbSource
 ) -> None:
     result = run_pipeline(sample_ingest, fixture_kb)
-    result.match.results[0].undecidable_cves.append("CVE-2000-0001")
-    html = render_html(build_report(result, fixture_kb, demo_context("example.com")))
+    before = build_report(result, fixture_kb, demo_context("example.com")).technologies_checked
+    [php] = [r for r in result.match.results if r.observation.technology == "PHP"]
+    php.undecidable_cves.append("CVE-2000-0001")
+    report = build_report(result, fixture_kb, demo_context("example.com"))
+    assert "PHP" not in {t.technology for t in report.checked_without_match}
+    assert report.technologies_checked == before  # compared, only not with every CVE
+    html = render_html(report)
     assert "could not be compared" in html
     assert "CVE-2000-0001" in html
 
@@ -278,3 +285,68 @@ def test_product_without_nvd_data_is_not_reported_as_checked(
     assert "Every technology the scan detected" not in html
     assert "does not cover this product" in html
     assert "no matching CVE in our NVD data: PHP 8.1.2." in html
+
+
+@pytest.mark.parametrize(
+    ("detected", "message"),
+    [
+        (False, "did not detect any technology"),
+        (True, "none of them could be compared"),
+    ],
+)
+def test_a_scan_that_compared_nothing_does_not_look_clean(
+    sample_ingest: IngestResult, fixture_kb: InMemoryKbSource, detected: bool, message: str
+) -> None:
+    vers = sample_ingest.report
+    empty = replace(
+        sample_ingest,
+        report=vers if detected else vers.model_copy(update={"technologies": []}),
+        observations=[],
+        coverage=sample_ingest.coverage if detected else [],
+        scanner_leads=[],
+    )
+    report = build_report(run_pipeline(empty, fixture_kb), fixture_kb, demo_context("example.com"))
+    assert report.technologies_checked == 0
+    html = " ".join(render_html(report).split())
+    assert message in html
+    assert "This is not a clean result" in html
+    assert "Every technology the scan detected" not in html
+    assert "No CVE matched" not in html
+
+
+@pytest.mark.parametrize("waf", [True, False])
+def test_a_firewall_is_mentioned(
+    sample_ingest: IngestResult, fixture_kb: InMemoryKbSource, waf: bool
+) -> None:
+    vers = sample_ingest.report.model_copy(update={"waf_detected": waf})
+    ingest = replace(sample_ingest, report=vers)
+    report = build_report(run_pipeline(ingest, fixture_kb), fixture_kb, demo_context("example.com"))
+    assert report.scan.waf_detected is waf
+    assert ("firewall or CDN" in render_html(report)) is waf
+
+
+def test_openssl_is_not_checked_with_the_demo_data(tmp_path: Path) -> None:
+    """The demo data has a few OpenSSL CVEs by chance, not all of them."""
+    scan = json.loads((FIXTURES / "vers/sample-output.json").read_text("utf-8"))
+    path = tmp_path / "scan.json"
+    path.write_text(json.dumps(scan), "utf-8")
+    args = [str(path), "--host", scan["host"], "--snapshot", str(DEMO / "kb")]
+    assert main([*args, "--out", str(tmp_path / "out"), "--format", "json"]) == 0
+    text = (tmp_path / "out/scan.json").read_text("utf-8")
+    report = AssessmentReport.model_validate_json(text)
+    reasons = {c.technology: c.reason for c in report.coverage}
+    assert reasons["OpenSSL"] == "not_in_knowledge_base"
+    assert "OpenSSL" not in {t.technology for t in report.checked_without_match}
+
+
+def test_stray_cves_do_not_make_a_product_count_as_checked(sample_ingest: IngestResult) -> None:
+    """Without coverage, a CVE that was ruled out or not comparable is no sign of a check."""
+    kb = InMemoryKbSource(all_raw_fixtures())
+    php = next(o for o in sample_ingest.observations if o.technology == "PHP")
+    ingest = replace(sample_ingest, observations=[php], coverage=[], scanner_leads=[])
+    result = run_pipeline(ingest, kb)
+    result.match.results[0].undecidable_cves.append("CVE-2000-0001")
+    report = build_report(result, kb, demo_context("example.com"))
+    assert report.not_compared
+    assert report.technologies_checked == 0
+    assert "No CVE could be checked" in render_html(report)

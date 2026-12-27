@@ -41,6 +41,9 @@ CVEs whose NVD version could not be compared with the observed one are listed to
 The report prints when the data was read from NVD, not when the snapshot was
 exported.
 
+If nothing could be compared, the summary says that no CVE could be checked, not that none
+matched. The report also says when a firewall or CDN answered, because it can hide software.
+
 Ruled-out, Unknown and unchecked items are always shown, so a short list of
 findings cannot be mistaken for a clean result.
 

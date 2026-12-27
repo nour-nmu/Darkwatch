@@ -27,7 +27,7 @@ export function Progress({ scan, stages }: { scan: ScanDetail; stages: Meta["sta
           );
         })}
       </ol>
-      {scan.status === "queued" && <p className="muted">Waiting for the worker to start.</p>}
+      {scan.status === "queued" && <p className="muted">Waiting for the worker.</p>}
       {scan.technologies && scan.technologies.length > 0 && (
         <section>
           <h2>Technologies found</h2>
