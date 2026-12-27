@@ -102,6 +102,38 @@ seconds. An incremental run right after took 32 seconds and found 0 changes.
 | jQuery | jquery:jquery 11 |
 | OpenSSL | openssl:openssl 322 |
 
+## CVEs that NVD has not analysed
+
+NVD publishes many recent CVEs without product data, so a match on NVD alone never finds
+them. The publisher's own CVE record (github.com/CVEProject/cvelistV5) usually names the
+product and the versions. `kb/cve_program.py` rewrites such a record in NVD's form:
+
+- **NVD wins.** Once NVD has analysed a CVE, its record replaces ours at the next lookup of
+  the product. These records have the status `Not analysed by NVD`, and CAVIE lists that as
+  missing evidence.
+- **Only exact statements are used.** A version text that cannot be read exactly is left out,
+  and so is "all versions".
+- **Product names** are translated by `data/cve_program/products.tsv`. It was learned from
+  the CVEs that both sides describe: a publisher's name counts as an NVD product when at
+  least 80% of its CVEs are filed there.
+
+| Check on 2026-12-27 | Result |
+| --- | --- |
+| Product names, learned from older CVEs and tested on those of the last year | 3,147 right, 37 wrong, 1,348 not translated |
+| Affected versions compared with NVD's, on a sample | precision 0.94, recall 0.90 |
+| CVEs added for the products Vers can name | 3,197 |
+
+`data/cve_program` holds the records up to the day in `until.txt`. After that a scan reads the
+CVE Program's daily file of changes, for at most 120 days. To build the files again (about 10
+minutes, for example after Vers learns new products):
+
+```bash
+python scripts/build_cve_program.py --vers ../vers --day 2026-12-26
+```
+
+For an evaluation that must use NVD data only, use a snapshot from a database where
+`darkwatch init` did not run.
+
 ## The product catalog (open decision D4)
 
 `src/darkwatch/kb/catalog.py` lists the 7 proposed MVP products and **every**
@@ -180,8 +212,8 @@ the URL, 120-day window splitting, and the rate limiter.
 
 ## Known limits
 
-- NVD has delays and gaps. Recent CVEs can sit in "Awaiting Analysis" with no
-  configurations, so they can't be matched. Reports must print the KB
+- NVD has delays and gaps. The CVE Program's records fill many of them, but not those whose
+  publisher names no product, or no version that can be read exactly. Reports print the KB
   snapshot ID and date.
 - CVSS v4.0 and v3.x can both be present. Choosing which one to use for
   scoring is a Phase 5 decision.

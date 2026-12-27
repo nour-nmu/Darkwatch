@@ -11,6 +11,7 @@ Adobe GoLive	adobe	golive
 Adobe RoboHelp	adobe	robohelp
 Akamai	akamai	akamai
 Akka HTTP	lightbend	akka_http
+Alertmanager	prometheus	alertmanager
 All in One SEO	aioseo	all_in_one_seo
 Amazon CloudFront	amazon	cloudfront
 Angular	google	angular
@@ -137,6 +138,8 @@ HCL Digital Experience	ibm	websphere_portal
 HCL Domino	ibm	lotus_domino
 HHVM	facebook	hhvm
 Handlebars	handlebarsjs	handlebars
+HashiCorp Consul	hashicorp	consul
+HashiCorp Vault	hashicorp	vault
 Hasura	hasura	graphql_engine
 Highcharts	highcharts	highcharts
 IBM DataPower	ibm	datapower_gateway
@@ -146,15 +149,18 @@ IIS	microsoft	internet_information_services
 ImpressCMS	impresscms	impresscms
 ImpressPages	impresspages	impresspages_cms
 Indexhibit	indexhibit	indexhibit
+InfluxDB	influxdata	influxdb
 InstantCMS	instantcms	instantcms
 J2Store	j2store	j2store
 JBoss Web	redhat	jbossweb
 JSZip	jszip_project	jszip
 Java	oracle	java
 Jekyll	jekyllrb	jekyll
+Jellyfin	jellyfin	jellyfin
 Jenkins	jenkins	jenkins
 Jetty	eclipse	jetty
 Joomla	joomla	joomla
+Jupyter Server	jupyter	jupyter_server
 Kentico CMS	kentico	kentico_cms
 Keycloak	redhat	keycloak
 Kibana	elastic	kibana
@@ -216,6 +222,7 @@ MySQL	oracle	mysql
 Nagios	nagios	nagios
 NamelessMC	namelessmc	nameless
 Nelio Testing	neliosoftware	nelio_ab_testing
+Neo4j	neo4j	neo4j
 Netlify	netlify	netlify
 Next.js	vercel	next.js
 NextGEN Gallery	imagely	nextgen_gallery
@@ -238,6 +245,7 @@ OpenCart	opencart	opencart
 OpenCms	alkacon	opencms
 OpenResty	openresty	openresty
 OpenSSL	openssl	openssl
+OpenSearch	amazon	opensearch
 OpenX	openx	openx
 Optimizely Content Management	episerver	episerver
 Oracle Application Server	oracle	application_server
@@ -303,6 +311,7 @@ Sitepark IES	sitepark	information_enterprise_server
 Socket.io	socket	socket.io
 Solidus	nebulab	solidus
 SonarQube	sonarsource	sonarqube
+Sonarr	sonarr	sonarr
 Sonatype Nexus	sonatype	nexus_repository_manager
 Spring	vmware	spring_framework
 SquirrelMail	squirrelmail	squirrelmail
@@ -324,13 +333,16 @@ Tengine	alibaba	tengine
 ThinkPHP	thinkphp	thinkphp
 TinyMCE	tiny	tinymce
 Tomcat	apache	tomcat
+Tornado	tornadoweb	tornado
 Traefik	traefik	traefik
 Umbraco	umbraco	umbraco_cms
 Underscore.js	underscorejs	underscore
 Undertow	redhat	undertow
 Uvicorn	encode	uvicorn
 Varnish	varnish_cache_project	varnish_cache
+Verdaccio	verdaccio	verdaccio
 VideoJS	videojs	video.js
+Vikunja	vikunja	vikunja
 Vite	vitejs	vite
 Vtiger	vtiger	vtiger_crm
 Vue.js	vuejs	vue
@@ -364,6 +376,7 @@ mod_perl	apache	mod_perl
 mod_python	apache	mod_python
 mod_ssl	modssl	mod_ssl
 mod_wsgi	modwsgi	mod_wsgi
+n8n	n8n	n8n
 ownCloud	owncloud	owncloud
 phpBB	phpbb	phpbb
 phpCMS	phpcms	phpcms

@@ -36,6 +36,7 @@ from darkwatch.kb.catalog import MVP_CATALOG
 from darkwatch.kb.cve_program import Converter, name_key
 from darkwatch.kb.cve_program_sync import RELEASES
 from darkwatch.kb.nvd_client import NvdClient
+from darkwatch.matching.normalize import product_aliases
 
 Key = tuple[str, str]
 # Desktop programs that a website scan never finds, and that share one publisher record.
@@ -62,6 +63,9 @@ def wanted_products(vers: Path) -> dict[str, set[str]]:
             found[f"{vendor}:{product}"].add(name)
     for name, vendor, product in BUILT_IN.findall((vers / "vers").read_text(encoding="utf-8")):
         found[f"{vendor}:{product}"].add(name)
+    for (vendor, product), others in product_aliases().items():
+        for pair in others:
+            found[":".join(pair)].update(found[f"{vendor}:{product}"])
     for item in MVP_CATALOG:
         for vendor, product in item.nvd_products:
             found[f"{vendor}:{product}"].update(item.vers_names)
@@ -140,15 +144,29 @@ def learn(cves: Iterable[Cve], wanted: dict[str, set[str]]) -> dict[Key, tuple[s
 
 
 def check(cves: list[Cve], wanted: dict[str, set[str]], day: date) -> None:
+    """Learn from the older CVEs, then see how often the names are right for the newest ones.
+
+    The names of one product count as the same answer, because a match uses all of them.
+    """
+    first = {
+        ":".join(other): ":".join(name)
+        for name, others in product_aliases().items()
+        for other in others
+    }
+
+    def same(pairs: Iterable[str]) -> set[str]:
+        return {first.get(p, p) for p in pairs}
+
     split = (day - timedelta(days=HOLD_OUT_DAYS)).isoformat()
     products = learn((c for c in cves if c.published < split), wanted)
     right = wrong = missed = 0
     for cve in cves:
         if cve.nvd and cve.published >= split:
-            got = {p for key in cve.keys for p in products.get(key, ())}
-            right += len(got & cve.nvd)
-            wrong += len(got - cve.nvd)
-            missed += len((cve.nvd & wanted.keys()) - got)
+            got = same(p for key in cve.keys for p in products.get(key, ()))
+            stated = same(cve.nvd)
+            right += len(got & stated)
+            wrong += len(got - stated)
+            missed += len(same(cve.nvd & wanted.keys()) - got)
     print(f"check on CVEs since {split}: {right} products right, {wrong} wrong, {missed} missed")
 
 

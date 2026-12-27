@@ -57,12 +57,29 @@ press **Add website**. The scan sends real traffic to it.
   `_darkwatch.<host>`, and press **Check the code**. The proof is checked again when it is
   older than 7 days, and covers exactly that host, not its subdomains.
 
+## Read the results
+
+- **What to fix first** lists, for each technology with findings, the update that removes the
+  most of them. Every version it names comes from the CVE records, and is checked against all
+  CVEs of the product, because an update can be affected by other ones.
+- **I know the version:** some software shows its version to nobody. Next to such a technology
+  you can enter the version, or add software that the scan cannot see, such as MySQL. Dark
+  Watch checks it at once without contacting the website. It counts as the owner's word: it is
+  marked as such, has medium confidence, and never replaces an exact version that was seen.
+- **Check CVEs again** repeats the assessment with today's CVE data and the stored
+  technologies. Nothing is sent to the website.
+- **Since the last scan** names new findings, findings that are gone, and changed versions. A
+  finding can also go because the website now hides a version, so it does not prove a fix.
+
+From the command line: `scan.cmd shop.lab.local --known "MySQL=8.0.30"`.
+
 ## How it works
 
 ```
 browser -> app -> PostgreSQL <- worker -> scanner -> website
                                   |
-                                  +-> NVD API (products that are not in the snapshot)
+                                  +-> NVD API (products that are new or older than 7 days)
+                                  +-> CVE Program (one file for each day since the last scan)
 ```
 
 | Part | Code | Job |
@@ -72,10 +89,15 @@ browser -> app -> PostgreSQL <- worker -> scanner -> website
 | scanner | `darkwatch/scanner/service.py`, `docker/scanner/` | runs Vers; no database access |
 | PostgreSQL | `platform/models.py`, `kb/models.py` | websites, scans, CVE data, and the scan queue |
 
-- **CVE data:** the first start loads `data/kb`, a snapshot of 3,015 CVEs for the 7 catalog
-  products. Other products that Vers can name are looked up at NVD during the scan, at most 5
-  per scan, and kept for 7 days. If that fails, the technology is listed under **Not
-  checked**. An `NVD_API_KEY` in `.env` makes lookups faster.
+- **CVE data from NVD:** the first start loads `data/kb`, a snapshot of 3,015 CVEs for the 7
+  catalog products. Other products that Vers can name are looked up during the scan, at most 25
+  per scan. Everything a scan needs is read again when it is older than 7 days. If a lookup
+  fails, the technology is listed under **Not checked**. An `NVD_API_KEY` in `.env` makes
+  lookups faster.
+- **CVE data from the CVE Program:** NVD publishes many recent CVEs without saying which
+  product they affect. For those, `data/cve_program` holds the product and versions that the
+  publisher of the CVE stated. NVD's own analysis replaces it as soon as there is one, and the
+  evidence of each finding says which of the two was used. See `docs/knowledge-base.md`.
 - **The scanner's firewall:** it cannot connect to private networks, this computer or cloud
   metadata addresses, whatever a page or DNS name points to. It then gives up root. If the
   firewall cannot be set, the scanner does not start.

@@ -47,11 +47,13 @@ class OnDemandResult:
     warnings: list[str] = field(default_factory=list)
 
 
-def _product(obs: TechnologyObservation, vendor: str, product: str) -> CatalogProduct:
+def _product(obs: TechnologyObservation, names: tuple[tuple[str, str], ...]) -> CatalogProduct:
+    vendor, product = names[0]
     return CatalogProduct(
-        key=f"{_PREFIX}{vendor}:{product}",
+        # The number of names is part of the key: a new name means reading again.
+        key=f"{_PREFIX}{vendor}:{product}" + (f"+{len(names) - 1}" if len(names) > 1 else ""),
         display_name=obs.technology,
-        nvd_products=((vendor, product),),
+        nvd_products=names,
         vers_names=(obs.technology,),
         vers_cpe=(vendor, product),
     )
@@ -75,7 +77,7 @@ def fetch_missing_products(
         if mapping.catalog_key:
             wanted[mapping.catalog_key] = get_product(mapping.catalog_key)
         elif mapping.confidence == "vers_map":
-            product = _product(obs, *mapping.nvd_products[0])
+            product = _product(obs, mapping.nvd_products)
             wanted[product.key] = product
 
     result = OnDemandResult()
@@ -90,9 +92,11 @@ def fetch_missing_products(
         if read_at is None or now - read_at > MAX_AGE:
             due.append(product)
 
+    due.sort(key=lambda product: product.key in known)  # what was never read comes first
+
     for product in due[MAX_PRODUCTS:]:
         result.warnings.append(
-            f"{product.display_name}: not looked up, a scan looks up {MAX_PRODUCTS} new "
+            f"{product.display_name}: not looked up, a scan looks up {MAX_PRODUCTS} "
             "products at most. Scan again to continue."
         )
     if not due:

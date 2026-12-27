@@ -16,7 +16,7 @@ from darkwatch.kb.snapshot import SnapshotManifest
 from darkwatch.kb.source import InMemoryKbSource
 from darkwatch.matching.__main__ import main
 from darkwatch.matching.matcher import MATCHER_VERSION, match_observations
-from darkwatch.matching.normalize import ProductNormalizer
+from darkwatch.matching.normalize import ProductNormalizer, product_aliases
 
 from .conftest import SAMPLE_REPORT, all_raw_fixtures
 
@@ -220,3 +220,13 @@ def test_cli_unreachable_database_is_one_line(capsys: pytest.CaptureFixture[str]
 
 def test_cli_missing_report(tmp_path: Path) -> None:
     assert main([str(tmp_path / "nope.json"), "--host", "x", "--snapshot", str(tmp_path)]) == 2
+
+
+def test_other_nvd_names_of_a_product_are_used() -> None:
+    aliases = product_aliases()
+    assert ("angular", "angular") in aliases["google", "angular"]
+    assert ("ruby-lang", "ruby") in aliases["ruby", "ruby"]
+    # A name belongs to one product only, or CVEs would be counted for the wrong one.
+    names = [pair for others in aliases.values() for pair in others]
+    assert len(names) == len(set(names))
+    assert not set(names) & aliases.keys()

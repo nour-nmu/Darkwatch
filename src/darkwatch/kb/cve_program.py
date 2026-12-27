@@ -12,8 +12,8 @@ report show. Two rules keep it honest:
 - Only version statements that can be read exactly are used. The others are left out,
   because a wrong range is worse than a missing one.
 
-The publisher's product name is translated by `cna-products.tsv`, which was learned from
-the CVEs that have both descriptions (see scripts/build_cve_program.py).
+The publisher's product name is translated by `data/cve_program/products.tsv`, which was
+learned from the CVEs that have both descriptions (see scripts/build_cve_program.py).
 """
 
 from __future__ import annotations

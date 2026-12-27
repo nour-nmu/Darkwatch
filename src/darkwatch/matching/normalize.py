@@ -5,7 +5,8 @@ Lookup order (EASM plan 6.2):
 1. Vers's CPE vendor:product is a curated catalog alias -> all NVD names of that
    product, confidence "curated".
 2. Vers's technology name is a curated catalog name -> same, "curated".
-3. Otherwise Vers's own CPE vendor:product, unreviewed -> confidence "vers_map".
+3. Otherwise Vers's own CPE vendor:product, with the other names NVD uses for the same
+   product (data/product-aliases.tsv) -> confidence "vers_map".
 4. No vendor/product at all -> "none" (the technology cannot be matched).
 
 Only "curated" mappings may support "Applicable with strong evidence" later.
@@ -19,11 +20,15 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
 
 from darkwatch.contracts.common import ProductMapping
 from darkwatch.contracts.observation import TechnologyObservation
 from darkwatch.kb.catalog import MVP_CATALOG, CatalogProduct
 from darkwatch.matching.version import version_span
+
+ALIASES = Path("data/product-aliases.tsv")
 
 
 @dataclass(frozen=True)
@@ -44,6 +49,18 @@ def matchable_versions(obs: TechnologyObservation) -> tuple[str, str | None] | N
     if obs.cpe.reason == "range_not_exact" and obs.version_range:
         return version_span(obs.version_range)
     return None
+
+
+@cache
+def product_aliases(path: Path = ALIASES) -> dict[tuple[str, str], tuple[tuple[str, str], ...]]:
+    """Vers's vendor:product -> the other names under which NVD files the product."""
+    aliases = {}
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line and not line.startswith("#"):
+                first, *others = (tuple(name.split(":", 1)) for name in line.split("\t"))
+                aliases[first[0], first[1]] = tuple((v, p) for v, p in others)
+    return aliases
 
 
 def _norm(text: str) -> str:
@@ -80,9 +97,10 @@ class ProductNormalizer:
                     f"catalog product {hit.key!r}",
                 )
         if vendor and product:
+            others = product_aliases().get((vendor, product), ()) if use_aliases else ()
             return MappedProduct(
                 "vers_map",
-                ((vendor, product),),
+                ((vendor, product), *others),
                 None,
                 "Vers CPE mapping, not reviewed" if use_aliases else "aliases disabled",
             )
