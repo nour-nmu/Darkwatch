@@ -94,6 +94,11 @@ running app.
 - A hidden Moodle version (3.5 and later) is found by comparing public files with every release.
   A build made between two releases can look like the next release, so confirm the version with
   the site's administrator.
+- A website that redirects to another host (often `example.com` to `www.example.com`) is not
+  followed there, because permission covers one host. The results name the other address: add it
+  as its own website.
+- Libraries inside one bundled script (React, React Router, Lenis and others) are recognized by
+  marks they leave in it. Some leave no version, and React Router 6 leaves only "6".
 - Everything is judged from outside, by version. A finding is not a proven vulnerability, and
   CAVIE's accuracy has not been measured.
 - **Our priority** is provisional: its formula is under review. Server criticality and

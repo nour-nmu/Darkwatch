@@ -19,6 +19,7 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
   // Zeros would look like good news when no version could be read at all.
   const nothingChecked =
     report.items.length === 0 && (report.checked_without_match ?? []).length === 0;
+  const elsewhere = redirectedTo(scan.warnings);
   const tab = chosenTab ?? (nothingChecked ? "technologies" : "findings");
   const tabs = [
     ["findings", "Findings", findings.length],
@@ -43,6 +44,16 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
         </section>
       ) : (
         <Summary scan={scan} />
+      )}
+      {elsewhere && (
+        <section className="notice panel">
+          <h2>This address sends visitors to another one</h2>
+          <p>
+            The website itself is at <strong>{elsewhere}</strong>. That is another host, so it was not
+            scanned, and these results are incomplete. If you have permission for it too, add that
+            address as a website and scan it.
+          </p>
+        </section>
       )}
       {scan.warnings.length > 0 && (
         <details className="warnings">
@@ -141,6 +152,14 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
         ))}
     </>
   );
+}
+
+/** The address on another host that the website redirects to, which Vers names in a warning. */
+function redirectedTo(warnings: string[]): string | undefined {
+  const address = warnings
+    .map((w) => /^Target redirects to another host: (\S+)/.exec(w)?.[1])
+    .find(Boolean);
+  return address && URL.canParse(address) ? new URL(address).origin : undefined;
 }
 
 function Summary({ scan }: { scan: ScanDetail }) {
