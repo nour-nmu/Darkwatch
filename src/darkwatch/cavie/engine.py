@@ -36,6 +36,7 @@ from darkwatch.contracts import (
 from darkwatch.contracts.applicability import AbstentionReason, EvidenceKind, EvidenceRole
 from darkwatch.contracts.common import cpe23_components, cpe23_qualifiers, cpe23_unescape
 from darkwatch.ingest import IngestResult, ScannerLead
+from darkwatch.kb.cve_program import NOT_ANALYSED
 from darkwatch.kb.source import KbCveRecord, VulnKnowledgeSource
 from darkwatch.matching.matcher import MatchRun
 from darkwatch.matching.normalize import ProductNormalizer
@@ -86,23 +87,27 @@ def _range_text(c: CandidateMatch) -> str:
     return " and ".join(parts)
 
 
+def _nvd_analysed(ctx: _Context) -> bool:
+    return ctx.record is None or ctx.record.vuln_status != NOT_ANALYSED
+
+
 # --- evidence rules ---------------------------------------------------------
 
 
 def rule_version_range(ctx: _Context, out: _Collector) -> None:
     """CAVIE-VER-01 / CAVIE-VER-02."""
     span, version = ctx.observation.version_range, ctx.observation.version
-    observed = (
-        f"Every version in the observed range {span}" if span else f"Observed version {version}"
-    )
+    how = "Stated" if ctx.observation.stated_by_owner else "Observed"
+    observed = f"Every version in the observed range {span}" if span else f"{how} version {version}"
     rng = _range_text(ctx.candidate)
     if rng:
+        source = "the NVD range" if _nvd_analysed(ctx) else "the range its publisher gives"
         out.facts.add("version_in_range")
         out.add(
             "CAVIE-VER-01",
             "supporting",
             "version_match",
-            f"{observed} is inside the NVD range ({rng}).",
+            f"{observed} is inside {source} ({rng}).",
         )
     else:
         out.facts.add("version_unbounded")
@@ -125,6 +130,13 @@ def rule_version_confidence(ctx: _Context, out: _Collector) -> None:
             "supporting",
             "version_match",
             "Vers reports the version with high confidence.",
+        )
+    elif ctx.observation.stated_by_owner:
+        out.add(
+            "CAVIE-VER-03",
+            "missing",
+            "version_match",
+            "The owner stated this version. It was not seen from outside.",
         )
     else:
         out.add(
@@ -361,6 +373,14 @@ def rule_nvd_status(ctx: _Context, out: _Collector) -> None:
     if ctx.record is not None and ctx.record.vuln_status.casefold() == "rejected":
         out.facts.add("kb_rejected")
         out.add("CAVIE-KB-01", "contradictory", "nvd_status", "NVD has rejected this CVE record.")
+    elif not _nvd_analysed(ctx):
+        out.add(
+            "CAVIE-KB-01",
+            "missing",
+            "nvd_status",
+            "NVD has not analysed this CVE. The product and the versions come from the "
+            "publisher's own CVE record.",
+        )
 
 
 EVIDENCE_RULES = (

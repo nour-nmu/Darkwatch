@@ -1,10 +1,11 @@
-"""Fetch CVE data for a product outside the catalog, at the moment a scan finds it.
+"""Fetch CVE data for the products a scan found, at the moment it finds them.
 
-The catalog holds the products synced in advance. When a scan detects another one
+The catalog holds the products loaded in advance. When a scan detects another one
 that has a CPE, its CVEs are read live from the NVD API with the same sync job and
-kept, so the next scan does not ask again until the data is a week old.
+kept, so the next scan does not ask again until the data is a week old. A detected
+catalog product is read again after the same time.
 
-These products keep the "vers_map" mapping: nobody reviewed the product name, so
+Products outside the catalog keep the "vers_map" mapping: nobody reviewed the product name, so
 NVD may file some of its CVEs under a name we do not know. A lookup that fails or
 finds nothing therefore stays on the "not checked" list.
 """
@@ -22,7 +23,7 @@ import httpx
 from sqlalchemy.orm import Session, sessionmaker
 
 from darkwatch.contracts import TechnologyObservation
-from darkwatch.kb.catalog import CatalogProduct
+from darkwatch.kb.catalog import CatalogProduct, get_product
 from darkwatch.kb.nvd_client import NvdClient, NvdError
 from darkwatch.kb.runs import complete_until
 from darkwatch.kb.sync import sync_products
@@ -69,13 +70,18 @@ def fetch_missing_products(
     wanted: dict[str, CatalogProduct] = {}
     for obs in observations:
         mapping = normalizer.map(obs)
-        if matchable_versions(obs) and mapping.confidence == "vers_map":
+        if not matchable_versions(obs):
+            continue
+        if mapping.catalog_key:
+            wanted[mapping.catalog_key] = get_product(mapping.catalog_key)
+        elif mapping.confidence == "vers_map":
             product = _product(obs, *mapping.nvd_products[0])
             wanted[product.key] = product
 
     result = OnDemandResult()
     with sessions() as session:
-        known = complete_until(session, snapshots=False)
+        # The snapshot holds the catalog products only, so its date counts for them.
+        known = complete_until(session, snapshots=True)
     due = []
     for key, product in wanted.items():
         read_at = known.get(key)

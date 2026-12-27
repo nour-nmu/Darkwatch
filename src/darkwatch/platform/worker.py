@@ -14,18 +14,20 @@ import json
 import logging
 import time
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
+import httpx
 from sqlalchemy import Engine, select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from darkwatch.config import nvd_settings
 from darkwatch.contracts import AssessmentReport
-from darkwatch.ingest import IngestError, ScanContext, ingest_report
+from darkwatch.ingest import IngestError, ScanContext, apply_known_versions, ingest_report
+from darkwatch.kb import cve_program_sync
 from darkwatch.kb.nvd_client import NvdClient
 from darkwatch.kb.on_demand import ClientFactory, fetch_missing_products
 from darkwatch.kb.source import LocalKbSource
@@ -33,7 +35,7 @@ from darkwatch.matching.normalize import ProductNormalizer
 from darkwatch.pipeline import run_pipeline
 from darkwatch.platform.models import Scan, Website
 from darkwatch.platform.scanner_client import ScannerClient, ScannerError
-from darkwatch.platform.service import owner_approved, verify_website
+from darkwatch.platform.service import known_versions, owner_approved, verify_website
 from darkwatch.reporting import build_report
 
 log = logging.getLogger(__name__)
@@ -96,10 +98,12 @@ class Worker:
         sessions: sessionmaker[Session],
         scanner: ScannerClient,
         nvd_client: ClientFactory = _live_client,
+        update_cve_program: Callable[[Session, httpx.Client], list[str]] = cve_program_sync.update,
     ) -> None:
         self._sessions = sessions
         self._scanner = scanner
         self._nvd_client = nvd_client
+        self._update_cve_program = update_cve_program
 
     def fail_interrupted(self) -> None:
         with self._sessions() as session:
@@ -174,26 +178,37 @@ class Worker:
             scan.stage = stage
             session.commit()
 
-        enter("permission")
-        note(self._check_permission(session, website))
+        earlier = session.get(Scan, scan.reuses_scan_id) if scan.reuses_scan_id else None
+        if earlier is not None and earlier.vers_report is not None:
+            enter("detect")
+            note("Nothing is sent to the website: the technologies of an earlier scan are used")
+            vers_report, warnings = earlier.vers_report, list(earlier.scanner_warnings)
+        else:
+            enter("permission")
+            note(self._check_permission(session, website))
 
-        enter("detect")
-        result = self._scanner.scan(
-            url=website.url,
-            host=website.host,
-            website_id=website.id,
-            verified_at=website.verified_at or website.authorized_at,
-            on_stage=note,
-        )
+            enter("detect")
+            result = self._scanner.scan(
+                url=website.url,
+                host=website.host,
+                website_id=website.id,
+                verified_at=website.verified_at or website.authorized_at,
+                on_stage=note,
+            )
+            vers_report, warnings = result.report, result.warnings
         context = ScanContext(scan.organization_id, website.id, scan.id, website.host)
-        ingest = ingest_report(json.dumps(result.report), context)
-        scan.vers_report = result.report
-        scan.warnings = [*result.warnings, *ingest.warnings]
+        ingest = apply_known_versions(
+            ingest_report(json.dumps(vers_report), context), known_versions(website), context
+        )
+        scan.vers_report, scan.scanner_warnings = vers_report, warnings
+        scan.warnings = [*warnings, *ingest.warnings]
         scan.technologies = [o.model_dump(mode="json") for o in ingest.observations]
         found, usable = len(ingest.observations), len(ingest.cve_ready)
         note(f"{found} technologies found, {usable} with a version that can be checked")
 
         enter("cve_data")
+        with httpx.Client(timeout=30) as http:
+            scan.warnings = [*scan.warnings, *self._update_cve_program(session, http)]
         fetched = fetch_missing_products(self._sessions, self._nvd_client, ingest.observations)
         scan.warnings = [*scan.warnings, *fetched.warnings]
         for vendor, product in sorted(fetched.available):

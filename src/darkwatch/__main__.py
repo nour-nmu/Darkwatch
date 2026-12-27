@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from darkwatch.config import load_dotenv
 from darkwatch.contracts import AssessmentReport
+from darkwatch.kb import cve_program_sync
 from darkwatch.kb.__main__ import alembic_config
 from darkwatch.kb.db import database_url, describe_error, make_engine, make_sessionmaker
 from darkwatch.kb.models import KbCve
@@ -46,6 +47,8 @@ def _init(sessions: sessionmaker[Session], seed: Path) -> int:
             print("loading the CVE data, this happens only once ...", flush=True)
             manifest = import_snapshot(session, seed)
             print(f"loaded {manifest.cve_count} CVEs")
+        if added := cve_program_sync.load_files(session, seed.parent / "cve_program"):
+            print(f"loaded {added} CVEs that NVD has not analysed, from the CVE Program")
     print("ready")
     return 0
 
@@ -100,6 +103,12 @@ def _follow(session: Session, scan: Scan) -> None:
 
 def _print_result(report: AssessmentReport, limit: int) -> None:
     exploited = {i.evaluation.cve_id for i in report.items if i.kev_added}
+    if report.upgrades:
+        print("\nWhat to fix first")
+    for number, advice in enumerate(report.upgrades, 1):
+        print(f"  {number}. {advice.technology} {advice.version}: {advice.findings} findings")
+        for o in advice.options:
+            print(f"       update to {o.version} or later: fixes {o.fixes} of {advice.findings}")
     findings = sorted(
         (i.finding for i in report.items if i.finding),
         key=lambda f: (f.cve_id in exploited, f.cvss.base_score if f.cvss else -1.0),
@@ -136,6 +145,9 @@ def _scan(sessions: sessionmaker[Session], args: argparse.Namespace) -> int:
                 f"  - or add a DNS TXT record {proof.dns_name}\n\n    {proof.token}"
             )
             return 1
+        for stated in args.known:
+            technology, _, version = stated.partition("=")
+            service.set_known_version(session, website, technology.strip(), version)
         if not worker_is_running(session):
             print("error: the worker is not running", file=sys.stderr)
             return 1
@@ -166,6 +178,13 @@ def main(argv: list[str] | None = None) -> int:
         "--i-have-permission",
         action="store_true",
         help="needed to add a public website: you are allowed to scan it",
+    )
+    p_scan.add_argument(
+        "--known",
+        action="append",
+        default=[],
+        metavar="TECHNOLOGY=VERSION",
+        help='a version the website hides, for example "Apache Tomcat=9.0.65" (repeatable)',
     )
     p_scan.add_argument("--limit", type=int, default=15, help="findings to print (default 15)")
     p_scan.add_argument("--html", type=Path, help="also write the full report to this file")

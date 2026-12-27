@@ -11,6 +11,7 @@ from darkwatch.ingest import ScanContext
 from darkwatch.kb.source import VulnKnowledgeSource
 from darkwatch.matching.matcher import MATCHER_VERSION
 from darkwatch.pipeline import PipelineResult
+from darkwatch.reporting.upgrades import upgrade_advice
 from darkwatch.scoring import FORMULA_VERSION
 
 
@@ -91,6 +92,7 @@ def build_report(
         engine_version=result.assessment.engine_version,
         formula_version=FORMULA_VERSION,
         items=tuple(items),
+        upgrades=upgrade_advice(result, kb),
         abstentions=tuple(result.assessment.abstentions),
         coverage=tuple([*result.ingest.coverage, *result.match.coverage]),
         checked_without_match=tuple(
