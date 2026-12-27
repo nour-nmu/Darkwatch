@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 from pathlib import Path
 
@@ -7,13 +8,16 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
+from darkwatch.kb.catalog import MVP_CATALOG, get_product
 from darkwatch.kb.models import KbSyncRun
 from darkwatch.kb.snapshot import (
     data_as_of,
     export_snapshot,
     import_snapshot,
     kb_fingerprint,
+    read_manifest,
 )
+from darkwatch.kb.source import LocalKbSource
 from darkwatch.kb.store import write_cve
 from tests.kb.conftest import ALL_FIXTURE_IDS, NOW, load_raw_cve, needs_db
 
@@ -93,3 +97,39 @@ def test_snapshot_keeps_the_date_nvd_was_read(
     with sessions() as s:
         import_snapshot(s, tmp_path)
         assert data_as_of(s) == synced
+        assert LocalKbSource(s).covered == {("openssl", "openssl")}
+
+
+def test_an_export_of_some_products_covers_only_those(
+    session: Session, run_id: int, tmp_path: Path
+) -> None:
+    session.get_one(KbSyncRun, run_id).scope = {"products": ["nginx", "openssl"]}
+    _fill(session, run_id)
+    assert export_snapshot(session, tmp_path).products == ["nginx", "openssl"]
+    some = [*get_product("nginx").nvd_products, ("joomla", "joomla")]
+    assert export_snapshot(session, tmp_path, some).products == ["nginx"]
+    assert export_snapshot(session, tmp_path, [("f5", "nginx")]).products == []
+
+
+def test_a_snapshot_without_a_product_list_covers_nothing(
+    sessions: sessionmaker[Session], run_id: int, tmp_path: Path
+) -> None:
+    with sessions() as s:
+        s.get_one(KbSyncRun, run_id).scope = {"products": ["openssl"]}
+        _fill(s, run_id)
+        export_snapshot(s, tmp_path)
+        _wipe(s)
+    path = tmp_path / "snapshot.json"
+    manifest = json.loads(path.read_text("utf-8"))
+    del manifest["products"]
+    path.write_text(json.dumps(manifest), "utf-8")
+    with sessions() as s:
+        import_snapshot(s, tmp_path)
+        assert LocalKbSource(s).covered == frozenset()
+
+
+def test_the_shipped_snapshots_say_what_they_cover() -> None:
+    root = Path(__file__).resolve().parents[2]
+    everything = {p.key for p in MVP_CATALOG}
+    assert set(read_manifest(root / "data/kb").products) == everything
+    assert set(read_manifest(root / "demo/kb").products) == {"apache_http_server", "nginx"}

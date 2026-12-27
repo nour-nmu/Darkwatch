@@ -86,11 +86,10 @@ def match_observations(
     kb: VulnKnowledgeSource,
     *,
     use_aliases: bool = True,
-    normalizer: ProductNormalizer | None = None,
     now: datetime | None = None,
 ) -> MatchRun:
     now = now or datetime.now(UTC)
-    normalizer = normalizer or ProductNormalizer()
+    normalizer = ProductNormalizer()
     run = MatchRun(kb.snapshot_id, use_aliases)
 
     for obs in observations:
@@ -115,7 +114,7 @@ def match_observations(
         for vendor, product in mapping.nvd_products:
             for record in kb.cves_for_product(vendor, product):
                 records[record.cve_id] = record
-        if not records or not normalizer.is_synced(mapping):
+        if not records or not kb.covered.issuperset(mapping.nvd_products):
             # Finding nothing here says nothing. CVEs that also name another product
             # may still match below, so the list can be incomplete rather than empty.
             detail = "NVD data for this product is not in the knowledge base"

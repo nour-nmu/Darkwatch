@@ -19,7 +19,7 @@ import re
 import secrets
 import socket
 import threading
-from collections.abc import Iterator
+from collections.abc import Generator
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
@@ -27,8 +27,9 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
+from starlette.types import Receive, Scope, Send
 
 from darkwatch.scanner.ownership import find_proof
 from darkwatch.scanner.vers_runner import (
@@ -40,6 +41,7 @@ from darkwatch.scanner.vers_runner import (
 )
 
 TOKEN_ENV = "DARKWATCH_SCANNER_TOKEN"  # noqa: S105 - the variable's name
+_NDJSON = "application/x-ndjson"
 _ALIVE_EVERY_S = 5.0
 _SKIP_NOTICE_S = 0.3
 _STAGE = re.compile(r"━━ (?:Stage[\s\d]*·\s*)?(.+?) ━━")
@@ -111,7 +113,7 @@ def _result(result: VersRunResult) -> dict[str, Any]:
     return {"type": "result", "report": report, "warnings": warnings, "error": error}
 
 
-def stream_scan(request: ScanRequest, config: VersRunConfig) -> Iterator[str]:
+def stream_scan(request: ScanRequest, config: VersRunConfig) -> Generator[str]:
     events: queue.Queue[dict[str, Any]] = queue.Queue()
     stop = threading.Event()
     authorization = ScanAuthorization(
@@ -159,6 +161,23 @@ def stream_scan(request: ScanRequest, config: VersRunConfig) -> Iterator[str]:
         stop.set()
 
 
+class _ScanResponse(StreamingResponse):
+    """Ends the scan with the response. Starlette alone leaves the generator open when the
+    worker disconnects, and the scan would go on for nobody.
+    """
+
+    def __init__(self, events: Generator[str]) -> None:
+        super().__init__(events, media_type=_NDJSON)
+        self._events = events
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            # No thread is inside the generator now: a cancelled response waits for it.
+            self._events.close()
+
+
 app = FastAPI(title="Dark Watch scanner", docs_url=None, redoc_url=None, openapi_url=None)
 
 
@@ -173,11 +192,8 @@ def ownership(request: ProofRequest) -> ProofResponse:
 
 
 @app.post("/scan", dependencies=[Depends(_check_token)])
-def scan(request: ScanRequest) -> StreamingResponse:
-    events: Iterator[str]
+def scan(request: ScanRequest) -> Response:
     if can_connect(request.url):
-        events = stream_scan(request, run_config())
-    else:
-        error = "The website did not answer. Check the address and that the website is online."
-        events = iter([json.dumps(_failed(error)) + "\n"])
-    return StreamingResponse(events, media_type="application/x-ndjson")
+        return _ScanResponse(stream_scan(request, run_config()))
+    error = "The website did not answer. Check the address and that the website is online."
+    return Response(json.dumps(_failed(error)) + "\n", media_type=_NDJSON)

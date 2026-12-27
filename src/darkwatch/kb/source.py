@@ -7,6 +7,7 @@ be added later without touching the matcher (option C in the EASM plan).
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any, Protocol
@@ -15,9 +16,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from darkwatch.contracts.common import cpe23_components
+from darkwatch.kb.catalog import catalog_pairs
 from darkwatch.kb.models import KbConfigNode, KbCpeMatch, KbCve
 from darkwatch.kb.nvd_models import parse_cve
-from darkwatch.kb.runs import data_as_of
+from darkwatch.kb.runs import complete_until, data_as_of
 from darkwatch.kb.snapshot import fingerprint, kb_fingerprint
 from darkwatch.kb.store import raw_sha256
 
@@ -94,6 +96,11 @@ class VulnKnowledgeSource(Protocol):
     @property
     def as_of(self) -> datetime | None:
         """When the NVD data was read, if recorded."""
+        ...
+
+    @property
+    def covered(self) -> frozenset[tuple[str, str]]:
+        """Each NVD vendor:product whose CVEs were all read. Others are here by chance."""
         ...
 
     def cves_for_product(self, vendor: str, product: str) -> list[KbCveRecord]:
@@ -178,18 +185,18 @@ class LocalKbSource:
     for the same CVEs, and one assessment must see one state of the KB.
     """
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, on_demand: Iterable[tuple[str, str]] = ()) -> None:
+        """`on_demand`: products outside the catalog that were read for this assessment."""
+        on_demand = frozenset(on_demand)
         self._session = session
         self._snapshot_id = kb_fingerprint(session)
+        self.as_of = data_as_of(session, on_demand)
+        self.covered = catalog_pairs(complete_until(session, snapshots=True)) | on_demand
         self._records: dict[str, KbCveRecord | None] = {}
 
     @property
     def snapshot_id(self) -> str:
         return self._snapshot_id
-
-    @property
-    def as_of(self) -> datetime | None:
-        return data_as_of(self._session)
 
     def cves_for_product(self, vendor: str, product: str) -> list[KbCveRecord]:
         ids = (
@@ -281,8 +288,14 @@ class InMemoryKbSource:
     Gives the same snapshot_id as the database it was exported from.
     """
 
-    def __init__(self, raw_cves: list[dict[str, Any]], as_of: datetime | None = None) -> None:
+    def __init__(
+        self,
+        raw_cves: list[dict[str, Any]],
+        as_of: datetime | None = None,
+        covered: Iterable[tuple[str, str]] = (),
+    ) -> None:
         self.as_of = as_of
+        self.covered = frozenset(covered)
         self._records = {r.cve_id: r for r in map(record_from_raw, raw_cves)}
         self._snapshot_id = fingerprint((c["id"], raw_sha256(c)) for c in raw_cves)
         self._index: dict[tuple[str, str], set[str]] = {}

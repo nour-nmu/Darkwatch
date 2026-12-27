@@ -62,7 +62,7 @@ press **Add website**. The scan sends real traffic to it.
 ```
 browser -> app -> PostgreSQL <- worker -> scanner -> website
                                   |
-                                  +-> NVD API (products that are not in the snapshot)
+                                  +-> NVD API (daily refresh, and products outside the catalog)
 ```
 
 | Part | Code | Job |
@@ -73,7 +73,10 @@ browser -> app -> PostgreSQL <- worker -> scanner -> website
 | PostgreSQL | `platform/models.py`, `kb/models.py` | websites, scans, CVE data, and the scan queue |
 
 - **CVE data:** the first start loads `data/kb`, a snapshot of 3,015 CVEs for the 7 catalog
-  products. Other products that Vers can name are looked up at NVD during the scan, at most 5
+  products. After that the worker reads each of them again from NVD once a day, one product at
+  a time between scans, so a queued scan waits for one product at most. If NVD cannot be
+  reached, the worker keeps the data it has and tries again an hour later (its log says why). Scans warn when the
+  data is more than 7 days old. Other products that Vers can name are looked up at NVD during the scan, at most 5
   per scan, and kept for 7 days. If that fails, the technology is listed under **Not
   checked**. An `NVD_API_KEY` in `.env` makes lookups faster.
 - **The scanner's firewall:** it cannot connect to private networks, this computer or cloud

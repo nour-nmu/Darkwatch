@@ -82,6 +82,7 @@ def build_report(
             finished_at=vers.finished_at,
             vers_version=vers.version,
             technologies_seen=len(vers.technologies),
+            waf_detected=vers.waf_detected,
         ),
         asset_criticality=result.asset.criticality,
         internet_facing=result.asset.internet_facing,

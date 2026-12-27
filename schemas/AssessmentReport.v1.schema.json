@@ -780,6 +780,12 @@
           "minLength": 1,
           "title": "Vers Version",
           "type": "string"
+        },
+        "waf_detected": {
+          "default": false,
+          "description": "A web application firewall or CDN answered, so software may be hidden.",
+          "title": "Waf Detected",
+          "type": "boolean"
         }
       },
       "required": [

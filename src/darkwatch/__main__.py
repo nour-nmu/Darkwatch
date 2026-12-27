@@ -117,7 +117,12 @@ def _print_result(report: AssessmentReport, limit: int) -> None:
     if len(findings) > limit:
         print(f"       ... {len(findings) - limit} more in the report")
     unchecked = sorted({c.technology for c in report.coverage})
-    print(f"\n{len(findings)} findings, {len(report.items) - len(findings)} CVEs ruled out.")
+    if findings or report.technologies_checked:
+        print(f"\n{len(findings)} findings, {len(report.items) - len(findings)} CVEs ruled out.")
+    else:
+        print("\nNo CVE could be checked. This is not a clean result.")
+    if report.scan.waf_detected:
+        print("A firewall or CDN answers for this website, so the scan may have missed software.")
     if unchecked:
         print(f"Not checked, or not completely: {', '.join(unchecked)}")
     print("Findings are assessments from the outside, not proven vulnerabilities.")

@@ -22,17 +22,16 @@ import httpx
 from sqlalchemy.orm import Session, sessionmaker
 
 from darkwatch.contracts import TechnologyObservation
-from darkwatch.kb.catalog import CatalogProduct
+from darkwatch.kb.catalog import CatalogProduct, on_demand_key
 from darkwatch.kb.nvd_client import NvdClient, NvdError
 from darkwatch.kb.runs import complete_until
-from darkwatch.kb.sync import sync_products
+from darkwatch.kb.sync import MAX_REREADS, sync_products
 from darkwatch.matching.normalize import ProductNormalizer
 
 log = logging.getLogger(__name__)
 
 MAX_AGE = timedelta(days=7)
 MAX_PRODUCTS = 5  # per scan: without an API key NVD allows 5 requests in 30 seconds
-_PREFIX = "nvd:"
 
 
 class ClientFactory(Protocol):
@@ -48,7 +47,7 @@ class OnDemandResult:
 
 def _product(obs: TechnologyObservation, vendor: str, product: str) -> CatalogProduct:
     return CatalogProduct(
-        key=f"{_PREFIX}{vendor}:{product}",
+        key=on_demand_key(vendor, product),
         display_name=obs.technology,
         nvd_products=((vendor, product),),
         vers_names=(obs.technology,),
@@ -94,7 +93,7 @@ def fetch_missing_products(
     with make_client() as client:
         for product in due[:MAX_PRODUCTS]:
             try:
-                sync_products(sessions, client, [product])
+                sync_products(sessions, client, [product], max_rereads=MAX_REREADS)
                 result.available.update(product.nvd_products)
             except (NvdError, httpx.HTTPError) as exc:
                 log.warning("NVD lookup for %s failed: %s", product.key, exc)

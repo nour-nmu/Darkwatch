@@ -18,7 +18,7 @@ import hashlib
 import io
 import json
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -26,8 +26,9 @@ from typing import Any
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
+from darkwatch.kb.catalog import MVP_CATALOG, catalog_pairs, get_product
 from darkwatch.kb.models import KbCpeMatch, KbCve, KbSyncRun
-from darkwatch.kb.runs import data_as_of
+from darkwatch.kb.runs import complete_until, data_as_of
 from darkwatch.kb.store import canonical_json, write_cve
 
 
@@ -40,6 +41,12 @@ class SnapshotManifest:
     sync_run_ids: list[int]
     data_file: str
     data_as_of: str | None = None  # when NVD was read, not when the file was written
+    # Catalog products whose CVEs are all in here. CVEs of others can be here by chance.
+    products: list[str] = field(default_factory=list)
+
+    @property
+    def covered(self) -> frozenset[tuple[str, str]]:
+        return catalog_pairs(self.products)
 
     def to_json(self) -> str:
         return json.dumps(self.__dict__, indent=2) + "\n"
@@ -78,12 +85,16 @@ def export_snapshot(
     data_path = directory / "snapshot.jsonl.gz"
 
     chosen = select(KbCve.cve_id)
+    until = complete_until(session, snapshots=True)
+    covered = [p.key for p in MVP_CATALOG if p.key in until]
     if products is not None:
+        pairs = set(products)
         chosen = (
             select(KbCpeMatch.cve_id)
-            .where(tuple_(KbCpeMatch.vendor, KbCpeMatch.product).in_(list(products)))
+            .where(tuple_(KbCpeMatch.vendor, KbCpeMatch.product).in_(pairs))
             .where(KbCpeMatch.vulnerable.is_(True))
         )
+        covered = [key for key in covered if pairs.issuperset(get_product(key).nvd_products)]
     rows = select(KbCve).where(KbCve.cve_id.in_(chosen)).subquery()
 
     buffer = io.BytesIO()
@@ -109,6 +120,7 @@ def export_snapshot(
         sync_run_ids=list(runs),
         data_file=data_path.name,
         data_as_of=as_of.isoformat() if as_of else None,
+        products=covered,
     )
     (directory / "snapshot.json").write_text(manifest.to_json(), encoding="utf-8")
     return manifest
@@ -138,6 +150,7 @@ def import_snapshot(session: Session, directory: Path) -> SnapshotManifest:
             "snapshot_id": manifest.snapshot_id,
             "sha256": manifest.sha256,
             "data_as_of": manifest.data_as_of,
+            "products": manifest.products,
         },
         cves_seen=manifest.cve_count,
         cves_written=0,

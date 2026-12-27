@@ -7,5 +7,9 @@
     1
   ],
   "data_file": "snapshot.jsonl.gz",
-  "data_as_of": "2026-12-23T15:56:41.828723+00:00"
+  "data_as_of": "2026-12-23T15:56:41.828723+00:00",
+  "products": [
+    "apache_http_server",
+    "nginx"
+  ]
 }
