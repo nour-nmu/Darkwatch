@@ -10,17 +10,71 @@ CAVIE applicability → risk score → report with remediation.
 Vers (the fingerprinting tool) lives in its own repository and is called as an
 external tool.
 
-## Run it
+## Install and start it (Windows)
 
-With Docker Desktop and Git on Windows:
+You need two programs. Python, PostgreSQL and Vers are not needed: they run inside Docker.
 
-```powershell
-.\start.cmd
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and
+   [Git](https://git-scm.com/download/win).
+2. Open Docker Desktop and wait until it says that it is running. It must be running whenever you
+   use Dark Watch.
+3. Open PowerShell in the folder where you want the project, and run:
+
+   ```powershell
+   git clone https://github.com/nour-nmu/darkwatch.git
+   cd darkwatch
+   .\start.cmd
+   ```
+
+The first start needs internet and takes several minutes, because it downloads and builds about
+3 GB. It creates the settings file `.env` with random passwords for your computer, downloads
+Vers, and opens http://localhost:8000. Use `git clone`, not "Download ZIP": the start script needs
+Git to get the right version.
+
+On Linux or macOS, install Docker, Git and
+[PowerShell](https://learn.microsoft.com/powershell/scripting/install/installing-powershell),
+and run `pwsh scripts/start.ps1` instead of `start.cmd`. It is tested on Linux, not on macOS.
+
+## Use it
+
+1. Open http://localhost:8000 and go to **Websites**.
+2. Add a practice website, such as `shop.lab.local`, and press **Scan now**. It goes from
+   technologies to CVEs, applicability, score and report.
+3. Open the results. You can download the report as PDF or the data as JSON. If a website hides a
+   version that you know, enter it with **I know the version**.
+
+**To add a website that you have consent for,** put its domain in the file `.env` in the project
+folder, and run `start.cmd` again:
+
+```
+DARKWATCH_APPROVED_DOMAINS=example.com
 ```
 
-It opens http://localhost:8000. Add a practice website, press **Scan now**, and watch it go
-from technologies to CVEs, applicability, score and report. `scan.cmd shop.lab.local` does the
-same from the command line. Details, other systems and limits: [docs/web-app.md](docs/web-app.md).
+Subdomains are included. Separate several domains with a comma. Only add a domain if its owner
+agreed to the scan, best in writing: a scan sends real requests to the website. For any other
+website, Dark Watch asks for a code on the website that proves you own it.
+
+## Every day
+
+| You want to | Do this |
+| --- | --- |
+| Open Dark Watch again | Open Docker Desktop, wait a minute, and go to http://localhost:8000. You do not need `start.cmd` |
+| Stop it | `.\stop.cmd`. Your websites and scans are kept |
+| Start it after `stop.cmd` | `.\start.cmd`, or press Start next to `darkwatch` in Docker Desktop |
+| Get the newest version | `git pull`, then `.\start.cmd` |
+| Use a changed `.env` | `.\start.cmd` |
+| Try your own code changes | `.\start.cmd -Rebuild` |
+| Scan from the command line | `.\scan.cmd shop.lab.local` |
+| Delete all websites and scans | `docker compose down -v`. This cannot be undone |
+
+- **Everyone has their own data.** Websites, scans and `.env` stay on your computer and are not
+  shared through GitHub. To show a teammate a result, send the PDF report. Never commit `.env`.
+- **Optional:** a free [NVD API key](https://nvd.nist.gov/developers/request-an-api-key) makes
+  CVE lookups faster. Add it to `.env` as `NVD_API_KEY=...`.
+- **There is no login,** so Dark Watch is only reachable from your own computer. Do not publish it.
+
+If something goes wrong, see the table at the end of [docs/web-app.md](docs/web-app.md). That page
+also explains the results, the parts and the limits.
 
 ## Status
 
@@ -32,8 +86,8 @@ same from the command line. Details, other systems and limits: [docs/web-app.md]
 | 3 | Product mapping, version comparator, baseline matcher | Done |
 | 4 | CAVIE v1 applicability rules | Done |
 | 5 | Risk score | Done |
-| 6 | JSON/PDF report with remediation, first milestone demo | In review |
-| 7 | Website and command line for the whole workflow, in Docker | In review |
+| 6 | JSON/PDF report with remediation, first milestone demo | Done |
+| 7 | Website and command line for the whole workflow, in Docker | Done |
 
 ## Layout
 
@@ -83,7 +137,7 @@ Open `reports/t2-nginx-1.18.0.html`. The guided version is in
 
 ## Windows
 
-To run the product, use `start.cmd` above. To develop on Windows, follow
+To run the product, see "Install and start it" above. To develop on Windows, follow
 [docs/windows-setup.md](docs/windows-setup.md).
 
 ## Development
