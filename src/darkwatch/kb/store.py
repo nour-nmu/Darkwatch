@@ -30,7 +30,7 @@ def raw_sha256(raw: dict[str, Any]) -> str:
     return hashlib.sha256(canonical_json(raw).encode("utf-8")).hexdigest()
 
 
-def _utc(value: datetime) -> datetime:
+def utc(value: datetime) -> datetime:
     """NVD timestamps have no offset; they are UTC."""
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
@@ -117,8 +117,8 @@ def write_cve(session: Session, raw_cve: dict[str, Any], run_id: int, now: datet
     row = KbCve(
         cve_id=cve.id,
         source_identifier=cve.source_identifier,
-        published=_utc(cve.published),
-        last_modified=_utc(cve.last_modified),
+        published=utc(cve.published),
+        last_modified=utc(cve.last_modified),
         vuln_status=cve.vuln_status,
         description=cve.description_en(),
         cisa_exploit_add=cve.cisa_exploit_add,
