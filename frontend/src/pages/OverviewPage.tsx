@@ -31,6 +31,7 @@ export function OverviewPage() {
   );
   // Without this a website that hides every version would look like a safe one.
   const unchecked = latest.filter(({ summary }) => summary.checked === 0 && summary.findings === 0);
+  const incomplete = latest.filter(({ summary }) => summary.not_checked > 0);
   const recent = websites
     .flatMap((website) => website.scans.map((scan) => ({ website, scan })))
     .sort((a, b) => b.scan.queued_at.localeCompare(a.scan.queued_at))
@@ -55,7 +56,13 @@ export function OverviewPage() {
           label="Findings"
           value={total((s) => s.findings)}
           icon="shield"
-          note={unchecked.length > 0 ? `${count(unchecked.length, "website")} not checked` : "to review"}
+          note={
+            unchecked.length > 0
+              ? `${count(unchecked.length, "website")} not checked`
+              : incomplete.length > 0
+                ? `${count(incomplete.length, "website")} not fully checked`
+                : "to review"
+          }
         />
         <Figure
           label="Critical and high"
@@ -113,5 +120,10 @@ function Outcome({ scan }: { scan: Scan }) {
   if (isActive(scan)) return <span>Scanning</span>;
   if (!scan.summary) return <span className="failed">Failed</span>;
   if (scan.summary.findings > 0) return <SeverityCounts counts={scan.summary.cvss} />;
-  return <span className="muted">{scan.summary.checked === 0 ? "Nothing could be checked" : "No findings"}</span>;
+  return <span className="muted">{withoutFindings(scan.summary)}</span>;
+}
+
+function withoutFindings({ checked, not_checked }: ScanSummary): string {
+  if (checked === 0) return "Nothing could be checked";
+  return not_checked > 0 ? "No findings, not fully checked" : "No findings";
 }

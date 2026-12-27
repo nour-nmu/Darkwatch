@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -13,9 +14,11 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from darkwatch.kb.__main__ import main as kb_main
 from darkwatch.kb.catalog import MVP_CATALOG, get_product, on_demand_key
+from darkwatch.kb.db import freeze
 from darkwatch.kb.models import KbCve, KbSyncRun
 from darkwatch.kb.nvd_client import NvdClient, NvdError, RateLimiter
 from darkwatch.kb.source import LocalKbSource
+from darkwatch.kb.store import lock_for_writing, write_cve
 from darkwatch.kb.sync import OVERLAP, sync_products
 from tests.kb.conftest import NOW, TEST_DB, load_raw_cve, needs_db
 
@@ -288,3 +291,61 @@ def test_vanished_cves_are_re_read_over_several_runs(
     with sessions() as s:
         assert LocalKbSource(s).as_of == later
         assert LocalKbSource(s).cves_for_product("openssl", "openssl") == []
+
+
+def test_a_new_nvd_name_needs_a_full_read(sessions: sessionmaker[Session]) -> None:
+    """Older CVEs under a name that was added to the catalog would be missed otherwise."""
+    nginx = get_product("nginx")
+    before = replace(nginx, nvd_products=nginx.nvd_products[:1])
+    sync_products(sessions, _client([]), [before])
+    with sessions() as s:
+        assert not LocalKbSource(s).covered
+    assert sync_products(sessions, _client([]), [nginx], incremental=True).since is None
+    with sessions() as s:
+        assert LocalKbSource(s).covered == set(nginx.nvd_products)
+
+
+def test_two_writers_take_turns(sessions: sessionmaker[Session]) -> None:
+    """Both add the same CVEs. Without the lock, one fails on the duplicate key."""
+    with sessions() as other, ThreadPoolExecutor() as pool:
+        lock_for_writing(other)
+        write_cve(other, load_raw_cve("CVE-2014-0160"), _run_row(other), NOW)
+        other.flush()
+        sync = pool.submit(sync_products, sessions, _client([]), PRODUCTS)
+        with pytest.raises(TimeoutError):
+            sync.result(timeout=0.5)
+        other.commit()
+        assert sync.result(timeout=10).cves_written == 2
+
+
+def _run_row(session: Session) -> int:
+    run = KbSyncRun(source="test", started_at=NOW, status="running", scope={})
+    run.cves_seen = run.cves_written = 0
+    session.add(run)
+    session.flush()
+    return run.id
+
+
+def test_a_frozen_session_does_not_see_a_later_sync(sessions: sessionmaker[Session]) -> None:
+    with sessions() as reader:
+        freeze(reader)
+        kb = LocalKbSource(reader)
+        sync_products(sessions, _client([]), PRODUCTS)
+        assert kb.cves_for_product("openssl", "openssl") == []
+        reader.rollback()
+        assert len(kb.cves_for_product("openssl", "openssl")) == 1
+
+
+def test_what_was_read_before_an_error_is_kept(sessions: sessionmaker[Session]) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "openssl" in request.url.params["virtualMatchString"]:
+            return httpx.Response(400)
+        cves = [{"cve": load_raw_cve("CVE-2021-41773")}]
+        body = {"resultsPerPage": 1, "startIndex": 0, "totalResults": 1, "vulnerabilities": cves}
+        return httpx.Response(200, json=body | {"timestamp": "2026-12-20T12:00:00.000"})
+
+    client = NvdClient(transport=httpx.MockTransport(handler), rate_limiter=RateLimiter(1000))
+    with pytest.raises(NvdError):
+        sync_products(sessions, client, PRODUCTS)
+    with sessions() as s:
+        assert s.scalars(select(KbCve.cve_id)).all() == ["CVE-2021-41773"]

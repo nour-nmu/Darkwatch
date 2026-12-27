@@ -37,6 +37,11 @@ review. Decision D2 is a **team decision** (Nour, 2026-12-21).
 > got above "Potentially". This is a **team decision** (Nour, 2026-12-24). It
 > also adds curated Windows conditions for 9 CVEs whose NVD description names
 > Windows but whose configuration does not (assistant proposal).
+>
+> `cavie-1.5` no longer rules a CVE out because NVD names Windows on a single version while
+> it lists the product without an OS elsewhere (CVE-2006-4154). It also reads distribution
+> names only from banners and from versions that the owner entered, so a WordPress theme named
+> `alpine` is not a distribution package.
 
 ## Inputs
 
@@ -54,7 +59,7 @@ snapshot), so the two systems can be compared fairly in the evaluation.
 | CAVIE-PLAT-01 | platform_condition | see below | `platform_condition_open` / `platform_mismatch` |
 | CAVIE-COND-01 | configuration / platform_condition | curated condition for this CVE: supporting, contradictory or missing (see below) | `conditions_met` / `condition_open` / `platform_mismatch` |
 | CAVIE-COND-02 | configuration | missing: no curated entry, but the NVD text names an optional module (`ngx_*_module`, `mod_*`) or HTTP/2, HTTP/3. If a banner names that module, this is added as supporting evidence, but its configuration stays missing | `condition_open` |
-| CAVIE-BACKPORT-01 | vendor_backport | missing: the banner names a Linux distribution (fixes may be backported) | `backport_possible` |
+| CAVIE-BACKPORT-01 | vendor_backport | missing: the banner, or the version the owner entered, names a Linux distribution (fixes may be backported) | `backport_possible` |
 | CAVIE-LEAD-01 | scanner_lead | supporting: a scanner run by Vers reported the same CVE | `scanner_lead` |
 | CAVIE-KB-01 | nvd_status | contradictory: NVD rejected the record | `kb_rejected` |
 
@@ -69,7 +74,7 @@ conservative:
   alternatives, so one that still fits keeps the CVE open;
 - every condition matches the banner → supporting;
 - anything else (no OS in the banner, a non-OS condition such as a database, a
-  mix) → missing.
+  mix, an edition that NVD names only for some versions) → missing.
 
 What a banner says is taken literally. `(Unix)` rules out Windows, but does not
 show whether the system is Linux or macOS. `(Fedora)` does not support a CVE that

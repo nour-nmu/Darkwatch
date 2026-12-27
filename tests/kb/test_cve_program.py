@@ -6,6 +6,7 @@ import gzip
 import io
 import json
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -18,7 +19,7 @@ from darkwatch.kb.cve_program import NOT_ANALYSED, Converter, Range, affected_ra
 from darkwatch.kb.cve_program_sync import current_until, load_files, update
 from darkwatch.kb.models import KbCve
 from darkwatch.kb.source import LocalKbSource, record_from_raw
-from darkwatch.kb.store import write_cve
+from darkwatch.kb.store import lock_for_writing, write_cve
 from tests.kb.conftest import NOW, load_raw_cve, needs_db
 
 FIXTURE = Path(__file__).parent.parent / "fixtures/cve_program/CVE-2026-149803.json"
@@ -186,3 +187,13 @@ def test_the_nvd_analysis_wins(sessions: sessionmaker[Session], files: Path) -> 
         http = daily({"2026-12-25": [moodle_record()]}, [])
         update(session, http, directory=files, today=date(2026, 12, 26))
         assert session.get_one(KbCve, "CVE-2026-149803").vuln_status == analysed["vulnStatus"]
+
+
+def test_loading_waits_for_another_writer(sessions: sessionmaker[Session], files: Path) -> None:
+    with sessions() as other, sessions() as session, ThreadPoolExecutor() as pool:
+        lock_for_writing(other)
+        loading = pool.submit(load_files, session, files)
+        with pytest.raises(TimeoutError):
+            loading.result(timeout=0.5)
+        other.commit()
+        assert loading.result(timeout=10) > 0

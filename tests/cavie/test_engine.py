@@ -20,7 +20,7 @@ from darkwatch.contracts import (
     TechnologyObservation,
 )
 from darkwatch.contracts.candidate import AlternativeMatch, VersionBounds
-from darkwatch.contracts.observation import ObservedEvidence
+from darkwatch.contracts.observation import OWNER_STATEMENT, ObservedEvidence
 from darkwatch.ingest import IngestResult, ScannerLead
 from darkwatch.kb.source import InMemoryKbSource
 from darkwatch.matching.matcher import match_observations
@@ -482,3 +482,62 @@ def test_distribution_words(banner: str, distribution: str | None) -> None:
 
 def test_os_word_inside_another_word_is_not_an_os() -> None:
     assert default_rule_set().observed_os("CentOS/2.1").families == {"linux"}
+
+
+def _windows_record(first: dict[str, Any]) -> Any:
+    """An NVD record with one more configuration before the "win32" criterion on 1.18.0."""
+    from darkwatch.kb.source import record_from_raw
+
+    def match(criteria: str, vulnerable: bool = True) -> dict[str, Any]:
+        id_ = "00000000-0000-4000-8000-0000000000aa"
+        return {"criteria": criteria, "vulnerable": vulnerable, "matchCriteriaId": id_}
+
+    nodes = [
+        {"operator": "OR", "negate": False, "cpeMatch": [match(c, v)]} for c, v in first.items()
+    ]
+    win32 = match("cpe:2.3:a:f5:nginx:1.18.0:*:win32:*:*:*:*:*")
+    configurations = [
+        {"operator": "AND", "nodes": nodes},
+        {"nodes": [{"operator": "OR", "negate": False, "cpeMatch": [win32]}]},
+    ]
+    return record_from_raw(raw_fixture("CVE-2021-23017") | {"configurations": configurations})
+
+
+def test_windows_on_a_single_version_does_not_rule_a_cve_out(
+    nginx: tuple[CandidateMatch, TechnologyObservation],
+) -> None:
+    """Like CVE-2006-4154: NVD lists 2.2.0 without an OS, but 2.2.2 only as "win32"."""
+    c, o = nginx
+    o = o.model_copy(update={"evidence": _evidence("nginx/1.18.0 (Unix)")})
+    plain = "cpe:2.3:a:f5:nginx:1.17.0:*:*:*:*:*:*:*"
+    e = _assess(_edition(c, "win32"), o, record=_windows_record({plain: True}))
+    assert e.state is S.POTENTIALLY_APPLICABLE
+    assert any("no system for others" in x.summary for x in e.evidence)
+    # An OS in the AND part names Windows too, so the CVE stays ruled out.
+    record = _windows_record({plain: True, WINDOWS: False})
+    assert _assess(_edition(c, "win32"), o, record=record).state is S.NOT_APPLICABLE
+
+
+def test_a_file_name_is_not_a_distribution(
+    nginx: tuple[CandidateMatch, TechnologyObservation],
+) -> None:
+    c, o = nginx
+    theme = ObservedEvidence(type="asset_url", value="/wp-content/themes/alpine/style.css")
+    e = _assess(c, o.model_copy(update={"evidence": (theme,)}))
+    assert not any(x.kind == "vendor_backport" for x in e.evidence)
+
+
+def test_a_distribution_in_the_stated_version_is_a_possible_backport(
+    nginx: tuple[CandidateMatch, TechnologyObservation],
+) -> None:
+    """The owner enters what the package manager shows, for example 7.4.3-4ubuntu2.18."""
+    c, o = nginx
+
+    def stated(version: str) -> Any:
+        evidence = ObservedEvidence(type=OWNER_STATEMENT, value=version)
+        return _assess(c, o.model_copy(update={"evidence": (evidence,)}))
+
+    assert stated("1.18.0").state is S.LIKELY_APPLICABLE
+    packaged = stated("1.18.0-0ubuntu1.4")
+    assert packaged.state is S.POTENTIALLY_APPLICABLE
+    assert any("stated version" in x.summary for x in packaged.evidence)

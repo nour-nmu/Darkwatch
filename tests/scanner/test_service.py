@@ -11,13 +11,14 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+import dns.resolver
 import httpx
 import pytest
 import uvicorn
 from fastapi.testclient import TestClient
 
 from darkwatch.scanner import VersRunConfig, ownership, run_vers, service
-from darkwatch.scanner.ownership import find_proof
+from darkwatch.scanner.ownership import ProofUnavailableError, find_proof
 from darkwatch.scanner.service import TOKEN_ENV, ScanRequest, app, stream_scan
 
 from .test_vers_runner import WRITE_REPORT, _fake_vers, auth, posix_only
@@ -176,3 +177,15 @@ def test_ownership_proof(monkeypatch: pytest.MonkeyPatch) -> None:
     assert find_proof(url, "tok", transport=_site(text="tok" + " " * 2000)) is None
     monkeypatch.setattr(ownership, "_dns_has_token", lambda host, token: host == "example.com")
     assert find_proof(url, "tok", transport=_site(404)) == "dns"
+
+
+@pytest.mark.parametrize("dns_works", [True, False])
+def test_no_answer_is_not_a_missing_proof(monkeypatch: pytest.MonkeyPatch, dns_works: bool) -> None:
+    def resolve(*_: object, **__: object) -> object:
+        raise dns.resolver.NXDOMAIN if dns_works else dns.resolver.LifetimeTimeout
+
+    monkeypatch.setattr(dns.resolver, "resolve", resolve)
+    with pytest.raises(ProofUnavailableError):
+        find_proof("https://example.com", "tok", transport=_site(503 if dns_works else 404))
+    if dns_works:
+        assert find_proof("https://example.com", "tok", transport=_site(404)) is None

@@ -11,7 +11,7 @@
 # "Likely" accepts medium version confidence (decided by Nour, 2026-12-24).
 # STATUS: proposal for the team to review and tune; see docs/cavie.md.
 
-version: "cavie-1.4"
+version: "cavie-1.5"
 
 rules:
   CAVIE-VER-01:
@@ -50,7 +50,8 @@ rules:
   CAVIE-BACKPORT-01:
     title: Distribution package
     description: >
-      The banner names a Linux distribution. Distributions often backport
+      The banner, or the version that the owner entered, names a Linux
+      distribution. Distributions often backport
       security fixes without changing the upstream version number.
   CAVIE-LEAD-01:
     title: Scanner lead
@@ -59,13 +60,9 @@ rules:
     title: NVD record status
     description: The NVD record is rejected.
 
-# Which evidence may name the operating system. Only server banners do so
+# Which evidence may name the operating system or distribution. Only server banners do so
 # reliably; a file name or a certificate issuer that contains "windows" does not.
 os_evidence_types: ["header", "service_banner"]
-
-# Evidence that is not about the observed software at all. Certificate
-# transparency entries name the certificate issuer (risk design, section 13).
-ignored_evidence_types: ["certificate_transparency"]
 
 # OS families, recognised by whole, case-insensitive words.
 #   evidence    words in a banner

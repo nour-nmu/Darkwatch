@@ -147,6 +147,18 @@ running app.
 - `testssl.sh`, `Wappy`, `nmap` and the CMS scanners are not part of the scanner image.
 - Removing the Docker volume removes all results. There are no backups.
 
+## Updating what the images are built from
+
+Base images, Python packages and the scanner's tools and lists are fixed, so they stay the same
+in a rebuild. Ubuntu packages, which include WhatWeb, are the newest of that Ubuntu release.
+Update them on purpose, for example for each release:
+
+- Python packages: run the command in the first lines of `docker/requirements.txt`. Also run it
+  after changing the dependencies in `pyproject.toml`.
+- Retire.js knows only the JavaScript libraries on its list. Set `RETIRE_DATA_COMMIT` in
+  `docker/scanner/Dockerfile` to the newest commit of `RetireJS/retire.js`.
+- Base images: replace the `sha256` after the image name in both Dockerfiles.
+
 ## If something goes wrong
 
 | Message | Fix |

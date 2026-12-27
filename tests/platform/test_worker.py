@@ -4,24 +4,29 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
 import httpx
 import pytest
-from sqlalchemy import Engine, select, update
+from sqlalchemy import Engine, select, text, update
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
+from darkwatch.__main__ import _follow, main
 from darkwatch.contracts import AssessmentReport
+from darkwatch.ingest import ScanContext, ingest_report
 from darkwatch.kb.catalog import MVP_CATALOG, catalog_pairs
 from darkwatch.kb.models import KbSyncRun
 from darkwatch.kb.nvd_client import NvdClient, RateLimiter
+from darkwatch.kb.on_demand import fetch_missing_products
 from darkwatch.kb.snapshot import canonical_json
 from darkwatch.kb.source import LocalKbSource
 from darkwatch.platform import service
 from darkwatch.platform.models import Scan, Website
-from darkwatch.platform.scanner_client import ScannerClient
+from darkwatch.platform.scanner_client import ScannerClient, ScannerError
 from darkwatch.platform.worker import Worker, only_worker, worker_is_running
 from tests.kb.conftest import load_raw_cve, needs_db
 from tests.matching.conftest import SAMPLE_REPORT
@@ -54,13 +59,14 @@ def fake_scanner(
     result: dict[str, Any] | None = None,
     *,
     proof: str | None = None,
+    checked: bool = True,
     calls: list[str] | None = None,
 ) -> ScannerClient:
     def handler(request: httpx.Request) -> httpx.Response:
         if calls is not None:
             calls.append(request.url.path)
         if request.url.path == "/ownership":
-            return httpx.Response(200, json={"method": proof})
+            return httpx.Response(200, json={"method": proof, "checked": checked})
         events = [{"type": "stage", "text": "WhatWeb"}, {"type": "alive"}]
         if result:
             events.append({"type": "result", "warnings": [], "error": "", **result})
@@ -222,6 +228,30 @@ def _record_sync(sessions: sessionmaker[Session], ages: dict[str, timedelta]) ->
         session.commit()
 
 
+def test_a_new_nvd_name_of_a_looked_up_product_is_read(
+    sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The product counts as checked only when all the names it has now were read."""
+    ingest = ingest_report(json.dumps(vers_report(LAB)), ScanContext(ORG, uuid4(), uuid4(), LAB))
+    first, renamed, added = ("getbootstrap", "bootstrap"), ("a", "bootstrap"), ("b", "bootstrap")
+
+    def look_up(*others: tuple[str, str], status: int = 200) -> tuple[list[str], LocalKbSource]:
+        requests: list[str] = []
+        monkeypatch.setattr("darkwatch.matching.normalize.product_aliases", lambda: {first: others})
+        result = fetch_missing_products(sessions, fake_nvd(requests, status), ingest.observations)
+        with sessions() as session:
+            kb = LocalKbSource(session, on_demand=result.available)
+        return [r for r in requests if "bootstrap" in r], kb
+
+    _record_sync(sessions, {p.key: timedelta(hours=1) for p in MVP_CATALOG})
+    assert look_up(renamed)[1].covered >= {first, renamed}
+    assert look_up(renamed)[0] == []  # nothing new
+    assert added not in look_up(added, status=503)[1].covered
+    requests, kb = look_up(added)  # as many names as before, but another one
+    assert requests == ["cpe:2.3:a:getbootstrap:bootstrap", "cpe:2.3:a:b:bootstrap"]
+    assert kb.covered >= {first, added}
+
+
 def test_the_oldest_product_is_refreshed_first(sessions: sessionmaker[Session]) -> None:
     ages = {p.key: timedelta(hours=1) for p in MVP_CATALOG}
     _record_sync(sessions, ages | {"php": timedelta(days=2), "openssl": timedelta(days=3)})
@@ -291,6 +321,16 @@ def test_an_old_proof_is_checked_again_before_scanning(sessions: sessionmaker[Se
     assert scan.website.verified_at is None
 
 
+def test_a_proof_that_cannot_be_checked_is_not_lost(sessions: sessionmaker[Session]) -> None:
+    calls: list[str] = []
+    scanner = fake_scanner(checked=False, calls=calls)
+    scan = run(sessions, scanner, address="example.com", prepare=_verified(8))
+    assert scan.status == "failed"
+    assert "could not be checked" in (scan.error or "")
+    assert calls == ["/ownership"]  # nothing was scanned
+    assert scan.website.verified_at is not None
+
+
 def test_a_recent_proof_is_enough(sessions: sessionmaker[Session]) -> None:
     calls: list[str] = []
     scanner = fake_scanner({"report": vers_report("example.com")}, calls=calls)
@@ -339,11 +379,120 @@ def test_an_interrupted_scan_is_failed_and_not_repeated(sessions: sessionmaker[S
         assert session.scalars(select(Scan)).all() == []
 
 
+def test_deleting_a_website_as_its_scan_starts(sessions: sessionmaker[Session]) -> None:
+    """The delete waits for the worker's claim, or the worker finds nothing. Neither crashes."""
+    with sessions() as session, sessions() as claim, ThreadPoolExecutor() as pool:
+        website = service.add_website(session, ORG, LAB, authorized=True)
+        scan_id = service.queue_scan(session, website).id
+        claim.scalars(select(Scan).with_for_update()).one().status = "running"
+        claim.flush()
+        delete = pool.submit(service.delete_website, session, website)
+        with pytest.raises(TimeoutError):
+            delete.result(timeout=0.5)
+        claim.commit()
+        with pytest.raises(service.ConflictError, match="running"):
+            delete.result(timeout=10)
+        assert claim.get(Scan, scan_id) is not None
+
+
+def test_the_worker_skips_a_scan_that_is_deleted_as_it_takes_it(
+    sessions: sessionmaker[Session],
+) -> None:
+    with sessions() as session, ThreadPoolExecutor() as pool:
+        website = service.add_website(session, ORG, LAB, authorized=True)
+        service.queue_scan(session, website)
+        session.delete(website)
+        session.flush()
+        worker = pool.submit(Worker(sessions, fake_scanner()).run_next)
+        with pytest.raises(TimeoutError):
+            worker.result(timeout=0.5)
+        session.commit()
+        assert worker.result(timeout=10) is False
+
+
+def test_the_worker_stops_when_it_loses_its_lock(
+    engine: Engine, sessions: sessionmaker[Session]
+) -> None:
+    with pytest.raises(OperationalError), only_worker(engine) as lock:  # noqa: PT012
+        assert lock is not None
+        pid = lock.scalar(text("SELECT pg_backend_pid()"))
+        lock.rollback()
+        with engine.begin() as other:
+            other.execute(text("SELECT pg_terminate_backend(:pid)"), {"pid": pid})
+        Worker(sessions, fake_scanner(), lock=lock).run_forever()
+
+
+def test_a_scan_stops_when_the_lock_is_lost(
+    engine: Engine, sessions: sessionmaker[Session]
+) -> None:
+    def scanner(request: httpx.Request) -> httpx.Response:
+        with engine.begin() as other:
+            other.execute(text("SELECT pg_terminate_backend(:pid)"), {"pid": pid})
+        events = [{"type": "stage", "text": "WhatWeb"}, {"type": "result", "error": "too late"}]
+        return httpx.Response(200, text="".join(json.dumps(e) + "\n" for e in events))
+
+    with sessions() as session:
+        service.queue_scan(session, service.add_website(session, ORG, LAB, authorized=True))
+    client = ScannerClient(transport=httpx.MockTransport(scanner))
+    with pytest.raises(SQLAlchemyError), only_worker(engine) as lock:  # noqa: PT012
+        assert lock is not None
+        pid = lock.scalar(text("SELECT pg_backend_pid()"))
+        lock.rollback()
+        Worker(sessions, client, lock=lock).run_forever()
+    with sessions() as session:
+        scan = session.scalars(select(Scan)).one()
+        assert (scan.status, "too late" in (scan.error or "")) == ("failed", False)
+
+
+def test_one_unreadable_nvd_record_does_not_fail_the_scan(
+    sessions: sessionmaker[Session],
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = {"resultsPerPage": 1, "startIndex": 0, "totalResults": 1}
+        body |= {"vulnerabilities": [{"cve": {"id": "CVE-2099-0001"}}]}
+        return httpx.Response(200, json=body | {"timestamp": "2026-12-25T12:00:00.000"})
+
+    def nvd() -> NvdClient:
+        return NvdClient(transport=httpx.MockTransport(handler), rate_limiter=RateLimiter(1000))
+
+    scan = run(sessions, fake_scanner({"report": vers_report(LAB)}), nvd)
+    assert scan.status == "done"
+    assert any("Bootstrap: the NVD lookup failed" in w for w in scan.warnings)
+    report = AssessmentReport.model_validate(scan.report)
+    assert "Bootstrap" in {c.technology for c in report.coverage}
+
+
+def test_the_command_line_does_not_wait_for_a_worker_that_is_gone(
+    sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("darkwatch.__main__.WORKER_GONE_S", 0)
+    with sessions() as session:
+        website = service.add_website(session, ORG, LAB, authorized=True)
+        scan = service.queue_scan(session, website)
+        with pytest.raises(ScannerError, match="worker has stopped"):
+            _follow(session, scan)
+
+
+def test_the_command_line_explains_the_proof_when_it_cannot_be_checked(
+    sessions: sessionmaker[Session],
+    engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr("darkwatch.__main__.make_engine", lambda: engine)
+    monkeypatch.setattr("darkwatch.__main__.ScannerClient", lambda: fake_scanner(checked=False))
+    assert main(["scan", "example.com", "--i-have-permission"]) == 1
+    out, err = capsys.readouterr()
+    assert "could not be checked" in err
+    assert "darkwatch-verify-" in out
+
+
 def test_only_one_worker_can_run(engine: Engine, sessions: sessionmaker[Session]) -> None:
     with sessions() as session:
         assert not worker_is_running(session)
         with only_worker(engine) as first, only_worker(engine) as second:
-            assert (first, second) == (True, False)
+            assert first is not None
+            assert second is None
             assert worker_is_running(session)
         assert not worker_is_running(session)
 

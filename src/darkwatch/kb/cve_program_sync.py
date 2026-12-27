@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from darkwatch.kb.cve_program import NOT_ANALYSED, Converter
 from darkwatch.kb.models import KbCve, KbSyncRun
-from darkwatch.kb.store import write_cve
+from darkwatch.kb.store import lock_for_writing, write_cve
 
 log = logging.getLogger(__name__)
 
@@ -46,6 +46,7 @@ def _apply(
     session: Session, records: Iterable[tuple[str, dict[str, Any] | None]], until: date
 ) -> int:
     """Store converted records. Where NVD has said what is affected, its record stays."""
+    lock_for_writing(session)
     now = datetime.now(UTC)
     run = KbSyncRun(
         source=SOURCE,
@@ -59,7 +60,7 @@ def _apply(
     session.flush()
     for cve_id, raw in records:
         run.cves_seen += 1
-        stored = session.get(KbCve, cve_id)
+        stored = session.get(KbCve, cve_id, populate_existing=True)
         ours = stored is not None and stored.vuln_status == NOT_ANALYSED
         if raw is None:
             if ours:

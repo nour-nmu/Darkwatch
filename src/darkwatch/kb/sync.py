@@ -28,7 +28,7 @@ from darkwatch.kb.cve_program import NOT_ANALYSED
 from darkwatch.kb.models import KbCpeMatch, KbCve, KbSyncRun
 from darkwatch.kb.nvd_client import NvdClient, NvdError
 from darkwatch.kb.runs import resume_point
-from darkwatch.kb.store import write_cve
+from darkwatch.kb.store import lock_for_writing, write_cve
 
 log = logging.getLogger(__name__)
 
@@ -85,6 +85,21 @@ def _fetch(
             raise NvdError(f"NVD no longer lists {len(missing)} stored CVEs, too many for one run")
 
 
+def _batches(records: Iterator[dict[str, Any]]) -> Iterator[list[dict[str, Any]]]:
+    """Like itertools.batched, but what was read before an error is not lost."""
+    batch: list[dict[str, Any]] = []
+    try:
+        for raw in records:
+            batch.append(raw)
+            if len(batch) == COMMIT_EVERY:
+                yield batch
+                batch = []
+    except Exception:
+        yield batch
+        raise
+    yield batch
+
+
 def sync_products(
     sessions: sessionmaker,  # type: ignore[type-arg]
     client: NvdClient,
@@ -126,20 +141,13 @@ def sync_products(
     status, error = "failed", "interrupted"  # stays so on Ctrl+C
     try:
         with sessions() as session:
-            pending = 0
-            try:
-                for raw in _fetch(session, client, products, since, max_rereads):
+            for batch in _batches(_fetch(session, client, products, since, max_rereads)):
+                lock_for_writing(session)  # held only for this batch, never during a request
+                for raw in batch:
                     seen += 1
-                    if write_cve(session, raw, run_id, now()):
-                        written += 1
-                        pending += 1
-                    if pending >= COMMIT_EVERY:
-                        session.commit()
-                        pending = 0
-            except NvdError:
-                session.commit()  # raised between two CVEs, so what is written is whole
-                raise
-            session.commit()
+                    written += write_cve(session, raw, run_id, now())
+                session.commit()
+                session.expunge_all()  # another writer may change these rows now
         status, error = "succeeded", ""
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"[:2000]

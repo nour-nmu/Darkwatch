@@ -82,7 +82,7 @@ the priority score.
 | Low | 160 |
 | Informational | 0 |
 
-(Computed with `cavie-1.4` and formula v2. Earlier rule sets give other numbers.)
+(Computed with `cavie-1.5` and formula v2. `cavie-1.4` gives the same numbers, earlier rule sets do not.)
 
 **To review during tuning.** Apache CVE-2021-41773 (CVSS 9.8, in KEV) scores
 56.3, *Medium*, because its applicability is only "Potentially" (× 0.6). That

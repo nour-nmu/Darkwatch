@@ -24,7 +24,7 @@ from typing import Any
 from uuid import UUID
 
 import httpx
-from sqlalchemy import Engine, select, text, update
+from sqlalchemy import Connection, Engine, select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from darkwatch.config import nvd_settings
@@ -32,6 +32,7 @@ from darkwatch.contracts import AssessmentReport
 from darkwatch.ingest import IngestError, ScanContext, apply_known_versions, ingest_report
 from darkwatch.kb import cve_program_sync
 from darkwatch.kb.catalog import MVP_CATALOG, get_product
+from darkwatch.kb.db import freeze
 from darkwatch.kb.nvd_client import NvdClient, NvdError, RateLimiter
 from darkwatch.kb.on_demand import ClientFactory, fetch_missing_products
 from darkwatch.kb.runs import complete_until
@@ -75,22 +76,26 @@ def _live_client() -> NvdClient:
 
 
 @contextmanager
-def only_worker(engine: Engine) -> Iterator[bool]:
-    """Hold the worker lock. Yields False if another worker has it."""
+def only_worker(engine: Engine) -> Iterator[Connection | None]:
+    """Hold the worker lock, as long as the connection lives. None if another worker has it."""
     with engine.connect() as conn:
         got = bool(conn.scalar(text("SELECT pg_try_advisory_lock(:k)"), {"k": _LOCK}))
         conn.commit()  # keep the lock (it belongs to the session), not a transaction
         try:
-            yield got
+            yield conn if got else None
         finally:
-            if got:
+            if got and not conn.invalidated:
                 conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": _LOCK})
 
 
 def worker_is_running(session: Session) -> bool:
-    free = session.scalar(text("SELECT pg_try_advisory_xact_lock(:k)"), {"k": _LOCK})
-    session.rollback()  # gives the lock back at once
-    return not free
+    # Only looks: taking the lock, even for a moment, could stop a worker that is starting.
+    query = text(
+        "SELECT EXISTS (SELECT FROM pg_locks WHERE locktype = 'advisory' AND granted "
+        "AND classid = 0 AND objid = :k AND objsubid = 1 "
+        "AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))"
+    )
+    return bool(session.scalar(query, {"k": _LOCK}))
 
 
 def _age_warning(kb: LocalKbSource) -> str | None:
@@ -115,7 +120,7 @@ def summarize(report: AssessmentReport) -> dict[str, Any]:
             Counter(((f.cvss and f.cvss.severity) or "not scored").lower() for f in findings)
         ),
         "bands": dict(Counter(f.risk.band for f in findings)),
-        "not_checked": len({c.technology for c in report.coverage}),
+        "not_checked": len(report.technologies_not_checked),
     }
 
 
@@ -125,14 +130,26 @@ class Worker:
         sessions: sessionmaker[Session],
         scanner: ScannerClient,
         nvd_client: ClientFactory = _live_client,
+        lock: Connection | None = None,
         update_cve_program: Callable[[Session, httpx.Client], list[str]] = cve_program_sync.update,
     ) -> None:
+        """`lock`: the connection from only_worker. The worker stops when it is lost."""
         self._sessions = sessions
         self._scanner = scanner
         self._nvd_client = nvd_client
+        self._lock = lock
         self._update_cve_program = update_cve_program
         self._check_at = 0.0
         self._retry_at: dict[str, float] = {}  # catalog products whose last refresh failed
+
+    def _check_lock(self) -> None:
+        """Raises if the lock is lost, for example after a database restart.
+
+        Another worker may be running then, and both would scan the same websites.
+        """
+        if self._lock is not None:
+            self._lock.execute(text("SELECT 1"))
+            self._lock.rollback()
 
     def fail_interrupted(self) -> None:
         with self._sessions() as session:
@@ -151,7 +168,11 @@ class Worker:
         """Run the oldest queued scan. Returns False if there is none."""
         with self._sessions() as session:
             scan = session.scalar(
-                select(Scan).where(Scan.status == "queued").order_by(Scan.queued_at).limit(1)
+                select(Scan)
+                .where(Scan.status == "queued")
+                .order_by(Scan.queued_at)
+                .limit(1)
+                .with_for_update()  # see delete_website
             )
             if scan is None:
                 return False
@@ -199,6 +220,7 @@ class Worker:
         website = scan.website
 
         def note(message: str) -> None:
+            self._check_lock()
             entry = {"at": datetime.now(UTC).isoformat(), "stage": scan.stage, "text": message}
             scan.log = [*scan.log, entry]  # a new list, so SQLAlchemy sees the change
             session.commit()
@@ -243,11 +265,13 @@ class Worker:
         for vendor, product in sorted(fetched.available):
             note(f"{vendor}:{product} read from the NVD API")
 
-        kb = LocalKbSource(session, on_demand=fetched.available)
-        if warning := _age_warning(kb):
-            scan.warnings = [*scan.warnings, warning]
-        pipeline = run_pipeline(ingest, kb, on_step=enter)
-        report = build_report(pipeline, kb, context)
+        with self._sessions() as kb_session:  # `session` commits at every step
+            freeze(kb_session)
+            kb = LocalKbSource(kb_session, on_demand=fetched.available)
+            if warning := _age_warning(kb):
+                scan.warnings = [*scan.warnings, warning]
+            pipeline = run_pipeline(ingest, kb, on_step=enter)
+            report = build_report(pipeline, kb, context)
         scan.report = report.model_dump(mode="json")
         scan.summary = summarize(report)
         note(f"{scan.summary['matched']} CVEs matched, {scan.summary['ruled_out']} ruled out")
@@ -285,5 +309,6 @@ class Worker:
         self.fail_interrupted()
         log.info("worker ready")
         while True:
+            self._check_lock()
             if not self.run_next() and not self.refresh_next():
                 time.sleep(poll_s)

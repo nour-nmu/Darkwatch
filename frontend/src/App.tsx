@@ -13,7 +13,9 @@ export function App() {
   const scanId = /^\/scans\/([0-9a-f-]+)$/.exec(route)?.[1];
 
   return (
-    <Shell route={route} status={status.data}>
+    // After a failed request, the old status says nothing about now.
+    <Shell route={route} status={status.error ? undefined : status.data}>
+      {meta.data && <Problem>{status.error}</Problem>}
       {!meta.data ? (
         <Problem>{meta.error}</Problem>
       ) : scanId ? (

@@ -79,7 +79,7 @@ def _covers(m: KbMatch, version: str) -> CriterionResult:
             )
 
         if m.version == _NA:
-            return CriterionResult.NO_MATCH  # "not applicable": no versioned release matches
+            return CriterionResult.UNDECIDABLE  # NVD names no version, so nothing can be compared
         if m.version != _ANY:
             return (
                 CriterionResult.MATCH

@@ -7,6 +7,7 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from darkwatch.contracts.common import cpe23_components
@@ -89,6 +90,16 @@ def _node_rows(cve: Cve) -> list[KbConfigNode]:
                 )
             nodes.append(row)
     return nodes
+
+
+_WRITE_LOCK = 0x4B42  # "KB"
+
+
+def lock_for_writing(session: Session) -> None:
+    """Wait for any other writer, until this transaction ends. Two that add the same CVE at
+    once would otherwise fail. Readers are not affected.
+    """
+    session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _WRITE_LOCK})
 
 
 def write_cve(session: Session, raw_cve: dict[str, Any], run_id: int, now: datetime) -> bool:

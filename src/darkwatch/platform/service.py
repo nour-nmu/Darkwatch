@@ -110,7 +110,10 @@ def add_website(session: Session, org: UUID, address: str, *, authorized: bool) 
 
 
 def verify_website(session: Session, website: Website, scanner: ScannerClient) -> bool:
-    """Look for the ownership proof and record the outcome. Raises ScannerError."""
+    """Look for the ownership proof and record the outcome.
+
+    Raises ScannerError if it could not be checked. An earlier outcome then stays.
+    """
     if website.kind == "lab":
         return True
     method = scanner.find_proof(website.url, website.verify_token)
@@ -122,7 +125,12 @@ def verify_website(session: Session, website: Website, scanner: ScannerClient) -
 
 def delete_website(session: Session, website: Website) -> None:
     """Delete a website with all its scans and reports."""
-    if any(scan.status == "running" for scan in website.scans):
+    # Locked, so the worker cannot start one of these scans between the check and the delete.
+    locked = session.scalars(
+        select(Scan.status).where(Scan.website_id == website.id).with_for_update()
+    )
+    if "running" in locked.all():
+        session.rollback()
         raise ConflictError("A scan is running. Wait until it has finished.")
     session.delete(website)
     session.commit()

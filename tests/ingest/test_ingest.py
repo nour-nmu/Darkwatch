@@ -194,3 +194,30 @@ def test_cli_json_and_host_error(capsys: pytest.CaptureFixture[str]) -> None:
 def test_hostile_json_is_rejected_not_a_crash(raw: str) -> None:
     with pytest.raises(IngestError, match="not valid JSON"):
         parse_report(raw)
+
+
+def test_a_blank_name_does_not_fail_the_scan() -> None:
+    report = load_vers_sample()
+    others = len(report["technologies"]) - 1
+    report["technologies"][0]["technology"] = "   "
+    result = _ingest(report)
+    assert len(result.observations) == others
+    assert any(c.technology == "(unnamed entry)" for c in result.coverage)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"product": "tomcat"},
+        {"vendor": ""},
+        {"vendor": "*", "product": "*", "cpe23": "cpe:2.3:a:*:*:2.4.49:*:*:*:*:*:*:*"},
+        {"product": "http*", "cpe23": "cpe:2.3:a:apache:http*:2.4.49:*:*:*:*:*:*:*"},
+    ],
+)
+def test_a_cpe_for_another_or_any_product_is_rejected(change: dict[str, str]) -> None:
+    report = load_vers_sample()
+    apache = report["technologies"][0]
+    apache["cpe"] |= {"cpe23": f"cpe:2.3:a:apache:http_server:{apache['version']}:*:*:*:*:*:*:*"}
+    apache["cpe"] |= change
+    result = _ingest(report)
+    assert "Apache" not in {o.technology for o in result.observations}

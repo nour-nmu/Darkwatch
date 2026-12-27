@@ -57,7 +57,7 @@ def open_kb(snapshot: Path | None, database_url: str | None) -> Iterator[VulnKno
             raise RuntimeError(f"cannot read the snapshot in {snapshot}: {exc}") from exc
         yield source
         return
-    from darkwatch.kb.db import describe_error, make_engine, make_sessionmaker
+    from darkwatch.kb.db import describe_error, freeze, make_engine, make_sessionmaker
 
     try:
         sessions = make_sessionmaker(make_engine(database_url))
@@ -65,6 +65,7 @@ def open_kb(snapshot: Path | None, database_url: str | None) -> Iterator[VulnKno
         raise RuntimeError(f"{exc} (or pass --snapshot DIR)") from exc
     try:
         with sessions() as session:
+            freeze(session)
             yield LocalKbSource(session)
     except SQLAlchemyError as exc:
         raise RuntimeError(describe_error(exc)) from exc

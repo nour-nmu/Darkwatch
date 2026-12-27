@@ -60,9 +60,9 @@ services:
     depends_on:
       init: { condition: service_completed_successfully }
     healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/meta')"]
-      interval: 3s
-      timeout: 3s
+      test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/status')"]  # needs the database
+      interval: 5s
+      timeout: 5s
       retries: 20
 
   worker:
@@ -74,6 +74,11 @@ services:
     networks: [backend, scanner]
     depends_on:
       init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "darkwatch", "worker", "--check"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
 
   scanner:
     build:
@@ -86,9 +91,17 @@ services:
     environment:
       DARKWATCH_SCANNER_TOKEN: ${DARKWATCH_SCANNER_TOKEN:?run start.cmd or create .env}
       LAB_SUBNET: ${LAB_SUBNET:-172.31.250.0/24}
+    init: true  # cleans up after the processes of a stopped scan
     cap_drop: [ALL]
-    cap_add: [NET_ADMIN, NET_RAW, SETUID, SETGID, SETPCAP]  # all given up after the firewall
+    # Given up by the scanner after the firewall is set. KILL lets init pass on a stop signal.
+    cap_add: [NET_ADMIN, NET_RAW, SETUID, SETGID, SETPCAP, KILL]
     pids_limit: 1000
+    healthcheck:
+      # Is port 9000 (hex 2328) listening? The firewall blocks a request from the inside.
+      test: ["CMD-SHELL", "grep -q ':2328 .* 0A ' /proc/net/tcp"]
+      interval: 10s
+      timeout: 3s
+      start_period: 20s
     networks: [scanner, lab]  # not backend: the scanner cannot reach the database
 
   lab-shop:

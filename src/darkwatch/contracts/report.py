@@ -147,6 +147,11 @@ class AssessmentReport(Contract):
     )
 
     @property
+    def technologies_not_checked(self) -> set[str]:
+        """Those that were not compared with NVD, or not with every CVE."""
+        return {c.technology for c in self.coverage} | {u.technology for u in self.not_compared}
+
+    @property
     def technologies_checked(self) -> int:
         """How many were compared with NVD data. If 0, "no findings" says nothing.
 

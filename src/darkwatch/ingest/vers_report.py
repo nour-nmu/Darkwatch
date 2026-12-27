@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
 
 from darkwatch.contracts.common import ConfidenceLevel
 
@@ -29,6 +29,9 @@ def _clip(value: object) -> object:
 
 # Long free text (banners, page snippets) is cut, not rejected.
 Clipped = Annotated[str, BeforeValidator(_clip)]
+
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
 
 class _VersModel(BaseModel):
@@ -53,7 +56,7 @@ class VersCpe(_VersModel):
 
 class VersTechnology(_VersModel):
     category: str = ""
-    technology: str = Field(min_length=1, max_length=200)
+    technology: Name
     vendor: str = ""
     product: str = ""
     version: str = Field(max_length=200)
@@ -73,7 +76,7 @@ class VersTechnology(_VersModel):
 class VersVulnerability(_VersModel):
     """A vulnerability hint from Retire.js / WPScan / CMS scanners. Not a finding."""
 
-    technology: str = Field(min_length=1, max_length=200)
+    technology: Name
     version: str = ""
     version_type: str = ""
     source: str = ""
