@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import copy
 
-from sqlalchemy import func, select
+import pytest
+from sqlalchemy import func, insert, inspect, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from darkwatch.kb import LocalKbSource
-from darkwatch.kb.models import KbConfigNode, KbCpeMatch, KbCve, KbCvss, KbReference
+from darkwatch.kb.models import Base, KbConfigNode, KbCpeMatch, KbCve, KbCvss, KbReference
 from darkwatch.kb.store import write_cve
 from tests.kb.conftest import ALL_FIXTURE_IDS, NOW, load_raw_cve, needs_db
 
@@ -43,6 +45,38 @@ def test_rewriting_identical_record_is_a_no_op(session: Session, run_id: int) ->
     assert not write_cve(session, copy.deepcopy(raw), run_id, NOW)
     session.commit()
     assert _count(session, KbCpeMatch) == before
+
+
+def test_nothing_is_stored_twice(session: Session, run_id: int) -> None:
+    raw = copy.deepcopy(load_raw_cve("CVE-2021-23017"))
+    write_cve(session, raw, run_id, NOW)
+    session.commit()
+    counts = [session.scalar(select(func.count()).select_from(t)) for t in (KbReference, KbCvss)]
+
+    link = raw["references"][0]
+    raw["references"].append({**link, "source": "another publisher", "tags": ["Extra"]})
+    for metrics in raw["metrics"].values():
+        metrics.append(metrics[0])
+    assert write_cve(session, raw, run_id, NOW)
+    assert not write_cve(session, raw, run_id, NOW)
+    session.commit()
+
+    assert session.scalar(select(func.count()).select_from(KbCve)) == 1
+    assert counts == [
+        session.scalar(select(func.count()).select_from(t)) for t in (KbReference, KbCvss)
+    ]
+    stored = session.scalars(select(KbReference).where(KbReference.url == link["url"])).one()
+    assert (stored.source, stored.tags) == (link["source"], [*link.get("tags", []), "Extra"])
+
+
+@pytest.mark.parametrize("model", [KbCve, KbReference, KbCvss])
+def test_the_database_refuses_a_copy(session: Session, run_id: int, model: type[Base]) -> None:
+    write_cve(session, load_raw_cve("CVE-2021-23017"), run_id, NOW)
+    session.commit()
+    row = session.scalars(select(model)).first()
+    values = {c.key: getattr(row, c.key) for c in inspect(model).column_attrs if c.key != "id"}
+    with pytest.raises(IntegrityError, match="duplicate key"):
+        session.execute(insert(model).values(**values))
 
 
 def test_changed_record_replaces_children(session: Session, run_id: int) -> None:

@@ -79,6 +79,9 @@ darkwatch-kb show CVE-2021-23017
   5xx, with exponential backoff. Other errors stop the run.
 - Writes are idempotent. A record with the same SHA-256 is skipped, and a
   changed record replaces its old rows completely.
+- Nothing is stored twice. The CVE id is the primary key, for both sources together. NVD repeats
+  a link for every publisher that names it, and sometimes a score: each is stored once per CVE,
+  a link with the tags of all its copies. The database refuses a copy as well.
 - A full sync also re-reads stored CVEs that NVD no longer lists for a product.
   NVD removes the products of a rejected CVE, so the normal query never returns it
   again. `--incremental` does not check this; run a full sync now and then.
