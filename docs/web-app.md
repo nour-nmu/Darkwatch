@@ -57,12 +57,29 @@ press **Add website**. The scan sends real traffic to it.
   `_darkwatch.<host>`, and press **Check the code**. The proof is checked again when it is
   older than 7 days, and covers exactly that host, not its subdomains.
 
+## Read the results
+
+- **What to fix first** lists, for each technology with findings, the update that removes the
+  most of them. Every version it names comes from the CVE records, and is checked against all
+  CVEs of the product, because an update can be affected by other ones.
+- **I know the version:** some software shows its version to nobody. Next to such a technology
+  you can enter the version, or add software that the scan cannot see, such as MySQL. Dark
+  Watch checks it at once without contacting the website. It counts as the owner's word: it is
+  marked as such, has medium confidence, and never replaces an exact version that was seen.
+- **Check CVEs again** repeats the assessment with today's CVE data and the stored
+  technologies. Nothing is sent to the website.
+- **Since the last scan** names new findings, findings that are gone, and changed versions. A
+  finding can also go because the website now hides a version, so it does not prove a fix.
+
+From the command line: `scan.cmd shop.lab.local --known "MySQL=8.0.30"`.
+
 ## How it works
 
 ```
 browser -> app -> PostgreSQL <- worker -> scanner -> website
                                   |
                                   +-> NVD API (daily refresh, and products outside the catalog)
+                                  +-> CVE Program (one file for each day since the last scan)
 ```
 
 | Part | Code | Job |
@@ -72,13 +89,17 @@ browser -> app -> PostgreSQL <- worker -> scanner -> website
 | scanner | `darkwatch/scanner/service.py`, `docker/scanner/` | runs Vers; no database access |
 | PostgreSQL | `platform/models.py`, `kb/models.py` | websites, scans, CVE data, and the scan queue |
 
-- **CVE data:** the first start loads `data/kb`, a snapshot of 3,015 CVEs for the 7 catalog
-  products. After that the worker reads each of them again from NVD once a day, one product at
-  a time between scans, so a queued scan waits for one product at most. If NVD cannot be
-  reached, the worker keeps the data it has and tries again an hour later (its log says why). Scans warn when the
-  data is more than 7 days old. Other products that Vers can name are looked up at NVD during the scan, at most 5
-  per scan, and kept for 7 days. If that fails, the technology is listed under **Not
-  checked**. An `NVD_API_KEY` in `.env` makes lookups faster.
+- **CVE data from NVD:** the first start loads `data/kb`, a snapshot of 3,015 CVEs for the 7
+  catalog products. After that the worker reads each of them again from NVD once a day, one
+  product at a time between scans, so a queued scan waits for one product at most. If NVD cannot
+  be reached, the worker keeps the data it has and tries again an hour later (its log says why).
+  Scans warn when the data is more than 7 days old. Other products that Vers can name are looked
+  up at NVD during the scan, at most 25 per scan, and kept for 7 days. If that fails, the
+  technology is listed under **Not checked**. An `NVD_API_KEY` in `.env` makes lookups faster.
+- **CVE data from the CVE Program:** NVD publishes many recent CVEs without saying which
+  product they affect. For those, `data/cve_program` holds the product and versions that the
+  publisher of the CVE stated. NVD's own analysis replaces it as soon as there is one, and the
+  evidence of each finding says which of the two was used. See `docs/knowledge-base.md`.
 - **The scanner's firewall:** it cannot connect to private networks, this computer or cloud
   metadata addresses, whatever a page or DNS name points to. It then gives up root. If the
   firewall cannot be set, the scanner does not start.
@@ -94,9 +115,30 @@ running app.
 - No login and one organization, so it is published on `localhost` only. Do not expose it.
 - CVEs depend on the version. If a website hides all its versions, the results say that no CVE
   could be checked. That is not a clean result.
-- A hidden Moodle version (3.5 and later) is found by comparing public files with every release.
-  A build made between two releases can look like the next release, so confirm the version with
-  the site's administrator.
+- A version that a website does not print is worked out from what it sends. Public files are
+  compared with every release of 27 products (Moodle, WordPress, Joomla, Drupal, Redmine, Matomo,
+  MediaWiki, Nextcloud and others), and the functions in packed scripts with every npm release of
+  99 libraries (React, Vue.js, Axios, Lodash and others). The answer can be a range of releases
+  that look alike. Then only CVEs that affect the whole range are listed.
+- These comparisons know the releases of the day they were made (December 2026). A newer
+  release, or a build made between two releases, can look like the one beside it, so confirm the
+  version with the site's administrator. Vers's README says how to refresh them.
+- A server that hides everything, such as Apache or PHP without a version, stays unknown. No tool
+  can read it from outside.
+- A website that redirects to another host (often `example.com` to `www.example.com`) is not
+  followed there, because permission covers one host. The results name the other address: add it
+  as its own website.
+- The scanner opens the page in a headless browser and compares it with a public list of about
+  7,800 technologies. It stays on the website's host, sends only GET and HEAD requests, and
+  clicks nothing.
+- Measured on 12 packed test websites with random library versions, which were not used to set the
+  method up: 211 of 242 answers contained the real version at the first try and 2 were wrong.
+  After two general fixes it is 221, with 2 wrong and 19 without an answer. Half of the answers
+  name at most 3 releases.
+- Measured on servers with known versions: on 21 products that the scanner had never seen, 7 of 21
+  versions were right at the first try and 1 was wrong. After general fixes, 17 of 19 were
+  right on these and similar products, but they are no longer unseen. Expect the first number
+  on a product that is not in our lists. How often a CVE applies has not been measured.
 - Everything is judged from outside, by version. A finding is not a proven vulnerability, and
   CAVIE's accuracy has not been measured.
 - **Our priority** is provisional: its formula is under review. Server criticality and
@@ -106,8 +148,8 @@ running app.
 
 ## Updating what the images are built from
 
-Base images, Python packages, Retire.js, Nuclei and httpx are fixed, so they stay the same in a
-rebuild. Ubuntu packages, which include WhatWeb, are the newest of that Ubuntu release.
+Base images, Python packages and the scanner's tools and lists are fixed, so they stay the same
+in a rebuild. Ubuntu packages, which include WhatWeb, are the newest of that Ubuntu release.
 Update them on purpose, for example for each release:
 
 - Python packages: run the command in the first lines of `docker/requirements.txt`. Also run it

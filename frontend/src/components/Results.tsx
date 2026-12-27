@@ -3,12 +3,15 @@ import { api, type Meta, type Report, type ScanDetail, type Technology } from ".
 import { count } from "../format";
 import { useLoaded } from "../hooks";
 import { Findings } from "./Findings";
-import { TechnologyTable } from "./Technologies";
+import { ChangesNote, FixFirst } from "./FixFirst";
+import { type Stating, TechnologyTable, VersionForm } from "./Technologies";
 import { Empty, Problem, SeverityCounts } from "./ui";
 
 export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
   const load = useCallback(() => api.report(scan.id), [scan.id]);
   const { data: report, error } = useLoaded(load, (data) => (data ? null : 3000));
+  const loadChanges = useCallback(() => api.changes(scan.id), [scan.id]);
+  const { data: changes } = useLoaded(loadChanges);
   const [chosenTab, setTab] = useState<string>();
   if (!report) return <Problem>{error}</Problem>;
 
@@ -24,6 +27,12 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
     findings.length === 0 &&
     (scan.summary?.checked ??
       report.items.length + (report.checked_without_match ?? []).length) === 0;
+  const stating: Stating = {
+    scanId: scan.id,
+    known: scan.known_versions,
+    technologies: meta.technologies,
+  };
+  const elsewhere = redirectedTo(scan.warnings);
   const tab = chosenTab ?? (nothingChecked ? "technologies" : "findings");
   const tabs = [
     ["findings", "Findings", findings.length],
@@ -40,10 +49,11 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
           <p>
             {technologies.length === 0
               ? "The website does not show which software it uses."
-              : technologies.some((t) => t.version)
+              : technologies.some((t) => t.version ?? t.version_range)
                 ? `The CVE data for the versions that were found is missing. "Not checked" and the notes say why.`
                 : `${count(technologies.length, "technology", "technologies")} found, but none with a version. CVEs depend on the version, so there was nothing to compare.`}{" "}
-            This does not mean that the website is safe.
+            This does not mean that the website is safe. If you know a version, enter it below and
+            Dark Watch checks its CVEs.
           </p>
         </section>
       ) : (
@@ -55,6 +65,18 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
           scan or block it, so these results may be incomplete.
         </p>
       )}
+      {elsewhere && (
+        <section className="notice panel">
+          <h2>This address sends visitors to another one</h2>
+          <p>
+            The website itself is at <strong>{elsewhere}</strong>. That is another host, so it was not
+            scanned, and these results are incomplete. If you have permission for it too, add that
+            address as a website and scan it.
+          </p>
+        </section>
+      )}
+      {changes && <ChangesNote changes={changes} />}
+      {(report.upgrades ?? []).length > 0 && <FixFirst upgrades={report.upgrades ?? []} />}
       {scan.warnings.length > 0 && (
         <details className="warnings">
           <summary>{count(scan.warnings.length, "note")} from the scan</summary>
@@ -74,7 +96,7 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
       </nav>
       {tab === "findings" &&
         (findings.length > 0 ? (
-          <Findings items={findings} meta={meta} />
+          <Findings items={findings} meta={meta} fresh={new Set(changes?.new_cves)} />
         ) : (
           <Empty title="No findings">
             {nothingChecked
@@ -84,14 +106,29 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
                 : `No CVE in our data matched a version we could read. Look at "Not checked" before you treat this as a clean result.`}
           </Empty>
         ))}
-      {tab === "technologies" &&
-        (technologies.length > 0 ? (
-          <TechnologyTable technologies={technologies} result={checkResult(report)} />
-        ) : (
-          <Empty title="Nothing identified">
-            The website did not show which software it uses. That is not a clean result.
-          </Empty>
-        ))}
+      {tab === "technologies" && (
+        <>
+          {technologies.length > 0 ? (
+            <TechnologyTable
+              technologies={technologies}
+              result={checkResult(report)}
+              stating={stating}
+            />
+          ) : (
+            <Empty title="Nothing identified">
+              The website did not show which software it uses. That is not a clean result.
+            </Empty>
+          )}
+          <section className="add-technology panel">
+            <h2>Add software the scan cannot see</h2>
+            <p className="muted">
+              A database or a server behind a proxy, for example. Its CVEs are checked from the
+              version you enter, and nothing is sent to the website.
+            </p>
+            <VersionForm stating={stating} />
+          </section>
+        </>
+      )}
       {tab === "ruled-out" &&
         (ruledOut.length > 0 ? (
           <div className="scroll panel">
@@ -248,6 +285,14 @@ function Unchecked({
   );
 }
 
+/** The address on another host that the website redirects to, which Vers names in a warning. */
+function redirectedTo(warnings: string[]): string | undefined {
+  const address = warnings
+    .map((w) => /^Target redirects to another host: (\S+)/.exec(w)?.[1])
+    .find(Boolean);
+  return address && URL.canParse(address) ? new URL(address).origin : undefined;
+}
+
 function Summary({ scan }: { scan: ScanDetail }) {
   const summary = scan.summary;
   if (!summary) return null;
@@ -283,21 +328,30 @@ function Summary({ scan }: { scan: ScanDetail }) {
   );
 }
 
+const SHORT_REASONS: Record<string, string> = {
+  no_version: "Not checked: no version",
+  major_only: "Not checked: needs a full version",
+  range_not_exact: "No CVE affects the whole range",
+  no_cpe_mapping: "Not in NVD under a known name",
+  unmapped_product: "Not in NVD under a known name",
+};
+
 /** What the CVE check said about one technology, in a few words. */
 function checkResult(report: Report): (technology: Technology) => string {
   const matched = new Map<string, number>();
   for (const { candidate } of report.items) {
     matched.set(candidate.observation_id, (matched.get(candidate.observation_id) ?? 0) + 1);
   }
-  const unchecked = new Set(report.coverage.map((c) => c.observation_id));
+  const reasons = new Map(report.coverage.map((c) => [c.observation_id, c.reason]));
   return ({ observation_id, technology, version }) => {
     const n = matched.get(observation_id);
     const undecided = report.not_compared?.find(
       (u) => u.technology === technology && u.version === version,
     );
-    const incomplete = unchecked.has(observation_id) || undecided;
+    const reason = reasons.get(observation_id);
+    const incomplete = reason || undecided;
     if (n) return `${count(n, "CVE")} matched${incomplete ? ", incomplete" : ""}`;
-    if (unchecked.has(observation_id)) return "Not checked";
+    if (reason) return SHORT_REASONS[reason] ?? "Not checked";
     return undecided
       ? `${count(undecided.cve_ids.length, "CVE")} could not be compared`
       : "No matching CVE";

@@ -1,0 +1,102 @@
+# Other names under which NVD files the same product: renamed, sold or spelled differently.
+# Each was found in NVD with CVEs on 2026-12-27 and checked by hand to be the same product.
+# Vers's vendor:product, NVD vendor:product, ...
+acme:thttpd	acme_labs:thttpd
+adobe:coldfusion	macromedia:coldfusion	allaire:coldfusion_server
+aol:aolserver	aol:aol_server
+apache:jspwiki	jspwiki:jspwiki
+apache:subversion	subversion:subversion	collabnet:subversion
+apostrophecms:sanitize-html	punkave:sanitize-html
+atlassian:bitbucket	atlassian:bitbucket_server
+atlassian:confluence_server	atlassian:confluence	atlassian:confluence_data_center
+atlassian:jira	atlassian:jira_server	atlassian:jira_data_center
+backdropcms:backdrop	backdropcms:backdrop_cms
+blueriver:muracms	murasoftware:mura_cms	blueriver:mura_cms	getmura:mura_cms
+cacti:cacti	the_cacti_group:cacti
+cakephp:cakephp	cakefoundation:cakephp
+caucho:resin	caucho_technology:resin
+chamilo:chamilo_lms	chamilo:chamilo
+chartjs:chart.js	chartjs_project:chartjs
+ckeditor:ckeditor	cksource:ckeditor
+contao:contao_cms	contao:contao
+coppermine-gallery:coppermine_photo_gallery	coppermine:coppermine_photo_gallery
+cosmoshop:cosmoshop	zaunz_gmbh:cosmoshop
+cubecart:cubecart	devellion:cubecart
+datatables:datatables.net	sprymedia:datatables
+deskpro:deskpro	headstart_solutions:deskpro
+djangoproject:django	django_project:django
+docker:engine	docker:docker
+dojotoolkit:dojo	linuxfoundation:dojo
+dokuwiki:dokuwiki	andreas_gohr:dokuwiki
+eclipse:jetty	mortbay:jetty	mortbay_jetty:jetty	jetty:jetty
+elastic:elasticsearch	elasticsearch:elasticsearch
+elastic:kibana	elasticsearch:kibana
+ellislab:expressionengine	expressionengine:expressionengine
+enhancesoft:osticket	osticket:osticket
+expressjs:express	openjsf:express
+fudforum:fudforum	ilia_alshanetsky:fudforum
+get-simple:getsimple_cms	get-simple:getsimplecms	getsimple-ce:getsimple_cms	cagintranetworks:getsimple_cms
+git-scm:git	git:git	git_project:git
+glpi-project:glpi	teclib-edition:glpi
+gogs:gogs	gogits:gogs
+google:angular	angular:angular
+handlebarsjs:handlebars	handlebars.js_project:handlebars.js
+ibm:lotus_domino	ibm:lotus_domino_server	ibm:domino	hcltech:hcl_domino	hcltech:domino
+ibm:websphere_portal	hcltech:hcl_digital_experience	hcltech:digital_experience
+imagely:nextgen_gallery	alex_rabe:nextgen_gallery
+indutny:elliptic	elliptic_project:elliptic
+jenkins:jenkins	cloudbees:jenkins
+laravel:framework	laravel:laravel
+laurent_destailleur:awstats	awstats:awstats
+litespeedtech:litespeed_web_server	litespeed_technologies:litespeed_web_server
+lockon:ec-cube	ec-cube:ec-cube
+magento:magento	adobe:magento	magentocommerce:magento
+mattermost:mattermost_server	mattermost:mattermost
+mautic:mautic	acquia:mautic
+modssl:mod_ssl	mod_ssl:mod_ssl
+moinmo:moinmoin	moinmoin:moinmoin
+mono:mono	mono-project:mono	mono_project:mono
+monospace:directus	rangerstudio:directus
+nexusphp:nexusphp	nexusphp_project:nexusphp
+nodejs:node.js	nodejs:nodejs	joyent:node.js
+open-xchange:app_suite	open-xchange:open-xchange_appsuite
+opensolution:quick.cms	opensolution:quick_cms
+oracle:application_server	oracle:oracle_application_server
+oracle:java	oracle:jre	oracle:jdk
+oracle:mysql	oracle:mysql_server	mysql:mysql	mysql:mysql_server
+oracle:weblogic_server	bea:weblogic_server	bea_systems:weblogic_server
+orchardcore:orchard_core	orchardcore:orchardcore
+owncloud:owncloud	owncloud:owncloud_server
+pagekit:pagekit	yootheme:pagekit
+perl:perl	larry_wall:perl
+phpbb:phpbb	phpbb_group:phpbb
+phpnuke:php-nuke	francisco_burzi:php-nuke
+phppgadmin_project:phppgadmin	phppgadmin:phppgadmin
+pivotal_software:rabbitmq	broadcom:rabbitmq_server	vmware:rabbitmq
+playframework:play_framework	lightbend:play_framework
+plesk:plesk	swsoft:plesk
+plone:plone	plone:plone_cms
+plupload:plupload	moxiecode:plupload
+progress:sitefinity	progress:sitefinity_cms
+progress:ws_ftp_server	ipswitch:ws_ftp_server	ipswitch:ws_ftp
+public_knowledge_project:open_journal_systems	pkp:open_journal_systems	pkp.sfu:open_journal_systems	sfu:open_journal_systems
+pulsesecure:pulse_connect_secure	juniper:pulse_connect_secure
+python:python	python_software_foundation:python
+redhat:keycloak	keycloak:keycloak
+redis:redis	redislabs:redis
+roundcube:webmail	roundcube:roundcube_webmail
+ruby:ruby	ruby-lang:ruby	yukihiro_matsumoto:ruby
+rubyonrails:rails	rubyonrails:ruby_on_rails	david_hansson:ruby_on_rails
+salesagility:suitecrm	suitecrm:suitecrm
+simplemachines:simple_machine_forum	simplemachines:simple_machines_forum	simple_machines:simple_machines_forum
+sixapart:movable_type	six_apart:movable_type	sixapart:movabletype	movabletype:movable_type	six_apart_ltd:movable_type
+smartbear:swagger_ui	smartbear:swagger-ui
+synacor:zimbra_collaboration_suite	zimbra:zimbra_collaboration_suite	zimbra:zimbra	zimbra:collaboration
+tiny:tinymce	tinymce:tinymce
+umbraco:umbraco_cms	umbraco:umbraco
+varnish_cache_project:varnish_cache	varnish-software:varnish_cache	varnish-cache:varnish_cache	varnish-cache:varnish
+vbulletin:vbulletin	jelsoft:vbulletin
+vercel:next.js	zeit:next.js
+vmware:spring_framework	pivotal_software:spring_framework	springsource:spring_framework
+woocommerce:woocommerce	automattic:woocommerce
+zabbix:zabbix	zabbix:zabbix_server

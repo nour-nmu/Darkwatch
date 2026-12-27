@@ -116,6 +116,13 @@ cannot order), CAVIE emits one `TechnologyAbstention` with state Unknown and no
 CVE list. In the evaluation these count as **abstentions**, not as correct
 negatives. Products that cannot be identified at all stay on the coverage list.
 
+**A version range is an exception** (Nour, 2026-12-26). If only a range is known, for example
+"5.0.1 - 5.0.2", the CVEs whose NVD criterion covers every version in it are matched and
+assessed like any other: it does not matter which of the versions is installed. Vers reports a
+range with low confidence, so the decision table gives at most "Potentially applicable". CVEs
+that affect only a part of the range are not listed, so the technology also stays on the
+coverage list. If no CVE covers the whole range, CAVIE abstains as before.
+
 ## Results on the real knowledge base
 
 `darkwatch-assess` on `tests/fixtures/vers/sample-output.json`, KB

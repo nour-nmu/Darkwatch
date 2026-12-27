@@ -125,6 +125,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/scans/{scan_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * State Version
+         * @description Store a version the owner states, and assess the scan again with it.
+         */
+        put: operations["state_version_api_scans__scan_id__versions_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scans/{scan_id}/recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recheck */
+        post: operations["recheck_api_scans__scan_id__recheck_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scans/{scan_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scan Changes */
+        get: operations["scan_changes_api_scans__scan_id__changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/scans/{scan_id}/report": {
         parameters: {
             query?: never;
@@ -308,6 +362,12 @@ export interface components {
              * @description Highest priority first, excluded last.
              */
             items: components["schemas"]["ReportItem"][];
+            /**
+             * Upgrades
+             * @description One per technology with findings, most urgent first.
+             * @default []
+             */
+            upgrades?: components["schemas"]["UpgradeAdvice"][];
             /** Abstentions */
             abstentions: components["schemas"]["TechnologyAbstention"][];
             /**
@@ -405,6 +465,20 @@ export interface components {
              * Format: date-time
              */
             matched_at: string;
+        };
+        /** ChangesOut */
+        ChangesOut: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** New Cves */
+            new_cves: string[];
+            /** Gone Cves */
+            gone_cves: string[];
+            /** Versions */
+            versions: components["schemas"]["VersionChange"][];
         };
         /**
          * CheckedTechnology
@@ -581,6 +655,13 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** KnownVersion */
+        KnownVersion: {
+            /** Technology */
+            technology: string;
+            /** Version */
+            version: string | null;
+        };
         /** LogEntry */
         LogEntry: {
             /**
@@ -636,6 +717,8 @@ export interface components {
             };
             /** Lab Targets */
             lab_targets: components["schemas"]["Choice"][];
+            /** Technologies */
+            technologies: string[];
         };
         /** NewWebsite */
         NewWebsite: {
@@ -852,6 +935,10 @@ export interface components {
             summary: components["schemas"]["ScanSummary"] | null;
             /** Url */
             url: string;
+            /** Known Versions */
+            known_versions: {
+                [key: string]: string;
+            };
             /** Log */
             log: components["schemas"]["LogEntry"][];
             /** Warnings */
@@ -1075,7 +1162,7 @@ export interface components {
             category?: string;
             /**
              * Version
-             * @description Observed version. None when Vers reports Unknown; never filled in by us.
+             * @description Observed version, or the one the owner stated (evidence 'owner_statement'). None when it is unknown; never guessed.
              */
             version?: string | null;
             /**
@@ -1155,6 +1242,46 @@ export interface components {
             /** Cve Ids */
             cve_ids: string[];
         };
+        /**
+         * UpgradeAdvice
+         * @description What an update of one technology would fix, by version alone.
+         */
+        UpgradeAdvice: {
+            /** Technology */
+            technology: string;
+            /** Version */
+            version: string;
+            /** Findings */
+            findings: number;
+            /** Known Exploited */
+            known_exploited: number;
+            /** Highest Cvss */
+            highest_cvss?: number | null;
+            /**
+             * Options
+             * @description The best in the same release line, then the best of all.
+             * @default []
+             */
+            options?: components["schemas"]["UpgradeOption"][];
+        };
+        /** UpgradeOption */
+        UpgradeOption: {
+            /**
+             * Version
+             * @description First version a CVE record names as not affected.
+             */
+            version: string;
+            /**
+             * Fixes
+             * @description Findings of this technology that do not affect it.
+             */
+            fixes: number;
+            /**
+             * Known Cves Left
+             * @description All known CVEs that list it as affected.
+             */
+            known_cves_left: number;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -1193,6 +1320,15 @@ export interface components {
             end_including?: string | null;
             /** End Excluding */
             end_excluding?: string | null;
+        };
+        /** VersionChange */
+        VersionChange: {
+            /** Technology */
+            technology: string;
+            /** Before */
+            before: string | null;
+            /** Now */
+            now: string | null;
         };
         /**
          * VulnerabilityFinding
@@ -1542,6 +1678,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScanDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    state_version_api_scans__scan_id__versions_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnownVersion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recheck_api_scans__scan_id__recheck_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scan_changes_api_scans__scan_id__changes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOut"] | null;
                 };
             };
             /** @description Validation Error */

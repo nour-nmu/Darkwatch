@@ -56,6 +56,19 @@ def test_report_keeps_everything(report: AssessmentReport, sample_ingest: Ingest
     assert AssessmentReport.model_validate_json(report.model_dump_json()) == report
 
 
+def test_a_range_of_an_unknown_product_has_one_reason(
+    sample_ingest: IngestResult, fixture_kb: InMemoryKbSource
+) -> None:
+    drupal = next(o for o in sample_ingest.observations if o.technology == "Drupal")
+    nameless = drupal.cpe.model_copy(update={"vendor": None, "product": None})
+    unknown = drupal.model_copy(update={"technology": "Homemade", "cpe": nameless})
+    observations = [unknown if o is drupal else o for o in sample_ingest.observations]
+    result = run_pipeline(replace(sample_ingest, observations=observations), fixture_kb)
+    report = build_report(result, fixture_kb, demo_context("example.com"))
+    reasons = [c.reason for c in report.coverage if c.observation_id == drupal.observation_id]
+    assert reasons == ["unmapped_product"]
+
+
 def test_item_parts_must_belong_together(report: AssessmentReport) -> None:
     first, second = (i.model_dump() for i in report.items[:2])
     item = type(report.items[0])

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import secrets
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -11,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from darkwatch.ingest.owner import KnownVersion, is_version, known_technologies
 from darkwatch.platform.models import ACTIVE, Organization, Scan, Website
 from darkwatch.platform.scanner_client import ScannerClient
 from darkwatch.platform.targets import parse_target
@@ -134,10 +136,50 @@ def delete_website(session: Session, website: Website) -> None:
     session.commit()
 
 
+def set_known_version(
+    session: Session, website: Website, technology: str, version: str | None
+) -> None:
+    """Store the version the owner states for one technology, or forget it (None)."""
+    versions = {k: v for k, v in website.known_versions.items() if k != technology}
+    if version is not None:
+        version = version.strip()
+        if technology not in known_technologies():
+            raise ConflictError(f"{technology} is not a technology we can check.")
+        if not is_version(version):
+            raise ConflictError("Enter the version as numbers, for example 9.0.65.")
+        versions[technology] = version
+    website.known_versions = versions
+    session.commit()
+
+
+def known_versions(website: Website) -> list[KnownVersion]:
+    names = known_technologies()
+    return [
+        KnownVersion(technology, *names[technology], version)
+        for technology, version in website.known_versions.items()
+        if technology in names
+    ]
+
+
+def queue_recheck(session: Session, scan: Scan) -> Scan:
+    """Assess a finished scan again, with today's CVE data and the versions the owner stated.
+
+    It uses the stored detection, so nothing is sent to the website.
+    """
+    if scan.vers_report is None:
+        raise ConflictError("This scan has no result to check again. Scan the website instead.")
+    return _queue(session, scan.website, reuses_scan_id=scan.id)
+
+
 def queue_scan(session: Session, website: Website) -> Scan:
     if not is_ready(website):
         raise ConflictError("Verify that you own this website before scanning it.")
+    return _queue(session, website)
+
+
+def _queue(session: Session, website: Website, reuses_scan_id: UUID | None = None) -> Scan:
     scan = Scan(
+        reuses_scan_id=reuses_scan_id,
         organization_id=website.organization_id,
         website_id=website.id,
         status="queued",
@@ -152,6 +194,53 @@ def queue_scan(session: Session, website: Website) -> Scan:
         session.rollback()
         raise ConflictError("A scan of this website is already in progress.") from exc
     return scan
+
+
+@dataclass(frozen=True)
+class Changes:
+    """What differs from the website's previous finished scan."""
+
+    since: datetime
+    new_cves: list[str]
+    gone_cves: list[str]
+    versions: list[tuple[str, str | None, str | None]]  # technology, before, now
+
+
+def _findings(scan: Scan) -> set[str]:
+    items = (scan.report or {}).get("items", [])
+    return {i["evaluation"]["cve_id"] for i in items if i["finding"]}
+
+
+def _versions(scan: Scan) -> dict[str, str | None]:
+    return {t["technology"]: t["version_range"] or t["version"] for t in scan.technologies or []}
+
+
+def changes(session: Session, scan: Scan) -> Changes | None:
+    """None if there is no earlier finished scan to compare with."""
+    before = session.scalar(
+        select(Scan)
+        .where(
+            Scan.website_id == scan.website_id,
+            Scan.status == "done",
+            Scan.queued_at < scan.queued_at,
+        )
+        .order_by(Scan.queued_at.desc())
+        .limit(1)
+    )
+    if before is None or scan.report is None:
+        return None
+    old, new = _findings(before), _findings(scan)
+    was, now = _versions(before), _versions(scan)
+    return Changes(
+        since=before.queued_at,
+        new_cves=sorted(new - old),
+        gone_cves=sorted(old - new),
+        versions=[
+            (name, was.get(name), now.get(name))
+            for name in sorted(was.keys() | now.keys())
+            if (name in was, was.get(name)) != (name in now, now.get(name))
+        ],
+    )
 
 
 def is_active(scan: Scan) -> bool:

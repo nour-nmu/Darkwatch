@@ -15,8 +15,15 @@ const ORDERS: Record<string, [string, ((a: ReportItem, b: ReportItem) => number)
   priority: ["Highest priority first"],
 };
 
-
-export function Findings({ items, meta }: { items: ReportItem[]; meta: Meta }) {
+export function Findings({
+  items,
+  meta,
+  fresh,
+}: {
+  items: ReportItem[];
+  meta: Meta;
+  fresh: ReadonlySet<string>;
+}) {
   const [technology, setTechnology] = useState("");
   const [state, setState] = useState("");
   const [order, setOrder] = useState("exploited");
@@ -96,6 +103,7 @@ export function Findings({ items, meta }: { items: ReportItem[]; meta: Meta }) {
                     meta.states.find((s) => s.key === item.evaluation.state)?.label ??
                     item.evaluation.state
                   }
+                  fresh={fresh.has(item.evaluation.cve_id)}
                   open={open === id}
                   onToggle={() => setOpen(open === id ? undefined : id)}
                 />
@@ -116,11 +124,13 @@ export function Findings({ items, meta }: { items: ReportItem[]; meta: Meta }) {
 function Row({
   item,
   stateLabel,
+  fresh,
   open,
   onToggle,
 }: {
   item: ReportItem;
   stateLabel: string;
+  fresh: boolean;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -136,6 +146,7 @@ function Row({
           <div className="muted">
             {item.technology} {item.version}
             {item.kev_added && <strong className="kev">Known to be exploited</strong>}
+            {fresh && <strong className="fresh">New</strong>}
           </div>
         </td>
         <td>
@@ -231,7 +242,7 @@ function Detail({ item, finding }: { item: ReportItem; finding: Finding }) {
               ))}
             </ul>
           ) : (
-            <p>NVD gives no patch, advisory or fixed version for this CVE.</p>
+            <p>The CVE record gives no patch, advisory or fixed version for this CVE.</p>
           )}
           <p>
             <a

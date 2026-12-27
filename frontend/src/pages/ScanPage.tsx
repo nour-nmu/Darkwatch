@@ -60,6 +60,16 @@ function Heading({ scan }: { scan: ScanDetail }) {
               </a>
             </>
           )}
+          {scan.status === "done" && (
+            <button
+              className="button"
+              title="Compare the same technologies with today's CVE data. Nothing is sent to the website."
+              onClick={() => run(async () => openScan((await api.recheck(scan.id)).id))}
+              disabled={busy}
+            >
+              Check CVEs again
+            </button>
+          )}
           <button className="button primary" onClick={again} disabled={busy}>
             Scan again
           </button>

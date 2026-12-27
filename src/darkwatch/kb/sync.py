@@ -24,7 +24,8 @@ from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session, sessionmaker
 
 from darkwatch.kb.catalog import CatalogProduct
-from darkwatch.kb.models import KbCpeMatch, KbSyncRun
+from darkwatch.kb.cve_program import NOT_ANALYSED
+from darkwatch.kb.models import KbCpeMatch, KbCve, KbSyncRun
 from darkwatch.kb.nvd_client import NvdClient, NvdError
 from darkwatch.kb.runs import resume_point
 from darkwatch.kb.store import lock_for_writing, write_cve
@@ -53,6 +54,10 @@ def _stored_cves(session: Session, products: Iterable[CatalogProduct]) -> set[st
             select(KbCpeMatch.cve_id)
             .where(tuple_(KbCpeMatch.vendor, KbCpeMatch.product).in_(pairs))
             .where(KbCpeMatch.vulnerable.is_(True))
+            # NVD never listed these for the product, so it has nothing to take back.
+            .where(
+                KbCpeMatch.cve_id.in_(select(KbCve.cve_id).where(KbCve.vuln_status != NOT_ANALYSED))
+            )
         )
     )
 

@@ -10,6 +10,8 @@ export type ScanDetail = Schemas["ScanDetail"];
 export type Report = Schemas["AssessmentReport"];
 export type ReportItem = Schemas["ReportItem"];
 export type Finding = Schemas["VulnerabilityFinding"];
+export type Changes = Schemas["ChangesOut"];
+export type Upgrade = Schemas["UpgradeAdvice"];
 export type Technology = Schemas["TechnologyObservation"];
 
 /** A message from the API that can be shown to the user as it is. */
@@ -45,6 +47,11 @@ export const api = {
   verify: (id: string) => request<Website>("POST", `/websites/${id}/verify`),
   startScan: (websiteId: string) => request<Scan>("POST", `/websites/${websiteId}/scans`),
   scan: (id: string) => request<ScanDetail>("GET", `/scans/${id}`),
+  changes: (scanId: string) => request<Changes | null>("GET", `/scans/${scanId}/changes`),
+  recheck: (scanId: string) => request<Scan>("POST", `/scans/${scanId}/recheck`),
+  /** Store a version the owner knows (null forgets it) and assess the scan again with it. */
+  stateVersion: (scanId: string, technology: string, version: string | null) =>
+    request<Scan>("PUT", `/scans/${scanId}/versions`, { technology, version }),
   report: (id: string) => request<Report>("GET", `/scans/${id}/report`),
   reportFile: (id: string, kind: "html" | "pdf" | "json") => `/api/scans/${id}/report.${kind}`,
 };

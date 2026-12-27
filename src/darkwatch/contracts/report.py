@@ -66,6 +66,25 @@ class CheckedTechnology(Contract):
     version: NonEmptyStr
 
 
+class UpgradeOption(Contract):
+    version: NonEmptyStr = Field(description="First version a CVE record names as not affected.")
+    fixes: int = Field(ge=0, description="Findings of this technology that do not affect it.")
+    known_cves_left: int = Field(ge=0, description="All known CVEs that list it as affected.")
+
+
+class UpgradeAdvice(Contract):
+    """What an update of one technology would fix, by version alone."""
+
+    technology: NonEmptyStr
+    version: NonEmptyStr
+    findings: int = Field(ge=1)
+    known_exploited: int = Field(ge=0)
+    highest_cvss: float | None = Field(default=None, ge=0, le=10)
+    options: tuple[UpgradeOption, ...] = Field(
+        default=(), description="The best in the same release line, then the best of all."
+    )
+
+
 class ReportItem(Contract):
     """One baseline candidate, its CAVIE evaluation, and its finding if it has one."""
 
@@ -112,6 +131,9 @@ class AssessmentReport(Contract):
     formula_version: int = Field(ge=1)
 
     items: tuple[ReportItem, ...] = Field(description="Highest priority first, excluded last.")
+    upgrades: tuple[UpgradeAdvice, ...] = Field(
+        default=(), description="One per technology with findings, most urgent first."
+    )
     abstentions: tuple[TechnologyAbstention, ...]
     coverage: tuple[CoverageEntry, ...] = Field(description="Technologies not checked, and why.")
     checked_without_match: tuple[CheckedTechnology, ...] = Field(

@@ -36,6 +36,8 @@ class CriterionResult(Enum):
 class ObservedProduct:
     nvd_products: frozenset[tuple[str, str]]
     version: str
+    up_to: str | None = None
+    """Set when only a range is known: some version from `version` to `up_to`."""
 
 
 def _split_update(version: str, update: str) -> tuple[str, str] | None:
@@ -48,10 +50,21 @@ def _split_update(version: str, update: str) -> tuple[str, str] | None:
 
 
 def criterion_matches(m: KbMatch, observed: ObservedProduct) -> CriterionResult:
-    """Does this single CPE criterion cover the observed product and version?"""
+    """Does this single CPE criterion cover the observed product and version?
+
+    An observed range is covered only as a whole. A criterion has at most one lower and
+    one upper bound, so it covers every version in between if it covers both ends.
+    """
     if m.part != "a" or (m.vendor, m.product) not in observed.nvd_products:
         return CriterionResult.NO_MATCH
-    version = observed.version
+    low = _covers(m, observed.version)
+    if observed.up_to is None or low is CriterionResult.NO_MATCH:
+        return low
+    high = _covers(m, observed.up_to)
+    return high if low is CriterionResult.MATCH else low
+
+
+def _covers(m: KbMatch, version: str) -> CriterionResult:
     try:
         if m.update not in (_ANY, _NA):
             # Criterion names a specific update, e.g. 8.1.2 + "alpha1".

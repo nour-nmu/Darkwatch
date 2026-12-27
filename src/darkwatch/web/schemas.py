@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from darkwatch.contracts import TechnologyObservation
 from darkwatch.platform.models import Scan, Website
-from darkwatch.platform.service import is_ready
+from darkwatch.platform.service import Changes, is_ready
 from darkwatch.scanner.ownership import DNS_LABEL, FILE_PATH
 
 ScanStatus = Literal["queued", "running", "done", "failed"]
@@ -19,6 +19,37 @@ ScanStatus = Literal["queued", "running", "done", "failed"]
 class NewWebsite(BaseModel):
     url: str
     authorized: bool = False
+
+
+class KnownVersion(BaseModel):
+    technology: str
+    version: str | None  # None forgets it
+
+
+class VersionChange(BaseModel):
+    technology: str
+    before: str | None
+    now: str | None
+
+
+class ChangesOut(BaseModel):
+    since: datetime
+    new_cves: list[str]
+    gone_cves: list[str]
+    versions: list[VersionChange]
+
+    @classmethod
+    def of(cls, changes: Changes) -> Self:
+        versions = [
+            VersionChange(technology=name, before=before, now=now)
+            for name, before, now in changes.versions
+        ]
+        return cls(
+            since=changes.since,
+            new_cves=changes.new_cves,
+            gone_cves=changes.gone_cves,
+            versions=versions,
+        )
 
 
 class Choice(BaseModel):
@@ -34,6 +65,7 @@ class Meta(BaseModel):
     bands: list[str]
     coverage_reasons: dict[str, str]
     lab_targets: list[Choice]
+    technologies: list[str]  # the ones the owner can state a version for
 
 
 class Status(BaseModel):
@@ -79,6 +111,7 @@ class ScanOut(BaseModel):
 
 class ScanDetail(ScanOut):
     url: str
+    known_versions: dict[str, str]
     log: list[LogEntry]
     warnings: list[str]
     technologies: list[TechnologyObservation] | None

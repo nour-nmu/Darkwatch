@@ -27,7 +27,8 @@ Lookup order:
 1. Vers's CPE vendor:product is a catalog alias → every NVD name of that
    product. `product_mapping = "curated"`.
 2. Vers's technology name is a catalog name → same, `"curated"`.
-3. Otherwise Vers's own CPE vendor:product, unreviewed → `"vers_map"`.
+3. Otherwise Vers's own CPE vendor:product, with the other names NVD uses for the same
+   product (`data/product-aliases.tsv`) → `"vers_map"`.
 4. No vendor/product → not matched; recorded on the coverage list as
    `unmapped_product`.
 

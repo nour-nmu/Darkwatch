@@ -35,6 +35,7 @@ export const meta: Meta = {
   bands: [],
   coverage_reasons: { no_version: "No version was found." },
   lab_targets: [],
+  technologies: [],
 };
 
 export const status: Status = { worker: true, scanner: true, cves: 5000, kb_as_of: AT };
@@ -83,6 +84,7 @@ export const scan = (changes: Partial<ScanDetail> = {}): ScanDetail => ({
   log: [],
   warnings: [],
   technologies: [technology()],
+  known_versions: {},
   ...changes,
 });
 
