@@ -50,7 +50,8 @@ rules:
   CAVIE-BACKPORT-01:
     title: Distribution package
     description: >
-      The banner names a Linux distribution. Distributions often backport
+      The banner, or the version that the owner entered, names a Linux
+      distribution. Distributions often backport
       security fixes without changing the upstream version number.
   CAVIE-LEAD-01:
     title: Scanner lead

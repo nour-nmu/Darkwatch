@@ -17,9 +17,11 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from darkwatch.__main__ import _follow, main
 from darkwatch.contracts import AssessmentReport
+from darkwatch.ingest import ScanContext, ingest_report
 from darkwatch.kb.catalog import MVP_CATALOG, catalog_pairs
 from darkwatch.kb.models import KbSyncRun
 from darkwatch.kb.nvd_client import NvdClient, RateLimiter
+from darkwatch.kb.on_demand import fetch_missing_products
 from darkwatch.kb.snapshot import canonical_json
 from darkwatch.kb.source import LocalKbSource
 from darkwatch.platform import service
@@ -224,6 +226,30 @@ def _record_sync(sessions: sessionmaker[Session], ages: dict[str, timedelta]) ->
             run.scope, run.cves_seen, run.cves_written = {"products": [key]}, 0, 0
             session.add(run)
         session.commit()
+
+
+def test_a_new_nvd_name_of_a_looked_up_product_is_read(
+    sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The product counts as checked only when all the names it has now were read."""
+    ingest = ingest_report(json.dumps(vers_report(LAB)), ScanContext(ORG, uuid4(), uuid4(), LAB))
+    first, renamed, added = ("getbootstrap", "bootstrap"), ("a", "bootstrap"), ("b", "bootstrap")
+
+    def look_up(*others: tuple[str, str], status: int = 200) -> tuple[list[str], LocalKbSource]:
+        requests: list[str] = []
+        monkeypatch.setattr("darkwatch.matching.normalize.product_aliases", lambda: {first: others})
+        result = fetch_missing_products(sessions, fake_nvd(requests, status), ingest.observations)
+        with sessions() as session:
+            kb = LocalKbSource(session, on_demand=result.available)
+        return [r for r in requests if "bootstrap" in r], kb
+
+    _record_sync(sessions, {p.key: timedelta(hours=1) for p in MVP_CATALOG})
+    assert look_up(renamed)[1].covered >= {first, renamed}
+    assert look_up(renamed)[0] == []  # nothing new
+    assert added not in look_up(added, status=503)[1].covered
+    requests, kb = look_up(added)  # as many names as before, but another one
+    assert requests == ["cpe:2.3:a:getbootstrap:bootstrap", "cpe:2.3:a:b:bootstrap"]
+    assert kb.covered >= {first, added}
 
 
 def test_the_oldest_product_is_refreshed_first(sessions: sessionmaker[Session]) -> None:

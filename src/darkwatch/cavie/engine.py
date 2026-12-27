@@ -35,6 +35,7 @@ from darkwatch.contracts import (
 )
 from darkwatch.contracts.applicability import AbstentionReason, EvidenceKind, EvidenceRole
 from darkwatch.contracts.common import cpe23_components, cpe23_qualifiers, cpe23_unescape
+from darkwatch.contracts.observation import OWNER_STATEMENT
 from darkwatch.ingest import IngestResult, ScannerLead
 from darkwatch.kb.cve_program import NOT_ANALYSED
 from darkwatch.kb.source import KbCveRecord, VulnKnowledgeSource
@@ -362,7 +363,8 @@ def rule_optional_feature(ctx: _Context, out: _Collector) -> None:
 def rule_backport(ctx: _Context, out: _Collector) -> None:
     """CAVIE-BACKPORT-01."""
     for e in ctx.observation.evidence:
-        if e.type.casefold() not in ctx.rules.os_evidence_types:
+        stated = e.type == OWNER_STATEMENT  # a package version, such as 7.4.3-4ubuntu2.18
+        if not stated and e.type.casefold() not in ctx.rules.os_evidence_types:
             continue  # a theme or file can be named "alpine"
         if ctx.rules.distributions_in(e.value):
             out.facts.add("backport_possible")
@@ -370,7 +372,8 @@ def rule_backport(ctx: _Context, out: _Collector) -> None:
                 "CAVIE-BACKPORT-01",
                 "missing",
                 "vendor_backport",
-                f"The banner '{e.value}' names a distribution package; distributions often "
+                f"The {'stated version' if stated else 'banner'} '{e.value}' names a "
+                "distribution package; distributions often "
                 "backport fixes without changing the version number.",
             )
             return

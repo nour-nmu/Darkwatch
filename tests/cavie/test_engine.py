@@ -20,7 +20,7 @@ from darkwatch.contracts import (
     TechnologyObservation,
 )
 from darkwatch.contracts.candidate import AlternativeMatch, VersionBounds
-from darkwatch.contracts.observation import ObservedEvidence
+from darkwatch.contracts.observation import OWNER_STATEMENT, ObservedEvidence
 from darkwatch.ingest import IngestResult, ScannerLead
 from darkwatch.kb.source import InMemoryKbSource
 from darkwatch.matching.matcher import match_observations
@@ -525,3 +525,19 @@ def test_a_file_name_is_not_a_distribution(
     theme = ObservedEvidence(type="asset_url", value="/wp-content/themes/alpine/style.css")
     e = _assess(c, o.model_copy(update={"evidence": (theme,)}))
     assert not any(x.kind == "vendor_backport" for x in e.evidence)
+
+
+def test_a_distribution_in_the_stated_version_is_a_possible_backport(
+    nginx: tuple[CandidateMatch, TechnologyObservation],
+) -> None:
+    """The owner enters what the package manager shows, for example 7.4.3-4ubuntu2.18."""
+    c, o = nginx
+
+    def stated(version: str) -> Any:
+        evidence = ObservedEvidence(type=OWNER_STATEMENT, value=version)
+        return _assess(c, o.model_copy(update={"evidence": (evidence,)}))
+
+    assert stated("1.18.0").state is S.LIKELY_APPLICABLE
+    packaged = stated("1.18.0-0ubuntu1.4")
+    assert packaged.state is S.POTENTIALLY_APPLICABLE
+    assert any("stated version" in x.summary for x in packaged.evidence)

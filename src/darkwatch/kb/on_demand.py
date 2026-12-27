@@ -49,7 +49,7 @@ class OnDemandResult:
 def _product(obs: TechnologyObservation, names: tuple[tuple[str, str], ...]) -> CatalogProduct:
     vendor, product = names[0]
     return CatalogProduct(
-        key=on_demand_key(vendor, product, len(names) - 1),
+        key=on_demand_key(vendor, product),
         display_name=obs.technology,
         nvd_products=names,
         vers_names=(obs.technology,),
@@ -81,7 +81,7 @@ def fetch_missing_products(
     result = OnDemandResult()
     with sessions() as session:
         # The snapshot holds the catalog products only, so its date counts for them.
-        read_until = complete_until(session, snapshots=True)
+        read_until = complete_until(session, snapshots=True, others=wanted.values())
     due = []
     for key, product in wanted.items():
         read_at = read_until.get(key)

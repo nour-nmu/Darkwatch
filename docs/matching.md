@@ -32,6 +32,10 @@ Lookup order:
 4. No vendor/product → not matched; recorded on the coverage list as
    `unmapped_product`.
 
+Every candidate records the matcher version. `baseline-1.4` matches the other names NVD uses for a
+product and version ranges, and lists the NVD version `-` as undecidable. Do not mix its results
+with those of an earlier version in an evaluation.
+
 A product that maps to a name but has no records in the knowledge base, because
 only the catalog products are synced, goes on the coverage list as
 `not_in_knowledge_base`. Zero candidates for it would otherwise look like a clean
