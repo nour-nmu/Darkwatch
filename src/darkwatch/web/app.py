@@ -7,6 +7,7 @@ requests that change something are refused when another website's page sends the
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from collections.abc import Awaitable, Callable, Iterator
@@ -187,7 +188,9 @@ def report_file(kind: Literal["html", "pdf", "json"], report: Report, scan: OwnS
     headers = {"Content-Disposition": f'attachment; filename="darkwatch-{name}.{kind}"'}
     parsed = AssessmentReport.model_validate(report)
     if kind == "json":
-        text = parsed.model_dump_json(indent=2)
+        # With what the scan saw and could not do, so that the file alone explains a result.
+        seen = {"technologies": scan.technologies or [], "scan_notes": scan.warnings}
+        text = json.dumps(parsed.model_dump(mode="json") | seen, indent=2, ensure_ascii=False)
         return Response(text, media_type="application/json", headers=headers)
     html = render_html(parsed)
     if kind == "html":

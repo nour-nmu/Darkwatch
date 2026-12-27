@@ -52,6 +52,8 @@ def test_add_scan_and_read_the_report(client: TestClient, sessions: sessionmaker
     assert "CVE-2099-0001" in page.text
     download = client.get(f"/api/scans/{scan['id']}/report.json")
     assert "attachment" in download.headers["content-disposition"]
+    assert len(download.json()["technologies"]) == 2
+    assert download.json()["scan_notes"] == detail["warnings"]
     [website] = client.get("/api/websites").json()
     assert website["scans"][0]["summary"]["matched"] == 1
 
