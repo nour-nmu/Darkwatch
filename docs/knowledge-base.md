@@ -115,13 +115,18 @@ product and the versions. `kb/cve_program.py` rewrites such a record in NVD's fo
   and so is "all versions".
 - **Product names** are translated by `data/cve_program/products.tsv`. It was learned from
   the CVEs that both sides describe: a publisher's name counts as an NVD product when at
-  least 80% of its CVEs are filed there.
+  least 80% of its CVEs are filed there and it is the maker's own name for the product. An
+  appliance that contains nginx does not count, because its maker states the appliance's
+  versions.
 
 | Check on 2026-12-27 | Result |
 | --- | --- |
-| Product names, learned from older CVEs and tested on those of the last year | 3,147 right, 37 wrong, 1,348 not translated |
-| Affected versions compared with NVD's, on a sample | precision 0.94, recall 0.90 |
-| CVEs added for the products Vers can name | 3,197 |
+| Product names, learned from older CVEs and tested on those of the last year | 3,145 right, 35 wrong, 1,350 not translated |
+| Affected versions compared with NVD's, for 4,493 CVEs since 2025 | precision 0.91, recall 0.92 |
+| CVEs added for the products Vers can name | 3,153 |
+
+Many of the differences are old releases without support, which only the publisher calls
+affected.
 
 `data/cve_program` holds the records up to the day in `until.txt`. After that a scan reads the
 CVE Program's daily file of changes, for at most 120 days. To build the files again (about 10

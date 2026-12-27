@@ -39,6 +39,8 @@ from darkwatch.kb.nvd_client import NvdClient
 from darkwatch.matching.normalize import product_aliases
 
 Key = tuple[str, str]
+# Names that makers use for themselves in CVE records, and NVD's name for them.
+OTHER_MAKERS = {"gostandardlibrary": "golang", "gotoolchain": "golang"}
 # Desktop programs that a website scan never finds, and that share one publisher record.
 NOT_WEB = {"microsoft:excel", "microsoft:word"}
 # A line of tech_identity() in Vers:  "Next.js")  printf 'vercel|next.js|a|...
@@ -122,24 +124,62 @@ def names_used(record: dict[str, Any]) -> set[Key]:
     }
 
 
+def _alike(a: str, b: str) -> bool:
+    return a == b or (min(len(a), len(b)) >= 4 and (a in b or b in a))
+
+
+def _related(key: Key, vendor: str, products: set[str]) -> bool:
+    """Is it the maker's own name for the product?
+
+    An appliance that contains nginx is filed in NVD under nginx too, but the versions its
+    maker states are those of the appliance. The same goes for Red Hat's packages.
+    """
+    maker, product = key
+    if maker == "redhat":
+        return False
+    return _alike(OTHER_MAKERS.get(maker, maker), vendor) or any(
+        _alike(product, name) for name in products
+    )
+
+
 def learn(cves: Iterable[Cve], wanted: dict[str, set[str]]) -> dict[Key, tuple[str, ...]]:
-    seen: Counter[Key] = Counter()
-    together: dict[Key, Counter[str]] = defaultdict(Counter)
-    for cve in cves:
-        if cve.nvd:
-            for key in cve.keys:
-                seen[key] += 1
-                together[key].update(cve.nvd & wanted.keys())
-    products = {
-        key: pairs
-        for key, counts in together.items()
-        if (pairs := {p for p, n in counts.items() if n >= 2 and n / seen[key] >= MIN_SHARE})
+    """Publisher's name -> NVD products.
+
+    A name counts if NVD files at least MIN_SHARE of its CVEs under the product. Where a CVE
+    also carries the product's exact name, that name explains NVD's entry, and the other names
+    in the CVE (NGINX Plus beside NGINX Open Source) learn nothing from it.
+    """
+    names = {
+        pair: {name_key(pair.split(":")[1]), *map(name_key, listed)}
+        for pair, listed in wanted.items()
     }
-    for pair, names in wanted.items():
-        vendor, product = map(name_key, pair.split(":"))
-        for name in {product, *map(name_key, names)}:
+    seen: Counter[Key] = Counter()
+    exact: Counter[tuple[Key, str]] = Counter()
+    other: Counter[tuple[Key, str]] = Counter()
+    explained: Counter[tuple[Key, str]] = Counter()
+    for cve in cves:
+        if not cve.nvd:
+            continue
+        seen.update(cve.keys)
+        for pair in cve.nvd & wanted.keys():
+            named = {key for key in cve.keys if key[1] in names[pair]}
+            exact.update((key, pair) for key in named)
+            (explained if named else other).update((key, pair) for key in cve.keys - named)
+
+    products: dict[Key, set[str]] = defaultdict(set)
+    for (key, pair), n in exact.items():
+        if n >= 2 and n / seen[key] >= MIN_SHARE:
+            products[key].add(pair)
+    for (key, pair), n in other.items():
+        rest = seen[key] - explained[key, pair]
+        vendor = name_key(pair.split(":")[0])
+        if n >= 2 and n / rest >= MIN_SHARE and _related(key, vendor, names[pair]):
+            products[key].add(pair)
+    for pair, listed in names.items():
+        vendor = name_key(pair.split(":")[0])
+        for name in listed:
             if seen[vendor, name] < 2:
-                products.setdefault((vendor, name), set()).add(pair)
+                products[vendor, name].add(pair)
     return {key: tuple(sorted(pairs)) for key, pairs in sorted(products.items())}
 
 

@@ -123,9 +123,10 @@ running app.
   7,800 technologies. It stays on the website's host, sends only GET and HEAD requests, and
   clicks nothing. Some products and libraries publish no version anywhere (Caddy, RabbitMQ,
   Redmine, React Router 6), so no tool can read it from outside.
-- On 36 test websites with known versions, 89 of 102 versions were right and 1 was wrong. We
-  tuned the scanner on them, so expect less on others: on 11 websites that it had never seen,
-  16 of 32 were right. How often a CVE applies has not been measured.
+- Test websites with known versions: on 21 products that the scanner had never seen, 7 of 21
+  versions were right at the first try and 1 was wrong. After general fixes, 17 of 19 were
+  right on these and similar products, but they are no longer unseen. Expect the first number
+  on a product that is not in our lists. How often a CVE applies has not been measured.
 - Everything is judged from outside, by version. A finding is not a proven vulnerability, and
   CAVIE's accuracy has not been measured.
 - **Our priority** is provisional: its formula is under review. Server criticality and

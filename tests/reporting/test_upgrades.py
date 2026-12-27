@@ -69,7 +69,8 @@ def test_a_fix_that_another_range_of_the_cve_affects_is_not_offered_as_a_fix() -
 
 def test_cves_that_only_the_new_version_has_are_counted() -> None:
     result = report("5.0.2", cve(1, ("5.0.0", "5.0.9")), cve(2, ("5.0.9", "6.0")))
-    assert options(result) == [("5.0.9", 1, 1)]
+    # The CVE left in 5.0.9 ends in 6.0, so that is the clean one.
+    assert options(result) == [("5.0.9", 1, 1), ("6.0", 1, 0)]
 
 
 def test_no_fixed_version_means_no_option() -> None:

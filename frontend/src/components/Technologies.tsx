@@ -94,6 +94,7 @@ function StateVersion({
         <button className="link" onClick={() => setOpen(true)}>
           {stated ? "Change" : "I know the version"}
         </button>
+        {stated && " "}
         {stated && (
           <button
             className="link"
@@ -136,7 +137,7 @@ export function VersionForm({
           <input
             list="technologies"
             aria-label="Technology"
-            placeholder="Technology, for example MySQL"
+            placeholder="For example MySQL"
             value={technology}
             onChange={(e) => setTechnology(e.target.value)}
             required

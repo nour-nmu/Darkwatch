@@ -7,7 +7,7 @@ version that fixes one CVE can be affected by another.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from functools import cmp_to_key
 
 from darkwatch.contracts.report import UpgradeAdvice, UpgradeOption
@@ -54,10 +54,25 @@ def _advise(
         checked = (evaluate_cve(r, observed) for r in records.values())
         return {e.cve_id for e in checked if e.hits or e.undecidable}
 
-    left = {
-        version: still_open(version)
-        for version in _fixed_versions((records[c] for c in open_cves), products, current)
-    }
+    left: dict[str, set[str]] = {}
+
+    def best(within: Callable[[str], bool]) -> str | None:
+        """The version with the fewest findings, then the fewest CVEs, then the smallest step."""
+        choice, unfixed = None, open_cves
+        while True:
+            fixed = _fixed_versions((records[c] for c in unfixed), products, current)
+            candidates = [v for v in fixed if within(v)]
+            for version in candidates:
+                left.setdefault(version, still_open(version))
+            better = min(
+                [*([choice] if choice else []), *candidates],
+                key=lambda v: (len(open_cves & left[v]), len(left[v])),
+                default=None,
+            )
+            if better is None or better == choice:
+                return choice
+            # The CVEs left in it may end in a later version, which can be better still.
+            choice, unfixed = better, left[better]
 
     def option(version: str) -> UpgradeOption:
         return UpgradeOption(
@@ -66,14 +81,11 @@ def _advise(
             known_cves_left=len(left[version]),
         )
 
-    # min() keeps the first, so the smallest step that gives the result.
     chosen: list[str] = []
-    same_branch = [v for v in left if _branch(v) == _branch(current)]
-    for versions in (same_branch, list(left)):
-        if versions:
-            best = min(versions, key=lambda v: (len(open_cves & left[v]), len(left[v])))
-            if open_cves - left[best] and best not in chosen:
-                chosen.append(best)
+    for within in (lambda v: _branch(v) == _branch(current), lambda v: True):
+        version = best(within)
+        if version and open_cves - left[version] and version not in chosen:
+            chosen.append(version)
     findings = [f for f in result.findings if f.observation_id == observation.observation_id]
     scores = [f.cvss.base_score for f in findings if f.cvss]
     return UpgradeAdvice(
