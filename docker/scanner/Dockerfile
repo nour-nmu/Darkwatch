@@ -27,15 +27,15 @@ RUN node /opt/npm/bin/npm-cli.js install --prefix /opt/retire --no-audit --no-fu
  && node /opt/npm/bin/npm-cli.js install --prefix /opt/playwright --no-audit --no-fund \
       playwright-core@${PLAYWRIGHT_VERSION} acorn@${ACORN_VERSION} acorn-walk@${ACORN_WALK_VERSION} \
  && rm -rf /opt/npm /root/.npm \
- && curl -fsSL -o /opt/retire/repository.json \
+ && curl -fsSL --retry 5 --retry-all-errors -o /opt/retire/repository.json \
       https://raw.githubusercontent.com/RetireJS/retire.js/master/repository/jsrepository-v4.json
 # The browser that opens the page, and the public list of technologies it is compared with.
 COPY --from=browser /headless-shell /opt/browser
-RUN mkdir -p /opt/vers && curl -fsSL -o /opt/vers/fingerprints_data.json \
+RUN mkdir -p /opt/vers && curl -fsSL --retry 5 --retry-all-errors -o /opt/vers/fingerprints_data.json \
       https://raw.githubusercontent.com/projectdiscovery/wappalyzergo/v${WAPPALYZERGO_VERSION}/fingerprints_data.json
 # Only the technology templates: Vers uses no others, and none that test for vulnerabilities.
 RUN mkdir -p /opt/tool-home/nuclei-templates \
- && curl -fsSL https://github.com/projectdiscovery/nuclei-templates/archive/refs/tags/v${NUCLEI_TEMPLATES_VERSION}.tar.gz \
+ && curl -fsSL --retry 5 --retry-all-errors https://github.com/projectdiscovery/nuclei-templates/archive/refs/tags/v${NUCLEI_TEMPLATES_VERSION}.tar.gz \
   | tar -xz -C /opt/tool-home/nuclei-templates --strip-components=1 \
       nuclei-templates-${NUCLEI_TEMPLATES_VERSION}/http/technologies
 COPY docker/scanner/retire.sh /opt/tools/bin/retire
