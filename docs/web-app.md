@@ -48,11 +48,11 @@ The numbers change when NVD publishes new CVEs. They are counts, not a measure o
 Type the address, confirm that you own the website or have written permission to scan it, and
 press **Add website**. The scan sends real traffic to it.
 
-- **Approved domains need no code.** In this demo that is `nmu.edu.eg` with its subdomains,
-  because the university agreed. To change the list, set `DARKWATCH_APPROVED_DOMAINS` in `.env`
-  (comma-separated) and run `start.cmd`. Add only domains whose owner agreed in writing. For the
-  final release, set it to nothing, so that every website needs the code.
-- **Every other website needs a code.** Put it in the file
+- **Every website needs a code, unless you approved its domain.** No domain is approved by
+  default. If an owner agreed in writing, add the domain to `.env` and run `start.cmd`. Its
+  subdomains are included, and a comma separates several domains:
+  `DARKWATCH_APPROVED_DOMAINS=example.com,example.org`
+- **The code:** put it in the file
   `/.well-known/darkwatch-verification.txt` on the website, or in a DNS TXT record named
   `_darkwatch.<host>`, and press **Check the code**. The proof is checked again when it is
   older than 7 days, and covers exactly that host, not its subdomains.
