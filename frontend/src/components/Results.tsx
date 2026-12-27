@@ -1,11 +1,11 @@
 import { useCallback, useState } from "react";
-import { api, type Meta, type Report, type ScanDetail, type Technology } from "../api/client";
+import { api, type Meta, type Report, type ScanDetail, type ScanSummary, type Technology } from "../api/client";
 import { count } from "../format";
 import { useLoaded } from "../hooks";
 import { Findings } from "./Findings";
 import { ChangesNote, FixFirst } from "./FixFirst";
 import { type Stating, TechnologyTable, VersionForm } from "./Technologies";
-import { Empty, Problem, SeverityCounts } from "./ui";
+import { Empty, Figure, Panel, Problem, SeverityRing } from "./ui";
 
 export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
   const load = useCallback(() => api.report(scan.id), [scan.id]);
@@ -57,7 +57,7 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
           </p>
         </section>
       ) : (
-        <Summary scan={scan} />
+        scan.summary && <Figures summary={scan.summary} />
       )}
       {report.scan.waf_detected && (
         <p className="notice panel">
@@ -76,7 +76,18 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
         </section>
       )}
       {changes && <ChangesNote changes={changes} />}
-      {(report.upgrades ?? []).length > 0 && <FixFirst upgrades={report.upgrades ?? []} />}
+      {!nothingChecked && scan.summary && (
+        <div className="split">
+          {(report.upgrades ?? []).length > 0 && <FixFirst upgrades={report.upgrades ?? []} />}
+          <Panel title="CVSS severity of the findings">
+            <SeverityRing counts={scan.summary.cvss} />
+            <p className="muted">
+              Assessed from the outside, by version. A finding is not proof that the website is
+              vulnerable, and how often our assessment is right has not been measured yet.
+            </p>
+          </Panel>
+        </div>
+      )}
       {scan.warnings.length > 0 && (
         <details className="warnings">
           <summary>{count(scan.warnings.length, "note")} from the scan</summary>
@@ -119,14 +130,13 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
               The website did not show which software it uses. That is not a clean result.
             </Empty>
           )}
-          <section className="add-technology panel">
-            <h2>Add software the scan cannot see</h2>
+          <Panel title="Add software the scan cannot see">
             <p className="muted">
               A database or a server behind a proxy, for example. Its CVEs are checked from the
               version you enter, and nothing is sent to the website.
             </p>
             <VersionForm stating={stating} />
-          </section>
+          </Panel>
         </>
       )}
       {tab === "ruled-out" &&
@@ -293,38 +303,19 @@ function redirectedTo(warnings: string[]): string | undefined {
   return address && URL.canParse(address) ? new URL(address).origin : undefined;
 }
 
-function Summary({ scan }: { scan: ScanDetail }) {
-  const summary = scan.summary;
-  if (!summary) return null;
+function Figures({ summary }: { summary: ScanSummary }) {
   return (
-    <section className="summary panel">
-      <dl>
-        <div>
-          <dt>Matched by version</dt>
-          <dd>{summary.matched}</dd>
-        </div>
-        <div>
-          <dt>Ruled out</dt>
-          <dd>{summary.ruled_out}</dd>
-        </div>
-        <div>
-          <dt>Findings</dt>
-          <dd>{summary.findings}</dd>
-        </div>
-        <div>
-          <dt>Known to be exploited</dt>
-          <dd>{summary.known_exploited}</dd>
-        </div>
-      </dl>
-      <div>
-        <h2>CVSS severity of the findings</h2>
-        <SeverityCounts counts={summary.cvss} />
-        <p className="muted">
-          Assessed from the outside, by version. A finding is not proof that the website is
-          vulnerable, and how often our assessment is right has not been measured yet.
-        </p>
-      </div>
-    </section>
+    <div className="figures">
+      <Figure label="Findings" value={summary.findings} icon="shield" note="to review" />
+      <Figure
+        label="Known to be exploited"
+        value={summary.known_exploited}
+        icon="target"
+        note="somewhere, by CISA"
+      />
+      <Figure label="Matched by version" value={summary.matched} icon="grid" note="CVEs" />
+      <Figure label="Ruled out" value={summary.ruled_out} icon="chart" note="by evidence" />
+    </div>
   );
 }
 

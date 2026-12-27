@@ -1,41 +1,47 @@
 /*
- * The look of Dark Watch: every colour, font, size and radius is here and nowhere else.
- * To restyle the website, change these values. app.css only uses them.
+ * The look of Dark Watch, from the team's Figma design ("DARKWATCH Cyber Platform"): every
+ * colour, font, size and radius is here and nowhere else. app.css and the drawings only use them.
  */
 :root {
   color-scheme: dark;
 
-  --bg: #0a0f17;
-  --panel: #111926;
-  --panel-raised: #182234;
-  --line: #243149;
-  --text: #e4eaf3;
-  --muted: #93a1b8;
-  --accent: #4cc2e8;
-  --accent-strong: #8adcf5;
-  --on-accent: #06202b;
-  --good: #57c99a;
-  --bad: #ff7b7b;
+  --bg: #090909;
+  --side: #0d0d0d;
+  --panel: #0f0f0f;
+  --panel-raised: #171214;
+  --field: #0b0b0b;
+  --line: rgb(255 255 255 / 0.1);
+  --line-strong: rgb(255 255 255 / 0.17);
+  --text: #f1eeee;
+  --muted: #b9bec9;
+  --accent: #e99aa8;
+  --accent-strong: #f2b3be;
+  --accent-tint: #28191e;
+  --accent-line: rgb(233 154 168 / 0.55);
+  --on-accent: #170c10;
+  --good: #8fcfae;
+  --bad: #ff9aa6;
 
   /* One colour per severity and priority word. */
-  --level-critical: #ff6b81;
-  --level-high: #ff9a5a;
-  --level-medium: #f0c75e;
-  --level-low: #7fb2ff;
-  --level-informational: #93a1b8;
-  --level-none: #93a1b8;
+  --level-critical: #ff8c9e;
+  --level-high: #ffc48a;
+  --level-medium: #e6dca8;
+  --level-low: #a9c4e4;
+  --level-informational: #a5abb8;
+  --level-none: #a5abb8;
 
-  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --font: "DM Sans Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Space Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
   --text-small: 0.8125rem;
   --text-base: 0.9375rem;
   --text-h3: 0.9375rem;
-  --text-h2: 1.0625rem;
-  --text-h1: 1.625rem;
-  --text-figure: 1.75rem;
+  --text-h2: 0.9375rem;
+  --text-h1: 1.875rem;
+  --text-figure: 1.875rem;
 
-  --radius: 10px;
-  --radius-small: 6px;
-  --space: 1rem;
-  --width: 72rem;
+  --radius: 0;
+  --radius-small: 0;
+  --space: 1.25rem;
+  --side-width: 15.75rem;
+  --width: 88rem;
 }

@@ -14,7 +14,7 @@ test("the header does not keep a green status when the app is down, and recovers
 
   serve({});
   await pass(10_000);
-  expect(screen.queryByText("Worker ready")).toBeNull();
+  expect(screen.queryByText(/Worker ready|Ready to scan/)).toBeNull();
   expect(screen.getByRole("alert").textContent).toContain("Dark Watch is not answering");
 
   serve(up);

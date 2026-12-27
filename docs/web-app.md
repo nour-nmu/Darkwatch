@@ -103,7 +103,8 @@ browser -> app -> PostgreSQL <- worker -> scanner -> website
 - **The scanner's firewall:** it cannot connect to private networks, this computer or cloud
   metadata addresses, whatever a page or DNS name points to. It then gives up root. If the
   firewall cannot be set, the scanner does not start.
-- **The look:** every colour, font and size is in `frontend/src/theme.css`.
+- **The look:** from the team's Figma design. Every colour, font and size is in `frontend/src/theme.css`; the
+  fonts (DM Sans, Space Mono, both OFL) are bundled, so nothing is loaded from other websites.
 - **The API types** in the website are generated. After changing the API run
   `python scripts/export_openapi.py > frontend/openapi.json` and `npm run types`.
 
