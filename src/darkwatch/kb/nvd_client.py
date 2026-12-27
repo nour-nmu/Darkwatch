@@ -65,6 +65,11 @@ class RateLimiter:
         self._sleep = sleep
         self._calls: deque[float] = deque()
 
+    @classmethod
+    def for_nvd(cls, keyed: bool) -> RateLimiter:
+        """With an API key NVD allows 50 requests / 30 s, without one 5. Stay a little under."""
+        return cls(45 if keyed else 5)
+
     def acquire(self) -> None:
         now = self._clock()
         while self._calls and now - self._calls[0] >= self.window:
@@ -126,10 +131,9 @@ class NvdClient:
         self._http = httpx.Client(
             base_url=BASE_URL, headers=headers, timeout=timeout, transport=transport
         )
-        # With a key NVD allows 50 requests / 30 s, without one 5. Stay a little under.
         # key_added_by_proxy: the cloud environment injects the apiKey header itself.
         keyed = bool(api_key) or key_added_by_proxy
-        self._limiter = rate_limiter or RateLimiter(45 if keyed else 5)
+        self._limiter = rate_limiter or RateLimiter.for_nvd(keyed)
         self._retrying = Retrying(
             retry=retry_if_exception(_is_retryable),
             stop=stop_after_attempt(max_attempts),

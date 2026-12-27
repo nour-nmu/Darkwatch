@@ -36,6 +36,10 @@ class ReportScan(Contract):
     finished_at: AwareDatetime
     vers_version: NonEmptyStr
     technologies_seen: int = Field(ge=0)
+    waf_detected: bool = Field(
+        default=False,
+        description="A web application firewall or CDN answered, so software may be hidden.",
+    )
 
 
 class SourceReportedLead(Contract):
@@ -119,3 +123,19 @@ class AssessmentReport(Contract):
     not_compared: tuple[UncomparedCves, ...] = Field(
         default=(), description="CVEs left undecided because a version could not be ordered."
     )
+
+    @property
+    def technologies_checked(self) -> int:
+        """How many were compared with NVD data. If 0, "no findings" says nothing.
+
+        A product that the data does not cover is not counted. It can still have matches,
+        from CVEs that are there because they also name another product.
+        """
+        groups = (self.items, self.checked_without_match, self.not_compared)
+        compared = {(t.technology, t.version) for group in groups for t in group}
+        no_data = {
+            (c.technology, c.version or "")
+            for c in self.coverage
+            if c.reason == "not_in_knowledge_base"
+        }
+        return len(compared - no_data)

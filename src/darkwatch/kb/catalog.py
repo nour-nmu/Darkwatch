@@ -19,6 +19,7 @@ filters on exact vendor/product, so extra rows in the KB are harmless.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 
@@ -94,3 +95,14 @@ def get_product(key: str) -> CatalogProduct:
             return product
     known = ", ".join(p.key for p in MVP_CATALOG)
     raise KeyError(f"unknown catalog product {key!r}; known: {known}")
+
+
+def catalog_pairs(keys: Iterable[str]) -> frozenset[tuple[str, str]]:
+    """Every NVD vendor:product of these catalog products. Other keys are ignored."""
+    wanted = set(keys)
+    return frozenset(pair for p in MVP_CATALOG if p.key in wanted for pair in p.nvd_products)
+
+
+def on_demand_key(vendor: str, product: str) -> str:
+    """The key in the sync history of a product outside the catalog (kb/on_demand.py)."""
+    return f"nvd:{vendor}:{product}"

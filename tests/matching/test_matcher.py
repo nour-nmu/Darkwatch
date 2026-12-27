@@ -12,6 +12,7 @@ import pytest
 
 from darkwatch.contracts import TechnologyObservation
 from darkwatch.ingest import IngestResult
+from darkwatch.kb.catalog import catalog_pairs
 from darkwatch.kb.snapshot import SnapshotManifest
 from darkwatch.kb.source import InMemoryKbSource
 from darkwatch.matching.__main__ import main
@@ -127,6 +128,17 @@ def test_candidate_records_matched_criterion(
     assert c.matched.bounds.start_including == "0.6.18"
     assert c.matched.bounds.end_excluding == "1.20.1"
     assert c.platform_conditions == ()
+
+
+def test_a_product_the_kb_does_not_cover_is_not_checked(sample_ingest: IngestResult) -> None:
+    """A few CVEs can be there by chance, because they also name a product that is covered."""
+    kb = InMemoryKbSource(all_raw_fixtures(), covered=catalog_pairs(["nginx"]))
+    openssl, nginx = _by_tech(sample_ingest, "OpenSSL"), _by_tech(sample_ingest, "Nginx")
+    assert kb.cves_for_product("openssl", "openssl")
+    run = match_observations([openssl, nginx], kb)
+    assert [(c.technology, c.reason) for c in run.coverage] == [
+        ("OpenSSL", "not_in_knowledge_base")
+    ]
 
 
 # --- CLI --------------------------------------------------------------------

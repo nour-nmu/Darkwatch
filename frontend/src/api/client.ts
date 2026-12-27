@@ -5,6 +5,7 @@ export type Meta = Schemas["Meta"];
 export type Status = Schemas["Status"];
 export type Website = Schemas["WebsiteOut"];
 export type Scan = Schemas["ScanOut"];
+export type ScanSummary = Schemas["ScanSummary"];
 export type ScanDetail = Schemas["ScanDetail"];
 export type Report = Schemas["AssessmentReport"];
 export type ReportItem = Schemas["ReportItem"];

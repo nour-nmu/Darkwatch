@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, type Meta, type Website } from "../api/client";
+import { api, type Meta, type ScanSummary, type Website } from "../api/client";
 import { AddWebsite } from "../components/AddWebsite";
 import { Empty, Problem, SeverityCounts } from "../components/ui";
 import { Verify } from "../components/Verify";
@@ -93,7 +93,7 @@ function WebsiteCard({
               {last.summary.findings > 0 ? (
                 <SeverityCounts counts={last.summary.cvss} />
               ) : (
-                <span>{last.summary.matched > 0 ? "No findings" : "No CVE matched, open for details"}</span>
+                <span>{withoutFindings(last.summary)}</span>
               )}
               {last.summary.known_exploited > 0 && (
                 <strong className="kev">{last.summary.known_exploited} known to be exploited</strong>
@@ -118,7 +118,11 @@ function WebsiteCard({
                 <li key={scan.id}>
                   <a href={`#/scans/${scan.id}`}>{when(scan.queued_at)}</a>{" "}
                   <span className="muted">
-                    {scan.summary ? count(scan.summary.findings, "finding") : "failed"}
+                    {!scan.summary
+                      ? "failed"
+                      : scan.summary.checked === 0 && scan.summary.findings === 0
+                        ? "nothing could be checked"
+                        : count(scan.summary.findings, "finding")}
                   </span>
                 </li>
               ))}
@@ -143,4 +147,10 @@ function WebsiteCard({
       </div>
     </li>
   );
+}
+
+/** Zero findings mean something only if a technology was compared with the CVE data. */
+function withoutFindings({ checked, matched }: ScanSummary): string {
+  if (checked === 0) return "No CVE could be checked, open for details";
+  return matched > 0 ? "No findings" : "No CVE matched, open for details";
 }

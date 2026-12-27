@@ -11,6 +11,7 @@ from uuid import UUID
 import pytest
 
 from darkwatch.ingest import IngestResult, ScanContext, ingest_report
+from darkwatch.kb.catalog import MVP_CATALOG, catalog_pairs
 from darkwatch.kb.source import InMemoryKbSource, KbConfiguration, KbCveRecord, record_from_raw
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
@@ -56,4 +57,4 @@ def sample_ingest() -> IngestResult:
 
 @pytest.fixture(scope="session")
 def fixture_kb() -> InMemoryKbSource:
-    return InMemoryKbSource(all_raw_fixtures())
+    return InMemoryKbSource(all_raw_fixtures(), covered=catalog_pairs(p.key for p in MVP_CATALOG))
