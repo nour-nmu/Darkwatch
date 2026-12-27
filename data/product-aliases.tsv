@@ -6,6 +6,7 @@ adobe:coldfusion	macromedia:coldfusion	allaire:coldfusion_server
 aol:aolserver	aol:aol_server
 apache:jspwiki	jspwiki:jspwiki
 apache:subversion	subversion:subversion	collabnet:subversion
+apostrophecms:sanitize-html	punkave:sanitize-html
 atlassian:bitbucket	atlassian:bitbucket_server
 atlassian:confluence_server	atlassian:confluence	atlassian:confluence_data_center
 atlassian:jira	atlassian:jira_server	atlassian:jira_data_center
@@ -31,6 +32,7 @@ eclipse:jetty	mortbay:jetty	mortbay_jetty:jetty	jetty:jetty
 elastic:elasticsearch	elasticsearch:elasticsearch
 elastic:kibana	elasticsearch:kibana
 ellislab:expressionengine	expressionengine:expressionengine
+enhancesoft:osticket	osticket:osticket
 expressjs:express	openjsf:express
 fudforum:fudforum	ilia_alshanetsky:fudforum
 get-simple:getsimple_cms	get-simple:getsimplecms	getsimple-ce:getsimple_cms	cagintranetworks:getsimple_cms
@@ -42,6 +44,7 @@ handlebarsjs:handlebars	handlebars.js_project:handlebars.js
 ibm:lotus_domino	ibm:lotus_domino_server	ibm:domino	hcltech:hcl_domino	hcltech:domino
 ibm:websphere_portal	hcltech:hcl_digital_experience	hcltech:digital_experience
 imagely:nextgen_gallery	alex_rabe:nextgen_gallery
+indutny:elliptic	elliptic_project:elliptic
 jenkins:jenkins	cloudbees:jenkins
 laravel:framework	laravel:laravel
 laurent_destailleur:awstats	awstats:awstats
@@ -84,6 +87,7 @@ redis:redis	redislabs:redis
 roundcube:webmail	roundcube:roundcube_webmail
 ruby:ruby	ruby-lang:ruby	yukihiro_matsumoto:ruby
 rubyonrails:rails	rubyonrails:ruby_on_rails	david_hansson:ruby_on_rails
+salesagility:suitecrm	suitecrm:suitecrm
 simplemachines:simple_machine_forum	simplemachines:simple_machines_forum	simple_machines:simple_machines_forum
 sixapart:movable_type	six_apart:movable_type	sixapart:movabletype	movabletype:movable_type	six_apart_ltd:movable_type
 smartbear:swagger_ui	smartbear:swagger-ui

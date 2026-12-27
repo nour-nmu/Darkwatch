@@ -9,6 +9,8 @@ FROM ubuntu:24.04
 ARG RETIRE_VERSION=6.1.3
 ARG NUCLEI_TEMPLATES_VERSION=10.3.2
 ARG PLAYWRIGHT_VERSION=1.63.0
+ARG ACORN_VERSION=8.19.2
+ARG ACORN_WALK_VERSION=8.3.5
 ARG WAPPALYZERGO_VERSION=0.3.15
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3-venv ca-certificates curl jq iptables whatweb \
@@ -22,7 +24,8 @@ COPY --from=nuclei /usr/local/bin/nuclei /opt/tools/bin/
 COPY --from=node /usr/local/bin/node /usr/local/bin/
 COPY --from=node /usr/local/lib/node_modules/npm /opt/npm
 RUN node /opt/npm/bin/npm-cli.js install --prefix /opt/retire --no-audit --no-fund retire@${RETIRE_VERSION} \
- && node /opt/npm/bin/npm-cli.js install --prefix /opt/playwright --no-audit --no-fund playwright-core@${PLAYWRIGHT_VERSION} \
+ && node /opt/npm/bin/npm-cli.js install --prefix /opt/playwright --no-audit --no-fund \
+      playwright-core@${PLAYWRIGHT_VERSION} acorn@${ACORN_VERSION} acorn-walk@${ACORN_WALK_VERSION} \
  && rm -rf /opt/npm /root/.npm \
  && curl -fsSL -o /opt/retire/repository.json \
       https://raw.githubusercontent.com/RetireJS/retire.js/master/repository/jsrepository-v4.json
@@ -38,7 +41,7 @@ RUN mkdir -p /opt/tool-home/nuclei-templates \
 COPY docker/scanner/retire.sh /opt/tools/bin/retire
 COPY docker/scanner/node.sh /opt/tools/bin/node
 COPY docker/scanner/entrypoint.sh /entrypoint.sh
-COPY --from=vers vers browser-detect.js *.db *.tsv /opt/vers/
+COPY --from=vers vers browser-detect.js bundle-detect.js *.db *.tsv *.tsv.gz /opt/vers/
 
 WORKDIR /app
 COPY pyproject.toml README.md ./

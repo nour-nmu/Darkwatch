@@ -22,15 +22,16 @@ from darkwatch.contracts.finding import RiskBand
 DETAILED_FINDINGS = 10
 BANDS: tuple[RiskBand, ...] = get_args(RiskBand)
 
+NO_NVD_NAME = "NVD has no CVE under a product name that we know for it."
 COVERAGE_REASONS = {
-    "no_version": "No version was visible.",
-    "major_only": "Only the major version was visible.",
+    "no_version": "No version was visible, and CVEs depend on the version.",
+    "major_only": "Only the major version was visible, which is not enough to compare CVEs.",
     "range_not_exact": "Only a version range was visible. CVEs that affect every version in it "
     "are listed, but not those that affect only a part of it.",
     "low_version_confidence": "The version evidence was too weak.",
     "conflicting_versions": "Different sources reported different versions.",
-    "no_cpe_mapping": "The product has no NVD product name (CPE) mapping.",
-    "unmapped_product": "The product has no NVD product name (CPE) mapping.",
+    "no_cpe_mapping": NO_NVD_NAME,
+    "unmapped_product": NO_NVD_NAME,
     "not_in_knowledge_base": "Our NVD data does not cover this product, so CVEs may be missing.",
     "not_application_cpe": "Not an application that NVD tracks by version.",
     "unsafe_version_for_cpe": "The version text cannot be compared safely.",

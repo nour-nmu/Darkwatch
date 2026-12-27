@@ -121,9 +121,9 @@ product and the versions. `kb/cve_program.py` rewrites such a record in NVD's fo
 
 | Check on 2026-12-27 | Result |
 | --- | --- |
-| Product names, learned from older CVEs and tested on those of the last year | 3,145 right, 35 wrong, 1,350 not translated |
+| Product names, learned from older CVEs and tested on those of the last year | 3,253 right, 35 wrong, 1,490 not translated |
 | Affected versions compared with NVD's, for 4,493 CVEs since 2025 | precision 0.91, recall 0.92 |
-| CVEs added for the products Vers can name | 3,153 |
+| CVEs added for the products Vers can name | 3,237 |
 
 Many of the differences are old releases without support, which only the publisher calls
 affected.

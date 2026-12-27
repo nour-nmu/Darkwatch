@@ -49,6 +49,9 @@ def build_report(
     findings = {f.evaluation_id: f for f in result.findings}
 
     not_checked = {c.observation_id for c in result.match.coverage}
+    # A version range of a product without an NVD name was not compared: one reason is enough.
+    unnamed = {c.observation_id for c in result.match.coverage if c.reason == "unmapped_product"}
+    coverage = [c for c in result.ingest.coverage if c.observation_id not in unnamed]
 
     items = []
     for e in result.assessment.evaluations:
@@ -94,7 +97,7 @@ def build_report(
         items=tuple(items),
         upgrades=upgrade_advice(result, kb),
         abstentions=tuple(result.assessment.abstentions),
-        coverage=tuple([*result.ingest.coverage, *result.match.coverage]),
+        coverage=tuple([*coverage, *result.match.coverage]),
         checked_without_match=tuple(
             CheckedTechnology(technology=o.technology, version=o.version or "")
             for r in result.match.results

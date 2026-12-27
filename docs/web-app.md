@@ -113,17 +113,27 @@ running app.
 - No login and one organization, so it is published on `localhost` only. Do not expose it.
 - CVEs depend on the version. If a website hides all its versions, the results say that no CVE
   could be checked. That is not a clean result.
-- A hidden Moodle version (3.5 and later) is found by comparing public files with every release.
-  A build made between two releases can look like the next release, so confirm the version with
-  the site's administrator.
+- A version that a website does not print is worked out from what it sends. Public files are
+  compared with every release of 27 products (Moodle, WordPress, Joomla, Drupal, Redmine, Matomo,
+  MediaWiki, Nextcloud and others), and the functions in packed scripts with every npm release of
+  99 libraries (React, Vue.js, Axios, Lodash and others). The answer can be a range of releases
+  that look alike. Then only CVEs that affect the whole range are listed.
+- These comparisons know the releases of the day they were made (December 2026). A newer
+  release, or a build made between two releases, can look like the one beside it, so confirm the
+  version with the site's administrator. Vers's README says how to refresh them.
+- A server that hides everything, such as Apache or PHP without a version, stays unknown. No tool
+  can read it from outside.
 - A website that redirects to another host (often `example.com` to `www.example.com`) is not
   followed there, because permission covers one host. The results name the other address: add it
   as its own website.
 - The scanner opens the page in a headless browser and compares it with a public list of about
   7,800 technologies. It stays on the website's host, sends only GET and HEAD requests, and
-  clicks nothing. Some products and libraries publish no version anywhere (Caddy, RabbitMQ,
-  Redmine, React Router 6), so no tool can read it from outside.
-- Test websites with known versions: on 21 products that the scanner had never seen, 7 of 21
+  clicks nothing.
+- Measured on 12 packed test websites with random library versions, which were not used to set the
+  method up: 211 of 242 answers contained the real version at the first try and 2 were wrong.
+  After two general fixes it is 221, with 2 wrong and 19 without an answer. Half of the answers
+  name at most 3 releases.
+- Measured on servers with known versions: on 21 products that the scanner had never seen, 7 of 21
   versions were right at the first try and 1 was wrong. After general fixes, 17 of 19 were
   right on these and similar products, but they are no longer unseen. Expect the first number
   on a product that is not in our lists. How often a CVE applies has not been measured.

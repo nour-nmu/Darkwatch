@@ -37,6 +37,7 @@ adobesystemsincorporated	magento2	magento:magento
 adolphdudu	ratioswiper	swiperjs:swiper
 aioseo	allinoneseo	aioseo:all_in_one_seo
 aioseo	allinoneseopack	aioseo:all_in_one_seo
+ajvjs	ajv	ajv.js:ajv
 akamai	akamai	akamai:akamai
 alexrabe	nextgengallery	alex_rabe:nextgen_gallery
 alibaba	tengine	alibaba:tengine
@@ -69,6 +70,7 @@ apache	apachetrafficserver	apache:traffic_server
 apache	apachewicket	apache:wicket
 apache	apisix	apache:apisix
 apache	couchdb	apache:couchdb
+apache	echarts	apache:echarts
 apache	httpserver	apache:http_server
 apache	jspwiki	apache:jspwiki
 apache	modperl	apache:mod_perl
@@ -94,6 +96,7 @@ apachesoftwarefoundation	apachetomcat	apache:tomcat
 apachesoftwarefoundation	apachetrafficserver	apache:traffic_server
 apachesoftwarefoundation	apachewicket	apache:wicket
 apachesoftwarefoundation	ibmcloudant	apache:couchdb
+apostrophecms	sanitizehtml	apostrophecms:sanitize-html
 appwrite	appwrite	appwrite:appwrite
 arastta	arastta	arastta:ecommerce
 arastta	ecommerce	arastta:ecommerce
@@ -187,6 +190,7 @@ cotonti	cotonti	cotonti:cotonti_siena
 cotonti	cotontisiena	cotonti:cotonti_siena
 craftcms	cms	craftcms:craft_cms
 craftcms	craftcms	craftcms:craft_cms
+cryptojsproject	cryptojs	crypto-js_project:crypto-js
 cubecart	cubecart	cubecart:cubecart
 cubecart	v6	cubecart:cubecart
 cubecartlimited	cubecart	cubecart:cubecart
@@ -197,6 +201,7 @@ davidhansson	rubyonrails	david_hansson:ruby_on_rails
 dedecms	dedecms	dedecms:dedecms
 deskpro	deskpro	deskpro:deskpro
 devellion	cubecart	devellion:cubecart
+digitalbazaar	forge	digitalbazaar:forge
 directadmin	directadmin	directadmin:directadmin
 directus	directus	monospace:directus
 discourse	discourse	discourse:discourse
@@ -230,6 +235,7 @@ eclipse	jetty	eclipse:jetty
 eclipse	jettyproject	eclipse:jetty
 eclipsefoundation	eclipsejetty	eclipse:jetty
 eclipsefoundation	jetty	eclipse:jetty
+ejs	ejs	ejs:ejs
 ektron	ektroncms	ektron:ektron_content_management_system
 ektron	ektroncontentmanagementsystem	ektron:ektron_content_management_system
 elastic	elasticsearch	elastic:elasticsearch
@@ -248,6 +254,7 @@ embedthis	embedthisappweb	embedthis:appweb
 embedthis	goahead	embedthis:goahead
 emberjs	emberjs	emberjs:ember.js
 encode	uvicorn	encode:uvicorn
+enhancesoft	osticket	enhancesoft:osticket
 envoyproxy	envoy	envoyproxy:envoy
 episerver	episerver	episerver:episerver
 episerver	optimizelycontentmanagement	episerver:episerver
@@ -343,9 +350,12 @@ grafana	grafanagrafana	grafana:grafana
 grafana	grafanagrafanaenterprise	grafana:grafana
 grafana	grafanaoss	grafana:grafana
 grapesjs	grapesjs	grapesjs:grapesjs
+grokability	snipeit	snipeitapp:snipe-it
 gunicorn	gunicorn	gunicorn:gunicorn
+hackerone	i18nextnodemodule	i18next:i18next
 hackerone	markednodemodule	marked_project:marked
 hackerone	nextcloudserver	nextcloud:nextcloud_server
+hackerone	sanitizehtmlnodemodule	punkave:sanitize-html
 handlebarsjs	handlebars	handlebarsjs:handlebars
 handlebarsjsproject	handlebars	handlebars.js_project:handlebars.js
 handlebarsjsproject	handlebarsjs	handlebars.js_project:handlebars.js
@@ -373,6 +383,7 @@ hcltech	hcldomino	hcltech:hcl_domino
 headstartsolutions	deskpro	headstart_solutions:deskpro
 highcharts	highcharts	highcharts:highcharts
 highlightjs	highlightjs	highlightjs:highlight.js
+i18next	i18next	i18next:i18next
 ibm	datapowergateway	ibm:datapower_gateway
 ibm	datapowergateway1050	ibm:datapower_gateway
 ibm	datapowergateway1060	ibm:datapower_gateway
@@ -400,12 +411,17 @@ ibm	websphereportal	ibm:websphere_portal
 ibmcorporation	domino	ibm:domino
 ibmcorporation	websphereapplicationserver	ibm:websphere_application_server
 iliaalshanetsky	fudforum	ilia_alshanetsky:fudforum
+ilias	ilias	ilias:ilias
 imagely	nextgengallery	imagely:nextgen_gallery
 imagely	wordpressgallerypluginnextgengallery	imagely:nextgen_gallery
+immerproject	immer	immer_project:immer
+immutablejs	immutable	immutable-js:immutable
+immutablejs	immutablejs	immutable-js:immutable
 impresscms	impresscms	impresscms:impresscms
 impresspages	impresspages	impresspages:impresspages_cms
 impresspages	impresspagescms	impresspages:impresspages_cms
 indexhibit	indexhibit	indexhibit:indexhibit
+indutny	elliptic	indutny:elliptic
 influxdata	influxdb	influxdata:influxdb
 instantcms	instantcms	instantcms:instantcms
 instantsoft	instantcms	instantcms:instantcms
@@ -448,6 +464,8 @@ juniper	pulsesecure	juniper:pulse_connect_secure
 jupyter	jupyterjupyter	jupyter:jupyter_server
 jupyter	jupyterserver	jupyter:jupyter_server
 jupyterserver	jupyterserver	jupyter:jupyter_server
+kanboard	kanboard	kanboard:kanboard
+katex	katex	katex:katex
 kentico	kenticocms	kentico:kentico_cms
 keycloak	keycloak	redhat:keycloak
 knockoutjs	knockout	knockoutjs:knockout
@@ -475,6 +493,7 @@ lightbend	akkahttp	lightbend:akka_http
 lightbend	play	lightbend:play_framework
 lightbend	playframework	lightbend:play_framework
 lighttpd	lighttpd	lighttpd:lighttpd
+limesurvey	limesurvey	limesurvey:limesurvey
 linuxfoundation	dojo	linuxfoundation:dojo
 litespeedtech	litespeed	litespeedtech:litespeed_web_server
 litespeedtech	litespeedwebserver	litespeedtech:litespeed_web_server
@@ -490,6 +509,8 @@ magnoliacms	magnoliacms	magnolia-cms:magnolia_cms
 mantisbt	mantisbt	mantisbt:mantisbt
 mariadb	mariadb	mariadb:mariadb
 mariadb	server	mariadb:mariadb
+markdownit	markdownit	markdown-it_project:markdown-it
+markdownitproject	markdownit	markdown-it_project:markdown-it
 markedjs	marked	marked_project:marked
 markedproject	marked	marked_project:marked
 mathjax	mathjax	mathjax:mathjax
@@ -599,6 +620,7 @@ modx	modxrevolution	modx:modx_revolution
 moinmo	moinmoin	moinmo:moinmoin
 moinmoin	moinmoin	moinmoin:moinmoin
 moment	moment	momentjs:moment
+momentjs	luxon	momentjs:luxon
 momentjs	moment	momentjs:moment
 momentjs	momentjs	momentjs:moment
 mongodb	mongodb	mongodb:mongodb
@@ -663,11 +685,16 @@ na	handlebars	handlebarsjs:handlebars
 na	haproxy	haproxy:haproxy
 na	httpsgithubcomnodejsnode	nodejs:node.js
 na	ibmdomino85358536901859085185285390118028080185158524901285019013851490149015851190169017	ibm:domino
+na	ilias	ilias:ilias
+na	immer	immer_project:immer
 na	joomla	joomla:joomla\!
+na	jspdf	parall:jspdf
 na	keycloak	redhat:keycloak
+na	limesurvey	limesurvey:limesurvey
 na	lodash	lodash:lodash
 na	magento1magento2	magento:magento
 na	magento2	magento:magento
+na	markdownit	markdown-it_project:markdown-it
 na	mediawikibefore1274128xbefore1283and129xbefore1292	mediawiki:mediawiki
 na	metabase	metabase:metabase
 na	microweber	microweber:microweber
@@ -692,6 +719,7 @@ na	pulseconnectsecure	pulsesecure:pulse_connect_secure
 na	python	python:python
 na	rocketchat	rocket.chat:rocket.chat
 na	rocketchatserver	rocket.chat:rocket.chat
+na	sanitizehtml	apostrophecms:sanitize-html
 na	springframework	vmware:spring_framework
 na	sqlite	sqlite:sqlite
 na	umbracocms	umbraco:umbraco_cms
@@ -786,6 +814,8 @@ oraclecorporation	weblogicserver	oracle:weblogic_server
 orchardcms	orchardcmsorchardcore	orchardcore:orchardcore
 orchardcore	orchardcore	orchardcore:orchard_core
 orchardcore	orchardcore	orchardcore:orchardcore
+osticket	osticket	osticket:osticket
+osticket	osticketosticket	enhancesoft:osticket
 owncloud	owncloud	owncloud:owncloud
 owncloud	owncloud	owncloud:owncloud_server
 owncloud	owncloudserver	owncloud:owncloud_server
@@ -794,6 +824,9 @@ pallets	flask	palletsprojects:flask
 pallets	werkzeug	palletsprojects:werkzeug
 palletsprojects	flask	palletsprojects:flask
 palletsprojects	werkzeug	palletsprojects:werkzeug
+papaparse	papaparse	papaparse:papaparse
+parall	jspdf	parall:jspdf
+parallax	jspdf	parall:jspdf
 payara	payara	payara:payara
 payaraplatform	payaraserver	payara:payara
 paypal	paypal	paypal:paypal
@@ -815,6 +848,7 @@ pivotal	springframework	vmware:spring_framework
 pivotalsoftware	rabbitmq	pivotal_software:rabbitmq
 pivotalsoftware	spring	pivotal_software:spring_framework
 pivotalsoftware	springframework	pivotal_software:spring_framework
+piwigo	piwigo	piwigo:piwigo
 pkpsfu	openjournalsystems	pkp.sfu:open_journal_systems
 playframework	play	playframework:play_framework
 playframework	playframework	lightbend:play_framework
@@ -829,6 +863,8 @@ portainer	portainer	portainer:portainer
 postgresql	postgresql	postgresql:postgresql
 postgresqlglobaldevelopmentgroup	postgresql	postgresql:postgresql
 postgresqlproject	postgresql	postgresql:postgresql
+posthog	posthogjs	posthog:posthog-js
+preactjs	preact	preactjs:preact
 prestashop	prestashop	prestashop:prestashop
 privatebin	privatebin	privatebin:privatebin
 progress	progresssitefinity	progress:sitefinity
@@ -851,12 +887,14 @@ publicknowledgeproject	openjournalsystems	public_knowledge_project:open_journal_
 pulsesecure	pulseconnectsecure	pulsesecure:pulse_connect_secure
 pulsesecure	pulsesecure	pulsesecure:pulse_connect_secure
 puma	puma	puma:puma
+punkave	sanitizehtml	punkave:sanitize-html
 pwrplugins	powerfolio	pwrplugins:powerfolio
 pygments	pygments	pygments:pygments
 python	cpython	python:python
 python	python	python:python
 pythonsoftwarefoundation	cpython	python:python
 pythonsoftwarefoundation	python	python_software_foundation:python
+qsproject	qs	qs_project:qs
 rabbitmq	rabbitmqserver	broadcom:rabbitmq_server
 rails	activestorage	rubyonrails:rails
 rails	activesupport	rubyonrails:rails
@@ -888,6 +926,8 @@ rubyonrails	rubyonrails	rubyonrails:rails
 rubyonrails	rubyonrails	rubyonrails:ruby_on_rails
 sakailms	sakai	sakailms:sakai
 sakaiproject	sakai	sakailms:sakai
+salesagility	salesagilitysuitecrm	salesagility:suitecrm
+salesagility	suitecrm	salesagility:suitecrm
 salesforce		salesforce:*
 salesforce	salesforce	salesforce:*
 sap	sapcommercecloud	sap:commerce_cloud
@@ -902,6 +942,7 @@ shopify	shopify	shopify:shopify
 shopware	core	shopware:shopware
 shopware	platform	shopware:shopware
 shopware	shopware	shopware:shopware
+showdownjs	showdown	showdownjs:showdown
 silverstripe	silverstripe	silverstripe:silverstripe
 simplemachines	simplemachineforum	simplemachines:simple_machine_forum
 simplemachines	simplemachinesforum	simple_machines:simple_machines_forum
@@ -924,6 +965,9 @@ slab	quill	slab:quill
 smartbear	swaggerui	smartbear:swagger-ui
 smartbear	swaggerui	smartbear:swagger_ui
 smub	allinoneseopowerfulseoplugintoboostseorankingsincreasetraffic	aioseo:all_in_one_seo
+snipe	snipeit	snipeitapp:snipe-it
+snipe	snipesnipeit	snipeitapp:snipe-it
+snipeitapp	snipeit	snipeitapp:snipe-it
 socket	socketio	socket:socket.io
 solidusio	solidus	nebulab:solidus
 sonarr	sonarr	sonarr:sonarr
@@ -993,6 +1037,8 @@ unknown	undertow	redhat:undertow
 unknown	yoastseo	yoast:yoast_seo
 unspecified	jenkins	jenkins:jenkins
 unspecified	laravel	laravel:laravel
+validatorproject	validator	validator_project:validator
+validatorproject	validatorjs	validator_project:validator
 varnishcache	varnish	varnish-cache:varnish
 varnishcache	varnish	varnish-cache:varnish_cache
 varnishcache	varnishcache	varnish-cache:varnish_cache
@@ -1048,3 +1094,4 @@ zetaproducer	zetaproducer	zeta-producer:zeta_producer
 zimbra	collaboration	synacor:zimbra_collaboration_suite
 zimbra	zimbra	zimbra:zimbra
 zimbra	zimbracollaborationsuite	synacor:zimbra_collaboration_suite
+zod	zod	zod:zod

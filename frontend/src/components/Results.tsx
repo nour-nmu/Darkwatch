@@ -44,7 +44,7 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
           <p>
             {technologies.length === 0
               ? "The website does not show which software it uses."
-              : technologies.some((t) => t.version)
+              : technologies.some((t) => t.version ?? t.version_range)
                 ? `The CVE data for the versions that were found is missing. "Not checked" and the notes say why.`
                 : `${count(technologies.length, "technology", "technologies")} found, but none with a version. CVEs depend on the version, so there was nothing to compare.`}{" "}
             This does not mean that the website is safe. If you know a version, enter it below and
@@ -223,16 +223,25 @@ function Summary({ scan }: { scan: ScanDetail }) {
   );
 }
 
+const SHORT_REASONS: Record<string, string> = {
+  no_version: "Not checked: no version",
+  major_only: "Not checked: needs a full version",
+  range_not_exact: "No CVE affects the whole range",
+  no_cpe_mapping: "Not in NVD under a known name",
+  unmapped_product: "Not in NVD under a known name",
+};
+
 /** What the CVE check said about one technology, in a few words. */
 function checkResult(report: Report): (technology: Technology) => string {
   const matched = new Map<string, number>();
   for (const { candidate } of report.items) {
     matched.set(candidate.observation_id, (matched.get(candidate.observation_id) ?? 0) + 1);
   }
-  const unchecked = new Set(report.coverage.map((c) => c.observation_id));
+  const reasons = new Map(report.coverage.map((c) => [c.observation_id, c.reason]));
   return ({ observation_id }) => {
     const n = matched.get(observation_id);
-    if (n) return `${count(n, "CVE")} matched${unchecked.has(observation_id) ? ", incomplete" : ""}`;
-    return unchecked.has(observation_id) ? "Not checked" : "No matching CVE";
+    if (n) return `${count(n, "CVE")} matched${reasons.has(observation_id) ? ", incomplete" : ""}`;
+    const reason = reasons.get(observation_id);
+    return reason ? (SHORT_REASONS[reason] ?? "Not checked") : "No matching CVE";
   };
 }

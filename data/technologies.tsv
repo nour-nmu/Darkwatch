@@ -9,6 +9,7 @@ Adobe Experience Manager	adobe	experience_manager
 Adobe Flash	adobe	flash
 Adobe GoLive	adobe	golive
 Adobe RoboHelp	adobe	robohelp
+Ajv	ajv.js	ajv
 Akamai	akamai	akamai
 Akka HTTP	lightbend	akka_http
 Alertmanager	prometheus	alertmanager
@@ -85,12 +86,15 @@ Django	djangoproject	django
 Docker	docker	engine
 Dojo	dojotoolkit	dojo
 DokuWiki	dokuwiki	dokuwiki
+Dolibarr	dolibarr	dolibarr
 Dotclear	dotclear	dotclear
 Doxygen	doxygen	doxygen
 DreamWeaver	adobe	dreamweaver
 Drupal	drupal	drupal
 Drupal Commerce	commerceguys	commerce
 EC-CUBE	lockon	ec-cube
+ECharts	apache	echarts
+EJS	ejs	ejs
 ERPNext	frappe	erpnext
 Ektron CMS	ektron	ektron_content_management_system
 Elasticsearch	elastic	elasticsearch
@@ -112,6 +116,7 @@ Flarum	flarum	flarum
 Flask	palletsprojects	flask
 Flurry Analytics	flurry	flurry-analytics-android
 FluxBB	fluxbb	fluxbb
+Forge	digitalbazaar	forge
 Fork CMS	fork-cms	fork_cms
 Formstone	formstone	formstone
 Foswiki	foswiki	foswiki
@@ -146,6 +151,9 @@ IBM DataPower	ibm	datapower_gateway
 IBM HTTP Server	ibm	http_server
 IBM WebSphere Application Server	ibm	websphere_application_server
 IIS	microsoft	internet_information_services
+ILIAS	ilias	ilias
+Immer	immer_project	immer
+Immutable.js	immutable-js	immutable
 ImpressCMS	impresscms	impresscms
 ImpressPages	impresspages	impresspages_cms
 Indexhibit	indexhibit	indexhibit
@@ -161,6 +169,8 @@ Jenkins	jenkins	jenkins
 Jetty	eclipse	jetty
 Joomla	joomla	joomla
 Jupyter Server	jupyter	jupyter_server
+KaTeX	katex	katex
+Kanboard	kanboard	kanboard
 Kentico CMS	kentico	kentico_cms
 Keycloak	redhat	keycloak
 Kibana	elastic	kibana
@@ -179,9 +189,11 @@ Lemmy	join-lemmy	lemmy
 Liferay	liferay	liferay_portal
 Lift	liftweb	lift
 Lighttpd	lighttpd	lighttpd
+LimeSurvey	limesurvey	limesurvey
 LiteSpeed	litespeedtech	litespeed_web_server
 Lodash	lodash	lodash
 Lua	lua	lua
+Luxon	momentjs	luxon
 MODX	modx	modx_revolution
 Magento	magento	magento
 Magnolia CMS	magnolia-cms	magnolia_cms
@@ -257,19 +269,23 @@ Orchard Core	orchardcore	orchard_core
 PHP	php	php
 PHP-Nuke	phpnuke	php-nuke
 Pagekit	pagekit	pagekit
+Papa Parse	papaparse	papaparse
 PayPal	paypal	paypal
 Payara	payara	payara
 Perl	perl	perl
 Phusion Passenger	phusion	passenger
 Pimcore	pimcore	pimcore
+Piwigo	piwigo	piwigo
 Play	playframework	play_framework
 Plesk	plesk	plesk
 Pligg	pligg	pligg_cms
 Plone	plone	plone
 Plupload	plupload	plupload
 Portainer	portainer	portainer
+PostHog	posthog	posthog-js
 PostgreSQL	postgresql	postgresql
 Powerfolio	pwrplugins	powerfolio
+Preact	preactjs	preact
 PrestaShop	prestashop	prestashop
 Prism	prismjs	prism
 PrivateBin	privatebin	privatebin
@@ -304,10 +320,12 @@ Select2	select2	select2
 Sentry	sentry	sentry
 Shopify	shopify	shopify
 Shopware	shopware	shopware
+Showdown	showdownjs	showdown
 SilverStripe	silverstripe	silverstripe
 Simple Machines Forum	simplemachines	simple_machine_forum
 Sitecore	sitecore	experience_platform
 Sitepark IES	sitepark	information_enterprise_server
+Snipe-IT	snipeitapp	snipe-it
 Socket.io	socket	socket.io
 Solidus	nebulab	solidus
 SonarQube	sonarsource	sonarqube
@@ -320,6 +338,7 @@ Statamic	statamic	statamic
 Strapi	strapi	strapi
 Subversion	apache	subversion
 Sucuri	sucuri	sucuri
+SuiteCRM	salesagility	suitecrm
 Summernote	summernote	summernote
 Svelte	svelte	svelte
 SvelteKit	svelte	sveltekit
@@ -339,6 +358,7 @@ Umbraco	umbraco	umbraco_cms
 Underscore.js	underscorejs	underscore
 Undertow	redhat	undertow
 Uvicorn	encode	uvicorn
+Validator.js	validator_project	validator
 Varnish	varnish_cache_project	varnish_cache
 Verdaccio	verdaccio	verdaccio
 VideoJS	videojs	video.js
@@ -363,25 +383,34 @@ Zabbix	zabbix	zabbix
 Zend	zend	zend_server
 Zeta Producer	zeta-producer	zeta_producer
 Zimbra	synacor	zimbra_collaboration_suite
+Zod	zod	zod
 cPanel	cpanel	cpanel
+crypto-js	crypto-js_project	crypto-js
 eZ Publish	ez	ez_publish
+elliptic	indutny	elliptic
 git	git-scm	git
 gitlist	gitlist	gitlist
 highlight.js	highlightjs	highlight.js
+i18next	i18next	i18next
 jQuery	jquery	jquery
 jQuery Migrate	jquery	jquery_migrate
 jQuery UI	jqueryui	jquery_ui
 jQuery Validation	jqueryvalidation	jquery_validation
+jsPDF	parall	jspdf
+markdown-it	markdown-it_project	markdown-it
 mod_perl	apache	mod_perl
 mod_python	apache	mod_python
 mod_ssl	modssl	mod_ssl
 mod_wsgi	modwsgi	mod_wsgi
 n8n	n8n	n8n
+osTicket	enhancesoft	osticket
 ownCloud	owncloud	owncloud
 phpBB	phpbb	phpbb
 phpCMS	phpcms	phpcms
 phpMyAdmin	phpmyadmin	phpmyadmin
 phpPgAdmin	phppgadmin_project	phppgadmin
+qs	qs_project	qs
+sanitize-html	apostrophecms	sanitize-html
 thttpd	acme	thttpd
 vBulletin	vbulletin	vbulletin
 webEdition	webedition	webedition_cms
