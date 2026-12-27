@@ -86,9 +86,10 @@ darkwatch-kb show CVE-2021-23017
   reports show that date. A `--since` run that starts later than that point leaves
   a gap, so it does not move the date; the next `--incremental` run fills the gap.
 - The web app's worker runs a full sync of each catalog product once a day (`docs/web-app.md`).
-  The database therefore changes daily: evaluate against a snapshot, not the live database. Do
-  not run `darkwatch-kb sync` at the same time as the worker. If both write the same new CVE,
-  one of them fails and has to run again.
+  New CVEs arrive by themselves, so you never have to run `darkwatch-kb sync` for normal use.
+  It is safe while the worker runs: two writers take turns.
+- For an evaluation, use a snapshot. The live database changes daily, so the same scan can give
+  other numbers on another day.
 - A product counts as checked only after a complete sync or a snapshot that covers it. Until
   then, reports list it under **Not checked**.
 - Every run is recorded. A failed run is marked `failed` with its error, keeps

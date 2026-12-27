@@ -12,6 +12,7 @@ silently, and no version is ever guessed to make a technology matchable.
 
 from __future__ import annotations
 
+import re
 from typing import Literal, Self
 from uuid import UUID
 
@@ -25,6 +26,8 @@ from darkwatch.contracts.common import (
     cpe23_components,
     cpe23_unescape,
 )
+
+_WILDCARD = re.compile(r"(?<!\\)[*?]")
 
 VersionType = Literal["Exact", "Major", "Range", "Unknown"]
 
@@ -156,6 +159,11 @@ class TechnologyObservation(Contract):
                 f"CPE version {cpe23_unescape(parts[5])!r} differs from observed "
                 f"version {self.version!r}"
             )
+        named = (self.cpe.vendor or "", self.cpe.product or "")
+        if "" in named or "-" in named or any(_WILDCARD.search(p) for p in parts[3:5]):
+            raise ValueError("a CPE-ready observation must name one vendor and one product")
+        if [cpe23_unescape(n) for n in named] != [cpe23_unescape(p) for p in parts[3:5]]:
+            raise ValueError("cpe vendor and product differ from cpe23")
         return self
 
 

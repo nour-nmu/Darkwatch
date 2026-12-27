@@ -16,5 +16,17 @@
     "wordpress",
     "jquery",
     "openssl"
+  ],
+  "match_strings": [
+    "cpe:2.3:a:apache:http_server",
+    "cpe:2.3:a:nginx:nginx",
+    "cpe:2.3:a:f5:nginx",
+    "cpe:2.3:a:f5:nginx_open_source",
+    "cpe:2.3:a:php:php",
+    "cpe:2.3:a:joomla:joomla\\!",
+    "cpe:2.3:a:joomla:joomla",
+    "cpe:2.3:a:wordpress:wordpress",
+    "cpe:2.3:a:jquery:jquery",
+    "cpe:2.3:a:openssl:openssl"
   ]
 }

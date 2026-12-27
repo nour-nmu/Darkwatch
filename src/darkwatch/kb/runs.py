@@ -17,6 +17,15 @@ from darkwatch.kb.catalog import MVP_CATALOG, on_demand_key
 from darkwatch.kb.models import KbSyncRun
 
 
+def has_every_name(key: str, read: Iterable[str] | None) -> bool:
+    """False if the catalog has a new NVD name for this product that was not read then.
+
+    `read` holds the match strings of a run or snapshot, None if they were not recorded.
+    """
+    names = {name for p in MVP_CATALOG if p.key == key for name in p.match_strings()}
+    return read is None or names <= set(read)
+
+
 def complete_until(session: Session, *, snapshots: bool) -> dict[str, datetime | None]:
     """Per product, the date up to which every NVD change was read (None: not recorded).
 
@@ -26,18 +35,30 @@ def complete_until(session: Session, *, snapshots: bool) -> dict[str, datetime |
     until: dict[str, datetime | None] = {}
     runs = select(KbSyncRun).where(KbSyncRun.status == "succeeded").order_by(KbSyncRun.id)
     for run in session.scalars(runs):
+        names = run.scope.get("match_strings")
         if "snapshot_id" in run.scope:
             if snapshots:
                 stamp = run.scope.get("data_as_of")
                 as_of = datetime.fromisoformat(stamp) if stamp else None
-                until = dict.fromkeys(run.scope.get("products", []), as_of)
+                products = run.scope.get("products", [])
+                until = {key: as_of for key in products if has_every_name(key, names)}
             continue
         since = run.scope.get("last_modified_since")
         for key in run.scope.get("products", []):
+            if not has_every_name(key, names):
+                until.pop(key, None)
+                continue
             known = until.get(key)
             if since is None or (known and datetime.fromisoformat(since) <= known):
                 until[key] = run.started_at
     return until
+
+
+def oldest(dates: Iterable[datetime | None]) -> datetime | None:
+    """None if there is no date, or if one of them is not known."""
+    dates = list(dates)
+    known = [d for d in dates if d is not None]
+    return min(known, default=None) if len(known) == len(dates) else None
 
 
 def data_as_of(session: Session, on_demand: Iterable[tuple[str, str]] = ()) -> datetime | None:
@@ -48,14 +69,10 @@ def data_as_of(session: Session, on_demand: Iterable[tuple[str, str]] = ()) -> d
     """
     counted = {p.key for p in MVP_CATALOG} | {on_demand_key(*pair) for pair in on_demand}
     until = complete_until(session, snapshots=True)
-    dates = [date for key, date in until.items() if key in counted]
-    known = [d for d in dates if d is not None]
-    return min(known, default=None) if len(known) == len(dates) else None
+    return oldest(date for key, date in until.items() if key in counted)
 
 
 def resume_point(session: Session, product_keys: Iterable[str]) -> datetime | None:
     """Where an incremental sync of these products may start. None: a full sync is needed."""
     until = complete_until(session, snapshots=False)
-    dates = [until.get(key) for key in product_keys]
-    known = [d for d in dates if d is not None]
-    return min(known, default=None) if len(known) == len(dates) else None
+    return oldest(until.get(key) for key in product_keys)

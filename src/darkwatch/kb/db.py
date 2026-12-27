@@ -6,7 +6,7 @@ import os
 
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.exc import OperationalError, ProgrammingError, SQLAlchemyError
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 
 ENV_VAR = "DARKWATCH_DATABASE_URL"
 
@@ -37,3 +37,12 @@ def make_engine(url: str | None = None) -> Engine:
 
 def make_sessionmaker(engine: Engine) -> sessionmaker:  # type: ignore[type-arg]
     return sessionmaker(engine, expire_on_commit=False)
+
+
+def freeze(session: Session) -> None:
+    """Until this new transaction ends, read everything as it is at the first query.
+
+    An assessment needs many queries. Without this, a sync that commits between two of them
+    could make a CVE disappear from the result.
+    """
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})

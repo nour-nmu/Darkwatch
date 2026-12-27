@@ -169,6 +169,24 @@ class _Constraints:
     unseen: list[str] = field(default_factory=list)  # what could not be checked
 
 
+def _listed_without_os(criteria: str, ctx: _Context) -> bool:
+    """Does NVD also list this product for the CVE without naming an OS?
+
+    Then an OS edition on single versions is an accident of NVD's product list (CVE-2006-4154
+    has "win32" on 2.2.2 but not on 2.2.0), so it cannot rule the CVE out.
+    """
+    product = cpe23_components(criteria)[3:5]
+    for configuration in ctx.record.configurations if ctx.record else ():
+        matches = [m for node in configuration.nodes for m in node.matches]
+        if all(m.vulnerable for m in matches) and any(
+            [m.vendor, m.product] == product
+            and not any(ctx.rules.os_of_qualifier(q) for q in cpe23_qualifiers(m.criteria))
+            for m in matches
+        ):
+            return True
+    return False
+
+
 def _constraints(
     criteria: str, conditions: Iterable[PlatformCondition], ctx: _Context
 ) -> _Constraints | None:
@@ -179,6 +197,7 @@ def _constraints(
     to the criterion itself, so a contradicted edition is enough.
     """
     out = _Constraints("met")
+    listed_without_os = _listed_without_os(criteria, ctx)
 
     def relation(family: str | None, distribution: str | None, name: str) -> OsRelation:
         result = ctx.rules.os_relation(family, distribution, ctx.seen_os)
@@ -188,10 +207,14 @@ def _constraints(
             out.unseen.append(name)
         return result
 
-    editions = [
-        relation(ctx.rules.os_of_qualifier(q), None, f"the {q!r} edition")
-        for q in cpe23_qualifiers(criteria)
-    ]
+    editions = []
+    for q in cpe23_qualifiers(criteria):
+        family = ctx.rules.os_of_qualifier(q)
+        if listed_without_os and ctx.rules.os_relation(family, None, ctx.seen_os) == "contradicted":
+            out.unseen.append(f"the {q!r} edition for this version but no system for others")
+            editions.append("open")
+        else:
+            editions.append(relation(family, None, f"the {q!r} edition"))
     platforms = []
     for p in conditions:
         if p.negate:
@@ -250,7 +273,7 @@ def rule_platform_conditions(ctx: _Context, out: _Collector) -> None:
             "CAVIE-PLAT-01",
             "missing",
             "platform_condition",
-            f"NVD ties this CVE to {listed}, which cannot be checked from outside.",
+            f"NVD ties this CVE to {listed}, which cannot be settled from outside.",
         )
 
 
@@ -322,8 +345,8 @@ def rule_optional_feature(ctx: _Context, out: _Collector) -> None:
 def rule_backport(ctx: _Context, out: _Collector) -> None:
     """CAVIE-BACKPORT-01."""
     for e in ctx.observation.evidence:
-        if e.type.casefold() in ctx.rules.ignored_evidence_types:
-            continue
+        if e.type.casefold() not in ctx.rules.os_evidence_types:
+            continue  # a theme or file can be named "alpine"
         if ctx.rules.distributions_in(e.value):
             out.facts.add("backport_possible")
             out.add(

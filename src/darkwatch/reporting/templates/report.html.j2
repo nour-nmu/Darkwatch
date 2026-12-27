@@ -176,7 +176,7 @@ a { color:#1a5a96; }
 </tbody></table>
 {% elif not report.scan.technologies_seen %}
 <p>No technology was detected, so nothing was checked.</p>
-{% else %}
+{% elif not report.not_compared %}
 <p>Every technology the scan detected was compared with our NVD data.</p>
 {% endif %}
 {% for u in report.not_compared %}

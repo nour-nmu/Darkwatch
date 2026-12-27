@@ -1,24 +1,26 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
-from darkwatch.kb.catalog import MVP_CATALOG, get_product
+from darkwatch.kb.catalog import MVP_CATALOG, catalog_pairs, get_product
 from darkwatch.kb.models import KbSyncRun
+from darkwatch.kb.runs import data_as_of
 from darkwatch.kb.snapshot import (
-    data_as_of,
     export_snapshot,
     import_snapshot,
     kb_fingerprint,
     read_manifest,
 )
 from darkwatch.kb.source import LocalKbSource
-from darkwatch.kb.store import write_cve
+from darkwatch.kb.store import canonical_json, write_cve
 from tests.kb.conftest import ALL_FIXTURE_IDS, NOW, load_raw_cve, needs_db
 
 pytestmark = needs_db
@@ -133,3 +135,59 @@ def test_the_shipped_snapshots_say_what_they_cover() -> None:
     everything = {p.key for p in MVP_CATALOG}
     assert set(read_manifest(root / "data/kb").products) == everything
     assert set(read_manifest(root / "demo/kb").products) == {"apache_http_server", "nginx"}
+    assert read_manifest(root / "data/kb").covered == catalog_pairs(everything)
+
+
+def test_a_snapshot_does_not_cover_a_name_it_never_read(
+    sessions: sessionmaker[Session], run_id: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with sessions() as s:
+        s.get_one(KbSyncRun, run_id).scope = {"products": ["openssl"]}
+        _fill(s, run_id)
+        export_snapshot(s, tmp_path)
+        _wipe(s)
+    with sessions() as s:
+        import_snapshot(s, tmp_path)
+        assert LocalKbSource(s).covered == {("openssl", "openssl")}
+        old = get_product("openssl")
+        new = replace(old, nvd_products=(*old.nvd_products, ("openssl", "new_name")))
+        monkeypatch.setattr("darkwatch.kb.runs.MVP_CATALOG", (new,))
+        assert LocalKbSource(s).covered == frozenset()
+        assert read_manifest(tmp_path).covered == frozenset()
+
+
+def test_an_export_of_one_product_has_the_date_of_that_product(
+    session: Session, run_id: int, tmp_path: Path
+) -> None:
+    session.get_one(KbSyncRun, run_id).scope = {"products": ["openssl"]}
+    newer = KbSyncRun(source="test", started_at=NOW + timedelta(days=5), status="succeeded")
+    newer.scope, newer.cves_seen, newer.cves_written = {"products": ["nginx"]}, 0, 0
+    session.add(newer)
+    _fill(session, run_id)
+    pairs = get_product("nginx").nvd_products
+    assert export_snapshot(session, tmp_path, pairs).data_as_of == newer.started_at.isoformat()
+
+
+def test_a_sync_during_an_export_does_not_break_the_snapshot(
+    sessions: sessionmaker[Session],
+    run_id: int,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ids = iter(ALL_FIXTURE_IDS)
+
+    def write_meanwhile(raw: dict[str, Any]) -> str:
+        with sessions() as other:
+            if new := next(ids, None):
+                write_cve(other, load_raw_cve(new), run_id, NOW)
+                other.commit()
+        return canonical_json(raw)
+
+    with sessions() as s:
+        write_cve(s, load_raw_cve(next(ids)), run_id, NOW)
+        s.commit()
+        monkeypatch.setattr("darkwatch.kb.snapshot.canonical_json", write_meanwhile)
+        assert export_snapshot(s, tmp_path).cve_count == 1
+        _wipe(s)
+    with sessions() as s:
+        assert import_snapshot(s, tmp_path).cve_count == 1

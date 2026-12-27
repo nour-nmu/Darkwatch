@@ -37,6 +37,8 @@ from darkwatch.platform.worker import Worker, only_worker, worker_is_running
 from darkwatch.reporting import render_html
 from darkwatch.web.schemas import WebsiteOut
 
+WORKER_GONE_S = 30.0  # longer than Docker needs to start it again
+
 
 def _init(sessions: sessionmaker[Session], seed: Path) -> int:
     command.upgrade(alembic_config(database_url()), "head")
@@ -61,12 +63,17 @@ def _web(host: str, port: int) -> int:
 
 def _worker() -> int:
     engine = make_engine()
-    with only_worker(engine) as got:
-        if not got:
+    with only_worker(engine) as lock:
+        if lock is None:
             print("error: another worker is already running", file=sys.stderr)
             return 1
-        Worker(make_sessionmaker(engine), ScannerClient()).run_forever()
+        Worker(make_sessionmaker(engine), ScannerClient(), lock=lock).run_forever()
     return 0
+
+
+def _worker_check() -> int:
+    with make_sessionmaker(make_engine())() as session:
+        return 0 if worker_is_running(session) else 1
 
 
 def _find_or_add(session: Session, address: str, authorized: bool) -> Website:
@@ -83,6 +90,7 @@ def _find_or_add(session: Session, address: str, authorized: bool) -> Website:
 def _follow(session: Session, scan: Scan) -> None:
     """Print the scan's log until it ends."""
     labels, shown, stage = dict(service.STAGES), 0, None
+    worker_seen = time.monotonic()
     while True:
         session.refresh(scan)
         for entry in scan.log[shown:]:
@@ -92,6 +100,10 @@ def _follow(session: Session, scan: Scan) -> None:
             print(f"  {entry['text']}", flush=True)
         shown = len(scan.log)
         done = not service.is_active(scan)
+        if worker_is_running(session):
+            worker_seen = time.monotonic()
+        elif not done and time.monotonic() - worker_seen > WORKER_GONE_S:
+            raise ScannerError("The worker has stopped. Start it, then scan again.")
         session.rollback()  # do not hold a transaction while waiting
         if done:
             return
@@ -116,7 +128,7 @@ def _print_result(report: AssessmentReport, limit: int) -> None:
         )
     if len(findings) > limit:
         print(f"       ... {len(findings) - limit} more in the report")
-    unchecked = sorted({c.technology for c in report.coverage})
+    unchecked = sorted(report.technologies_not_checked)
     if findings or report.technologies_checked:
         print(f"\n{len(findings)} findings, {len(report.items) - len(findings)} CVEs ruled out.")
     else:
@@ -128,12 +140,18 @@ def _print_result(report: AssessmentReport, limit: int) -> None:
     print("Findings are assessments from the outside, not proven vulnerabilities.")
 
 
+def _verify(session: Session, website: Website) -> bool:
+    try:
+        return service.verify_website(session, website, ScannerClient())
+    except ScannerError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return False
+
+
 def _scan(sessions: sessionmaker[Session], args: argparse.Namespace) -> int:
     with sessions() as session:
         website = _find_or_add(session, args.address, args.i_have_permission)
-        if not service.is_ready(website) and not service.verify_website(
-            session, website, ScannerClient()
-        ):
+        if not service.is_ready(website) and not _verify(session, website):
             proof = WebsiteOut.of(website).verification
             print(
                 f"Prove that you control {website.host}, then run this again. Either:\n"
@@ -179,7 +197,10 @@ def main(argv: list[str] | None = None) -> int:
     p_web = sub.add_parser("web", help="run the web API and the website")
     p_web.add_argument("--host", default="127.0.0.1")
     p_web.add_argument("--port", type=int, default=8000)
-    sub.add_parser("worker", help="run the scan worker")
+    p_worker = sub.add_parser("worker", help="run the scan worker")
+    p_worker.add_argument(
+        "--check", action="store_true", help="only say, by the exit code, whether one is running"
+    )
     args = parser.parse_args(argv)
 
     load_dotenv()
@@ -189,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "web":
             return _web(args.host, args.port)
         if args.cmd == "worker":
-            return _worker()
+            return _worker_check() if args.check else _worker()
         sessions = make_sessionmaker(make_engine())
         return _init(sessions, args.seed) if args.cmd == "init" else _scan(sessions, args)
     except SQLAlchemyError as exc:

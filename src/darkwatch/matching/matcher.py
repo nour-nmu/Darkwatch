@@ -28,7 +28,7 @@ from darkwatch.matching.evaluator import ConfigurationHit, ObservedProduct, eval
 from darkwatch.matching.normalize import MappedProduct, ProductNormalizer
 from darkwatch.matching.version import is_comparable
 
-MATCHER_VERSION = "baseline-1.2"
+MATCHER_VERSION = "baseline-1.3"
 
 
 @dataclass

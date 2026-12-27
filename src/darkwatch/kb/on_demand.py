@@ -74,10 +74,10 @@ def fetch_missing_products(
 
     result = OnDemandResult()
     with sessions() as session:
-        known = complete_until(session, snapshots=False)
+        read_until = complete_until(session, snapshots=False)
     due = []
     for key, product in wanted.items():
-        read_at = known.get(key)
+        read_at = read_until.get(key)
         if read_at is not None:
             result.available.update(product.nvd_products)
         if read_at is None or now - read_at > MAX_AGE:
@@ -95,11 +95,13 @@ def fetch_missing_products(
             try:
                 sync_products(sessions, client, [product], max_rereads=MAX_REREADS)
                 result.available.update(product.nvd_products)
-            except (NvdError, httpx.HTTPError) as exc:
-                log.warning("NVD lookup for %s failed: %s", product.key, exc)
+            except Exception as exc:  # one odd record must not cost the user the whole scan
+                known = isinstance(exc, NvdError | httpx.HTTPError)
+                reason = str(exc) if known else "its answer could not be used, see the worker log"
+                log.warning("NVD lookup for %s failed: %s", product.key, exc, exc_info=not known)
                 old = product.nvd_products[0] in result.available
                 result.warnings.append(
-                    f"{product.display_name}: the NVD lookup failed ({exc})."
+                    f"{product.display_name}: the NVD lookup failed ({reason})."
                     + (" Older data was used." if old else "")
                 )
     return result

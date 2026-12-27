@@ -49,7 +49,13 @@ class ScannerClient:
             response.raise_for_status()
         except httpx.HTTPError as exc:
             raise ScannerError("The scanner is not running, so nothing could be checked.") from exc
-        method: str | None = response.json()["method"]
+        answer = response.json()
+        if not answer["checked"]:
+            raise ScannerError(
+                "The website or its DNS did not answer as expected, so the ownership proof "
+                "could not be checked. Try again later."
+            )
+        method: str | None = answer["method"]
         return method
 
     def scan(

@@ -66,7 +66,7 @@ M, N, U = CriterionResult.MATCH, CriterionResult.NO_MATCH, CriterionResult.UNDEC
         (crit(si="2.4.49"), "2.4.49", M),
         (crit(si="2.4.50"), "2.4.49", N),
         (crit(), "2.4.49", M),  # "*" with no bounds = every version
-        (crit(version="-"), "2.4.49", N),  # "-" = not applicable
+        (crit(version="-"), "2.4.49", U),  # NVD names no version
         (crit(product="tomcat"), "2.4.49", N),
         (crit(part="o"), "2.4.49", N),
         (crit(ee="2.4.51"), "latest", U),  # cannot compare -> never a match

@@ -31,7 +31,7 @@ from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 from starlette.types import Receive, Scope, Send
 
-from darkwatch.scanner.ownership import find_proof
+from darkwatch.scanner.ownership import ProofUnavailableError, find_proof
 from darkwatch.scanner.vers_runner import (
     ScanAuthorization,
     ScanRefusedError,
@@ -57,6 +57,7 @@ class ProofRequest(BaseModel):
 
 class ProofResponse(BaseModel):
     method: str | None
+    checked: bool = True  # False: no usable answer, so the proof may still be there
 
 
 class ScanRequest(BaseModel):
@@ -188,7 +189,10 @@ def ping() -> dict[str, bool]:
 
 @app.post("/ownership", dependencies=[Depends(_check_token)])
 def ownership(request: ProofRequest) -> ProofResponse:
-    return ProofResponse(method=find_proof(request.url, request.token))
+    try:
+        return ProofResponse(method=find_proof(request.url, request.token))
+    except ProofUnavailableError:
+        return ProofResponse(method=None, checked=False)
 
 
 @app.post("/scan", dependencies=[Depends(_check_token)])

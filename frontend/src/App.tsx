@@ -18,17 +18,22 @@ export function App() {
           <Eye />
           Dark Watch
         </a>
-        {status.data && (
-          <ul className="services" aria-label="System status">
-            <li data-up={status.data.worker}>Worker {status.data.worker ? "ready" : "offline"}</li>
-            <li data-up={status.data.scanner}>
-              Scanner {status.data.scanner ? "ready" : "offline"}
-            </li>
-            <li data-up={status.data.cves > 0}>
-              {status.data.cves.toLocaleString()} CVEs
-              {status.data.kb_as_of && `, NVD data from ${day(status.data.kb_as_of)}`}
-            </li>
-          </ul>
+        {/* After a failed request, the old data says nothing about now. */}
+        {status.error ? (
+          meta.data && <Problem>{status.error}</Problem>
+        ) : (
+          status.data && (
+            <ul className="services" aria-label="System status">
+              <li data-up={status.data.worker}>Worker {status.data.worker ? "ready" : "offline"}</li>
+              <li data-up={status.data.scanner}>
+                Scanner {status.data.scanner ? "ready" : "offline"}
+              </li>
+              <li data-up={status.data.cves > 0}>
+                {status.data.cves.toLocaleString()} CVEs
+                {status.data.kb_as_of && `, NVD data from ${day(status.data.kb_as_of)}`}
+              </li>
+            </ul>
+          )
         )}
       </header>
       <main>

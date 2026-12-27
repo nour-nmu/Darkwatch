@@ -204,7 +204,7 @@ function Detail({ item, finding }: { item: ReportItem; finding: Finding }) {
                 <tr key={f.name}>
                   <th scope="row">{f.name}</th>
                   <td>{f.note}</td>
-                  <td>{f.contribution != null ? `+${f.contribution.toFixed(1)}` : `× ${f.value}`}</td>
+                  <td>{f.contribution != null ? `+${f.contribution.toFixed(1)}` : `× ${f.value}, included above`}</td>
                 </tr>
               ))}
             </tbody>

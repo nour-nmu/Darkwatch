@@ -57,7 +57,7 @@ versions such as `1.1.1k`. The rules are in the module docstring; in short:
 - `*`, `-`, `2.4.x`, empty or digit-free strings are **not comparable**. The
   matcher never turns "cannot compare" into a match or a non-match: the
   observation goes on the coverage list (`unsafe_version_for_cpe`), or the CVE
-  is listed as undecidable.
+  is listed as undecidable. That includes the NVD version `-` ("no version named").
 
 Property tests (hypothesis) check that the ordering is reflexive,
 antisymmetric and transitive.

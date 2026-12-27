@@ -28,8 +28,8 @@ from sqlalchemy.orm import Session
 
 from darkwatch.kb.catalog import MVP_CATALOG, catalog_pairs, get_product
 from darkwatch.kb.models import KbCpeMatch, KbCve, KbSyncRun
-from darkwatch.kb.runs import complete_until, data_as_of
-from darkwatch.kb.store import canonical_json, write_cve
+from darkwatch.kb.runs import complete_until, has_every_name, oldest
+from darkwatch.kb.store import canonical_json, lock_for_writing, write_cve
 
 
 @dataclass(frozen=True)
@@ -43,10 +43,11 @@ class SnapshotManifest:
     data_as_of: str | None = None  # when NVD was read, not when the file was written
     # Catalog products whose CVEs are all in here. CVEs of others can be here by chance.
     products: list[str] = field(default_factory=list)
+    match_strings: list[str] | None = None  # the NVD names these products had then
 
     @property
     def covered(self) -> frozenset[tuple[str, str]]:
-        return catalog_pairs(self.products)
+        return catalog_pairs(p for p in self.products if has_every_name(p, self.match_strings))
 
     def to_json(self) -> str:
         return json.dumps(self.__dict__, indent=2) + "\n"
@@ -95,32 +96,36 @@ def export_snapshot(
             .where(KbCpeMatch.vulnerable.is_(True))
         )
         covered = [key for key in covered if pairs.issuperset(get_product(key).nvd_products)]
-    rows = select(KbCve).where(KbCve.cve_id.in_(chosen)).subquery()
+    # One query, so a sync that commits meanwhile cannot change half of the snapshot.
+    rows = session.execute(
+        select(KbCve.cve_id, KbCve.raw, KbCve.raw_sha256, KbCve.sync_run_id)
+        .where(KbCve.cve_id.in_(chosen))
+        .order_by(KbCve.cve_id)
+    )
 
     buffer = io.BytesIO()
-    count = 0
+    digests: list[tuple[str, str]] = []
+    runs: set[int] = set()
     # mtime=0 and fixed filename make the gzip bytes deterministic.
     with gzip.GzipFile(filename="", mode="wb", fileobj=buffer, mtime=0) as gz:
-        for (raw,) in session.execute(select(rows.c.raw).order_by(rows.c.cve_id)):
+        for cve_id, raw, digest, run_id in rows:
             gz.write(canonical_json(raw).encode("utf-8") + b"\n")
-            count += 1
+            digests.append((cve_id, digest))
+            runs.add(run_id)
     data = buffer.getvalue()
     data_path.write_bytes(data)
 
-    as_of = data_as_of(session)
-    runs = sorted(session.scalars(select(rows.c.sync_run_id).distinct()).all())
+    as_of = oldest(until[key] for key in covered)
     manifest = SnapshotManifest(
-        snapshot_id=fingerprint(
-            (cve_id, digest)
-            for cve_id, digest in session.execute(select(rows.c.cve_id, rows.c.raw_sha256))
-        ),
+        snapshot_id=fingerprint(digests),
         sha256=hashlib.sha256(data).hexdigest(),
-        cve_count=count,
+        cve_count=len(digests),
         created_at=datetime.now(UTC).isoformat(),
-        sync_run_ids=list(runs),
+        sync_run_ids=sorted(runs),
         data_file=data_path.name,
         data_as_of=as_of.isoformat() if as_of else None,
         products=covered,
+        match_strings=[m for key in covered for m in get_product(key).match_strings()],
     )
     (directory / "snapshot.json").write_text(manifest.to_json(), encoding="utf-8")
     return manifest
@@ -137,6 +142,7 @@ def import_snapshot(session: Session, directory: Path) -> SnapshotManifest:
     data = (directory / manifest.data_file).read_bytes()
     if hashlib.sha256(data).hexdigest() != manifest.sha256:
         raise ValueError("snapshot file does not match its manifest sha256")
+    lock_for_writing(session)
     if session.scalar(select(func.count()).select_from(KbCve)):
         raise ValueError("knowledge base is not empty; import into a fresh database")
 
@@ -151,6 +157,7 @@ def import_snapshot(session: Session, directory: Path) -> SnapshotManifest:
             "sha256": manifest.sha256,
             "data_as_of": manifest.data_as_of,
             "products": manifest.products,
+            "match_strings": manifest.match_strings,
         },
         cves_seen=manifest.cve_count,
         cves_written=0,

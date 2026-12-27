@@ -150,7 +150,8 @@ function WebsiteCard({
 }
 
 /** Zero findings mean something only if a technology was compared with the CVE data. */
-function withoutFindings({ checked, matched }: ScanSummary): string {
+function withoutFindings({ checked, matched, not_checked }: ScanSummary): string {
   if (checked === 0) return "No CVE could be checked, open for details";
-  return matched > 0 ? "No findings" : "No CVE matched, open for details";
+  const result = matched > 0 ? "No findings" : "No CVE matched";
+  return not_checked > 0 ? `${result}, but not everything was checked` : result;
 }

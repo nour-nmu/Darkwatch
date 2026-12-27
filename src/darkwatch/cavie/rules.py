@@ -106,7 +106,6 @@ class RuleSet:
     version: str
     rule_titles: dict[str, str]
     os_evidence_types: tuple[str, ...]
-    ignored_evidence_types: tuple[str, ...]
     os_families: dict[str, OsFamily]
     distributions: dict[str, Distribution]
     optional_features: tuple[OptionalFeature, ...]
@@ -227,7 +226,6 @@ def parse_rule_set(data: dict[str, Any], curated: dict[str, Any] | None = None) 
             version=str(data["version"]),
             rule_titles={k: str(v["title"]) for k, v in data["rules"].items()},
             os_evidence_types=_words(data["os_evidence_types"], "os_evidence_types"),
-            ignored_evidence_types=_words(data["ignored_evidence_types"], "ignored_evidence_types"),
             os_families=families,
             distributions={
                 k: Distribution(_word_pattern(v["evidence"], k), _words(v["cpe"], k))
