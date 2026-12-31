@@ -13,11 +13,12 @@ from typing import Any
 
 import httpx
 import pytest
+from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from darkwatch.kb.cve_program import NOT_ANALYSED, Converter, Range, affected_ranges
 from darkwatch.kb.cve_program_sync import current_until, load_files, update
-from darkwatch.kb.models import KbCve
+from darkwatch.kb.models import KbCve, KbSyncRun
 from darkwatch.kb.source import LocalKbSource, record_from_raw
 from darkwatch.kb.store import lock_for_writing, write_cve
 from tests.kb.conftest import NOW, load_raw_cve, needs_db
@@ -117,10 +118,14 @@ def test_the_kev_date_is_kept() -> None:
 # --- loading and updating ---------------------------------------------------
 
 
+def write_records(directory: Path, *records: dict[str, Any] | None) -> None:
+    lines = "".join(json.dumps(raw) + "\n" for raw in records)
+    (directory / "records.jsonl.gz").write_bytes(gzip.compress(lines.encode()))
+
+
 @pytest.fixture
 def files(tmp_path: Path) -> Path:
-    raw = MOODLE.convert(moodle_record())
-    (tmp_path / "records.jsonl.gz").write_bytes(gzip.compress(json.dumps(raw).encode() + b"\n"))
+    write_records(tmp_path, MOODLE.convert(moodle_record()))
     (tmp_path / "products.tsv").write_text("# head\nmoodle\tmoodle\tmoodle:moodle\n")
     (tmp_path / "until.txt").write_text("2026-12-24\n")
     return tmp_path
@@ -149,6 +154,46 @@ def test_files_are_loaded_once(sessions: sessionmaker[Session], files: Path) -> 
         assert current_until(session) == date(2026, 12, 24)
         found = LocalKbSource(session).cves_for_product("moodle", "moodle")
         assert [r.cve_id for r in found] == ["CVE-2026-149803"]
+
+
+@needs_db
+def test_rebuilt_files_reach_a_database_in_use(
+    sessions: sessionmaker[Session], files: Path
+) -> None:
+    """Even if they are not newer than the data. What a later day changed stays."""
+    old = MOODLE.convert(moodle_record())
+    assert old is not None
+    changed = moodle_record()
+    changed["cveMetadata"]["dateUpdated"] = "2026-12-25T10:00:00.000Z"
+    asked: list[str] = []
+    http = daily({"2026-12-25": [changed]}, asked)
+    with sessions() as session:
+        load_files(session, files)
+        update(session, http, directory=files, today=date(2026, 12, 26))
+
+        write_records(files, old, old | {"id": "CVE-2026-99999"})
+        assert load_files(session, files) == 1
+        assert load_files(session, files) == 0
+        assert session.get(KbCve, "CVE-2026-99999") is not None
+        assert session.get_one(KbCve, "CVE-2026-149803").last_modified.day == 25
+
+        # A product that is new in the files was skipped in the days read before.
+        update(session, http, directory=files, today=date(2026, 12, 26))
+        assert asked == ["2026-12-25", "2026-12-25"]
+        assert current_until(session) == date(2026, 12, 25)
+
+
+@needs_db
+def test_a_database_that_did_not_note_its_file_loads_it_again(
+    sessions: sessionmaker[Session], files: Path
+) -> None:
+    with sessions() as session:
+        load_files(session, files)
+        run = session.scalars(select(KbSyncRun)).one()
+        run.scope = {"until": "2026-12-24"}
+        session.commit()
+        write_records(files, (MOODLE.convert(moodle_record()) or {}) | {"id": "CVE-2026-99999"})
+        assert load_files(session, files) == 1
 
 
 @needs_db

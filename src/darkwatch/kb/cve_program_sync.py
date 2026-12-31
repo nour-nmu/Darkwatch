@@ -8,6 +8,7 @@ products at once, so staying current needs one download per day and no API key.
 from __future__ import annotations
 
 import gzip
+import hashlib
 import io
 import json
 import logging
@@ -23,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from darkwatch.kb.cve_program import NOT_ANALYSED, Converter
 from darkwatch.kb.models import KbCve, KbSyncRun
-from darkwatch.kb.store import lock_for_writing, write_cve
+from darkwatch.kb.store import lock_for_writing, utc, write_cve
 
 log = logging.getLogger(__name__)
 
@@ -35,24 +36,34 @@ MAX_DAYS = 120
 _MAX_FILE = 200 * 1024 * 1024
 
 
-def current_until(session: Session) -> date | None:
-    """The last day whose changes were read."""
+def _scopes(session: Session) -> list[dict[str, Any]]:
+    """What each successful run read, oldest first."""
     runs = select(KbSyncRun).where(KbSyncRun.source == SOURCE, KbSyncRun.status == "succeeded")
-    days = [date.fromisoformat(run.scope["until"]) for run in session.scalars(runs)]
-    return max(days, default=None)
+    return [run.scope for run in session.scalars(runs.order_by(KbSyncRun.id))]
+
+
+def current_until(session: Session) -> date | None:
+    """The last day whose changes were read. Loading a rebuilt file goes back to its day."""
+    scopes = _scopes(session)
+    return date.fromisoformat(scopes[-1]["until"]) if scopes else None
 
 
 def _apply(
-    session: Session, records: Iterable[tuple[str, dict[str, Any] | None]], until: date
+    session: Session,
+    records: Iterable[tuple[str, dict[str, Any] | None]],
+    until: date,
+    file_sha256: str | None = None,
 ) -> int:
-    """Store converted records. Where NVD has said what is affected, its record stays."""
+    """Store converted records. Where NVD has said what is affected, its record stays, and so
+    does a newer one from the CVE Program.
+    """
     lock_for_writing(session)
     now = datetime.now(UTC)
     run = KbSyncRun(
         source=SOURCE,
         started_at=now,
         status="running",
-        scope={"until": until.isoformat()},
+        scope={"until": until.isoformat(), "file_sha256": file_sha256},
         cves_seen=0,
         cves_written=0,
     )
@@ -65,7 +76,12 @@ def _apply(
         if raw is None:
             if ours:
                 session.delete(stored)  # withdrawn, or no longer about a product we know
-        elif stored is None or ours or not (stored.nodes or stored.vuln_status == "Rejected"):
+        elif stored is None:
+            run.cves_written += write_cve(session, raw, run.id, now)
+        elif ours:
+            if stored.last_modified <= utc(datetime.fromisoformat(raw["lastModified"])):
+                run.cves_written += write_cve(session, raw, run.id, now)
+        elif not (stored.nodes or stored.vuln_status == "Rejected"):
             run.cves_written += write_cve(session, raw, run.id, now)
     run.status, run.finished_at = "succeeded", datetime.now(UTC)
     session.commit()
@@ -73,13 +89,18 @@ def _apply(
 
 
 def load_files(session: Session, directory: Path = DATA) -> int:
-    """Load the files shipped with Dark Watch, unless newer data is already there."""
-    built = date.fromisoformat((directory / "until.txt").read_text(encoding="utf-8").strip())
-    known = current_until(session)
-    if known is not None and known >= built:
+    """Load the files shipped with Dark Watch, once for each time they were rebuilt.
+
+    Rebuilt files can name more products. The daily changes since then are read again after
+    that, because changes for those products were skipped the first time.
+    """
+    data = (directory / "records.jsonl.gz").read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    if any(scope.get("file_sha256") == digest for scope in _scopes(session)):
         return 0
-    with gzip.open(directory / "records.jsonl.gz", "rt", encoding="utf-8") as lines:
-        return _apply(session, ((raw["id"], raw) for raw in map(json.loads, lines)), built)
+    built = date.fromisoformat((directory / "until.txt").read_text(encoding="utf-8").strip())
+    records = map(json.loads, gzip.decompress(data).splitlines())
+    return _apply(session, ((raw["id"], raw) for raw in records), built, digest)
 
 
 def _changed(archive: bytes) -> Iterable[dict[str, Any]]:

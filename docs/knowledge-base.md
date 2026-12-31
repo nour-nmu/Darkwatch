@@ -146,6 +146,9 @@ minutes, for example after Vers learns new products):
 python scripts/build_cve_program.py --vers ../vers --day 2026-12-26
 ```
 
+Rebuilt files also reach a database that is in use: `darkwatch init` loads them once, keeps
+records that changed later, and the next scan reads the daily changes since that day again.
+
 For an evaluation that must use NVD data only, use a snapshot from a database where
 `darkwatch init` did not run.
 
