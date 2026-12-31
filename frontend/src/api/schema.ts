@@ -125,6 +125,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/scans/{scan_id}/patched": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark Cves
+         * @description Move findings to the list of patched ones, or back. It counts for the whole website.
+         */
+        put: operations["mark_cves_api_scans__scan_id__patched_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/scans/{scan_id}/versions": {
         parameters: {
             query?: never;
@@ -284,6 +304,11 @@ export interface components {
              * @description Short explanation shown in the report.
              */
             rationale: string;
+            /**
+             * Set Aside
+             * @description Why the CVE is left out of the findings although nothing contradicts it.
+             */
+            set_aside?: string | null;
             /** Engine Version */
             engine_version: string;
             /** Kb Snapshot Id */
@@ -310,10 +335,10 @@ export interface components {
             contract?: "AssessmentReport";
             /**
              * Contract Version
-             * @default 1.0
+             * @default 2.0
              * @constant
              */
-            contract_version?: "1.0";
+            contract_version?: "2.0";
             /**
              * Report Id
              * Format: uuid
@@ -340,10 +365,6 @@ export interface components {
              */
             generated_at: string;
             scan: components["schemas"]["ReportScan"];
-            /** Asset Criticality */
-            asset_criticality: number;
-            /** Internet Facing */
-            internet_facing: boolean;
             /** Kb Snapshot Id */
             kb_snapshot_id: string;
             /**
@@ -355,11 +376,11 @@ export interface components {
             matcher_version: string;
             /** Engine Version */
             engine_version: string;
-            /** Formula Version */
-            formula_version: number;
+            /** Priority Rules Version */
+            priority_rules_version: number;
             /**
              * Items
-             * @description Highest priority first, excluded last.
+             * @description Most important first, those without a finding last.
              */
             items: components["schemas"]["ReportItem"][];
             /**
@@ -393,6 +414,12 @@ export interface components {
              * @default []
              */
             not_compared?: components["schemas"]["UncomparedCves"][];
+            /**
+             * Old Without Version
+             * @description Set aside: old CVEs for which NVD names no version.
+             * @default []
+             */
+            old_without_version?: components["schemas"]["UncomparedCves"][];
         };
         /**
          * CandidateMatch
@@ -674,6 +701,18 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** MarkCves */
+        MarkCves: {
+            /** Technology */
+            technology: string;
+            /** Cve Ids */
+            cve_ids: string[];
+            /**
+             * Mark
+             * @enum {string}
+             */
+            mark: "patched" | "quiet" | "open";
+        };
         /**
          * MatchedCriterion
          * @description The NVD cpeMatch entry that produced this candidate.
@@ -709,8 +748,8 @@ export interface components {
             stages: components["schemas"]["Choice"][];
             /** States */
             states: components["schemas"]["Choice"][];
-            /** Bands */
-            bands: string[];
+            /** Levels */
+            levels: components["schemas"]["Choice"][];
             /** Coverage Reasons */
             coverage_reasons: {
                 [key: string]: string;
@@ -759,6 +798,20 @@ export interface components {
              */
             url?: string;
         };
+        /** PatchedOut */
+        PatchedOut: {
+            /** Technology */
+            technology: string;
+            /** Cve Id */
+            cve_id: string;
+            /**
+             * Marked At
+             * Format: date-time
+             */
+            marked_at: string;
+            /** Seen Again */
+            seen_again: boolean;
+        };
         /**
          * PlatformCondition
          * @description A non-vulnerable criterion that must ALSO hold (AND node in NVD).
@@ -783,6 +836,28 @@ export interface components {
             negate?: boolean;
             /** @default {} */
             bounds?: components["schemas"]["VersionBounds"];
+        };
+        /**
+         * Priority
+         * @description How serious a finding is, and why it stands where it does in the list.
+         */
+        Priority: {
+            /**
+             * Level
+             * @description The level of the CVSS score, on the scale of its version.
+             * @enum {string}
+             */
+            level: "critical" | "high" | "medium" | "low" | "none" | "not scored";
+            /**
+             * Because
+             * @description One or two sentences a user can read.
+             */
+            because: string;
+            /**
+             * Rules Version
+             * @description 1 and 2 were formulas with a score of 0-100.
+             */
+            rules_version: number;
         };
         /**
          * Remediation
@@ -831,13 +906,23 @@ export interface components {
              */
             description?: string;
             /**
+             * Published
+             * @description When the CVE was published.
+             */
+            published?: string | null;
+            /**
              * Kev Added
              * @description Date added to CISA KEV, from NVD.
              */
             kev_added?: string | null;
+            /**
+             * Patched At
+             * @description When a member said that this is already patched.
+             */
+            patched_at?: string | null;
             candidate: components["schemas"]["CandidateMatch"];
             evaluation: components["schemas"]["ApplicabilityEvaluation"];
-            /** @description None when Not applicable. */
+            /** @description None when Not applicable or set aside. */
             finding: components["schemas"]["VulnerabilityFinding"] | null;
         };
         /**
@@ -868,39 +953,6 @@ export interface components {
              * @default false
              */
             waf_detected?: boolean;
-        };
-        /**
-         * RiskFactor
-         * @description One input to the risk score, kept so the score can be explained.
-         */
-        RiskFactor: {
-            /** Name */
-            name: string;
-            /** Value */
-            value: number;
-            /** Weight */
-            weight?: number | null;
-            /** Contribution */
-            contribution?: number | null;
-            /**
-             * Note
-             * @default
-             */
-            note?: string;
-        };
-        /** RiskScore */
-        RiskScore: {
-            /** Score */
-            score: number;
-            /**
-             * Band
-             * @enum {string}
-             */
-            band: "critical" | "high" | "medium" | "low" | "informational";
-            /** Formula Version */
-            formula_version: number;
-            /** Factors */
-            factors: components["schemas"]["RiskFactor"][];
         };
         /** ScanDetail */
         ScanDetail: {
@@ -945,6 +997,8 @@ export interface components {
             warnings: string[];
             /** Technologies */
             technologies: components["schemas"]["TechnologyObservation"][] | null;
+            /** Patched */
+            patched: components["schemas"]["PatchedOut"][];
         };
         /** ScanOut */
         ScanOut: {
@@ -990,14 +1044,15 @@ export interface components {
             findings: number;
             /** Ruled Out */
             ruled_out: number;
+            /**
+             * Patched
+             * @default 0
+             */
+            patched?: number;
             /** Known Exploited */
             known_exploited: number;
-            /** Cvss */
-            cvss: {
-                [key: string]: number;
-            };
-            /** Bands */
-            bands: {
+            /** Levels */
+            levels: {
                 [key: string]: number;
             };
             /** Not Checked */
@@ -1232,7 +1287,7 @@ export interface components {
         };
         /**
          * UncomparedCves
-         * @description CVEs whose NVD version could not be ordered against the observed one.
+         * @description CVEs whose NVD version could not be ordered against the observed one, or that have none.
          */
         UncomparedCves: {
             /** Technology */
@@ -1251,12 +1306,6 @@ export interface components {
             technology: string;
             /** Version */
             version: string;
-            /** Findings */
-            findings: number;
-            /** Known Exploited */
-            known_exploited: number;
-            /** Highest Cvss */
-            highest_cvss?: number | null;
             /**
              * Options
              * @description The best in the same release line, then the best of all.
@@ -1273,12 +1322,12 @@ export interface components {
             version: string;
             /**
              * Fixes
-             * @description Findings of this technology that do not affect it.
+             * @description Findings of this technology it is not in.
              */
-            fixes: number;
+            fixes: string[];
             /**
              * Known Cves Left
-             * @description All known CVEs that list it as affected.
+             * @description Known CVEs that list it as affected, except those CAVIE left out.
              */
             known_cves_left: number;
         };
@@ -1332,7 +1381,7 @@ export interface components {
         };
         /**
          * VulnerabilityFinding
-         * @description One scored candidate CVE on one asset (contract v1).
+         * @description One scored candidate CVE on one asset (contract v2).
          */
         VulnerabilityFinding: {
             /**
@@ -1343,10 +1392,10 @@ export interface components {
             contract?: "VulnerabilityFinding";
             /**
              * Contract Version
-             * @default 1.0
+             * @default 2.0
              * @constant
              */
-            contract_version?: "1.0";
+            contract_version?: "2.0";
             /**
              * Finding Id
              * Format: uuid
@@ -1389,9 +1438,11 @@ export interface components {
             /** Version */
             version: string;
             applicability: components["schemas"]["ApplicabilityState"];
-            /** @description None when NVD has not scored the CVE yet. */
+            /** @description In the newest CVSS version. None when nobody has scored the CVE. */
             cvss?: components["schemas"]["CvssScore"] | null;
-            risk: components["schemas"]["RiskScore"];
+            /** @description The score in an older CVSS version, if that gives another level. */
+            older_cvss?: components["schemas"]["CvssScore"] | null;
+            priority: components["schemas"]["Priority"];
             /**
              * Remediation
              * @default []
@@ -1679,6 +1730,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ScanDetail"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_cves_api_scans__scan_id__patched_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkCves"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

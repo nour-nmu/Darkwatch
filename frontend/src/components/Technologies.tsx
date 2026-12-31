@@ -46,7 +46,7 @@ export function TechnologyTable({
                   <div className="muted">{t.category}</div>
                 </td>
                 <td>
-                  <span className="version">{t.version_range ?? t.version ?? "Not visible"}</span>
+                  <span className="version">{t.version_range ?? t.version ?? "Version hidden, we could not check it"}</span>
                   {stating && t.cpe.product && (stated || !t.cpe.ready) && (
                     <StateVersion technology={t} stating={stating} stated={stated ?? false} />
                   )}
@@ -93,7 +93,7 @@ function StateVersion({
       <div className="muted">
         {stated && `You entered ${entered}. `}
         <button className="link" onClick={() => setOpen(true)}>
-          {stated ? "Change" : "I know the version"}
+          {stated ? "Change" : "Type the version"}
         </button>
         {stated && " "}
         {stated && (

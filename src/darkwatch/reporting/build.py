@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from darkwatch.contracts import AssessmentReport, ReportItem, ReportScan
 from darkwatch.contracts.report import CheckedTechnology, SourceReportedLead, UncomparedCves
@@ -12,7 +13,7 @@ from darkwatch.kb.source import VulnKnowledgeSource
 from darkwatch.matching.matcher import MATCHER_VERSION
 from darkwatch.pipeline import PipelineResult
 from darkwatch.reporting.upgrades import upgrade_advice
-from darkwatch.scoring import FORMULA_VERSION
+from darkwatch.scoring import PRIORITY_RULES
 
 
 def _unmatched_leads(result: PipelineResult) -> tuple[SourceReportedLead, ...]:
@@ -33,6 +34,20 @@ def _unmatched_leads(result: PipelineResult) -> tuple[SourceReportedLead, ...]:
     return tuple(
         SourceReportedLead(technology=technology, version=version, source=source, ids=tuple(ids))
         for (technology, version, source), ids in grouped.items()
+    )
+
+
+def _uncompared(
+    result: PipelineResult, cves: Mapping[UUID, Sequence[str]]
+) -> tuple[UncomparedCves, ...]:
+    return tuple(
+        UncomparedCves(
+            technology=o.technology,
+            version=o.version_range or o.version or "",
+            cve_ids=tuple(cves[o.observation_id]),
+        )
+        for o in result.ingest.observations
+        if cves.get(o.observation_id)
     )
 
 
@@ -63,15 +78,26 @@ def build_report(
                 technology=observation.technology,
                 version=observation.version_range or observation.version or "",
                 description=record.description if record else "",
+                published=record.published.date() if record else None,
                 kev_added=record.cisa_exploit_add if record else None,
                 candidate=candidate,
                 evaluation=e,
                 finding=findings.get(e.evaluation_id),
             )
         )
+    places = {f.finding_id: place for place, f in enumerate(result.findings)}
     items.sort(
-        key=lambda i: (-(i.finding.risk.score if i.finding else -1.0), i.evaluation.cve_id),
+        key=lambda i: (
+            places[i.finding.finding_id] if i.finding else len(places),
+            i.evaluation.cve_id,
+        )
     )
+    old = result.assessment.old_without_version
+    undecided = {
+        id_: [c for c in r.undecidable_cves if c not in old.get(id_, ())]
+        for r in result.match.results
+        for id_ in [r.observation.observation_id]
+    }
     return AssessmentReport(
         report_id=uuid4(),
         organization_id=scan.organization_id,
@@ -88,13 +114,11 @@ def build_report(
             technologies_seen=len(vers.technologies),
             waf_detected=vers.waf_detected,
         ),
-        asset_criticality=result.asset.criticality,
-        internet_facing=result.asset.internet_facing,
         kb_snapshot_id=kb.snapshot_id,
         kb_as_of=kb.as_of,
         matcher_version=MATCHER_VERSION,
         engine_version=result.assessment.engine_version,
-        formula_version=FORMULA_VERSION,
+        priority_rules_version=PRIORITY_RULES,
         items=tuple(items),
         upgrades=upgrade_advice(result, kb),
         abstentions=tuple(result.assessment.abstentions),
@@ -105,16 +129,9 @@ def build_report(
             if (o := r.observation).observation_id not in not_checked
             and not o.version_range  # compared, but not for a part of the range
             and not r.candidates
-            and not r.undecidable_cves
+            and not undecided[o.observation_id]
         ),
         unmatched_leads=_unmatched_leads(result),
-        not_compared=tuple(
-            UncomparedCves(
-                technology=r.observation.technology,
-                version=r.observation.version_range or r.observation.version or "",
-                cve_ids=tuple(r.undecidable_cves),
-            )
-            for r in result.match.results
-            if r.undecidable_cves
-        ),
+        not_compared=_uncompared(result, undecided),
+        old_without_version=_uncompared(result, old),
     )

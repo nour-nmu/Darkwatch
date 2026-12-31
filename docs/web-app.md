@@ -1,7 +1,7 @@
 # The website
 
 Add a website, press **Scan now**, and watch the whole workflow: permission, technologies,
-CVE data, version matching, CAVIE applicability, score and report.
+CVE data, version matching, CAVIE applicability, priority and report.
 
 ## Start it on Windows
 
@@ -35,11 +35,11 @@ and run `docker compose up -d --build --wait`.
 They are part of the Docker setup, have no published port and no internet access, and need
 no proof of ownership. Their versions are known, so a scan can be checked:
 
-| Address | Software | Matched / ruled out / findings on 2026-12-25 |
+| Address | Software | CVEs matched by version on 2026-12-25 |
 | --- | --- | --- |
-| `shop.lab.local` | nginx 1.18.0, jQuery 3.4.1, Bootstrap 3.3.7, jQuery UI 1.12.1 | 39 / 0 / 39 |
-| `apache.lab.local` | Apache 2.4.49 | 87 / 6 / 81 |
-| `php.lab.local` | Apache 2.4.38, PHP 7.4.3 | 141 / 7 / 134 |
+| `shop.lab.local` | nginx 1.18.0, jQuery 3.4.1, Bootstrap 3.3.7, jQuery UI 1.12.1 | 39 |
+| `apache.lab.local` | Apache 2.4.49 | 87 |
+| `php.lab.local` | Apache 2.4.38, PHP 7.4.3 | 141 |
 
 The numbers change when NVD publishes new CVEs. They are counts, not a measure of accuracy.
 
@@ -59,10 +59,17 @@ press **Add website**. The scan sends real traffic to it.
 
 ## Read the results
 
-- **What to fix first** lists, for each technology with findings, the update that removes the
-  most of them. Every version it names comes from the CVE records, and is checked against all
+- **What to do first** starts the page. It lists the 5 most urgent updates and what each one
+  fixes. Every version it names comes from the CVE records, and is checked against all
   CVEs of the product, because an update can be affected by other ones.
-- **I know the version:** some software shows its version to nobody. Next to such a technology
+- **Findings** has every CVE that may apply, most important first: the ones attackers are known
+  to use, then by level. The level is the CVSS level (`docs/scoring.md`).
+- **Already patched:** press it next to a finding, or **We already did this** next to an update.
+  The CVE moves to its own list for this website, is no longer counted, and later scans do not
+  list it again. If a later scan still finds it, there is only a small note, which **Don't show
+  this again** removes. **Move back** undoes it.
+- **Left out** has the CVEs that were ruled out or are very unlikely here, with the reason.
+- **Type the version:** some software shows its version to nobody. Next to such a technology
   you can enter the version, or add software that the scan cannot see, such as MySQL. Dark
   Watch checks it at once without contacting the website. It counts as the owner's word: it is
   marked as such, has medium confidence, and never replaces an exact version that was seen.
@@ -142,8 +149,9 @@ running app.
   on a product that is not in our lists. How often a CVE applies has not been measured.
 - Everything is judged from outside, by version. A finding is not a proven vulnerability, and
   CAVIE's accuracy has not been measured.
-- **Our priority** is provisional: its formula is under review. Server criticality and
-  internet exposure are defaults (2 of 3, yes), not something the scan found.
+- Dark Watch cannot check from outside that something was patched when the version number stays
+  the same. It takes the word of the person who marks it, and, without a login, does not record
+  who that was.
 - `testssl.sh`, `Wappy`, `nmap` and the CMS scanners are not part of the scanner image.
 - Removing the Docker volume removes all results. There are no backups.
 

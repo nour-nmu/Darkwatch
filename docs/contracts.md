@@ -5,7 +5,7 @@ contracts. They are defined once in `src/darkwatch/contracts/` (Pydantic v2)
 and exported as JSON Schema to `schemas/` for the web team and other modules.
 
 ```
-Vers report ──ingest──▶ TechnologyObservation ──┬─(cpe.ready)──▶ CandidateMatch ──CAVIE──▶ ApplicabilityEvaluation ──score──▶ VulnerabilityFinding
+Vers report ──ingest──▶ TechnologyObservation ──┬─(cpe.ready)──▶ CandidateMatch ──CAVIE──▶ ApplicabilityEvaluation ──priority──▶ VulnerabilityFinding
                                                 └─(not ready)──▶ CoverageEntry
 ```
 
@@ -79,8 +79,8 @@ correct negatives. Unidentified products stay on the coverage list only.
 
 ## VulnerabilityFinding
 
-A candidate plus its CAVIE state, the NVD CVSS score (if NVD has one), a risk
-score with its factor breakdown and formula version, and remediation taken
+A candidate plus its CAVIE state, the CVSS score (if it has one), its
+level with the reason for it (`docs/scoring.md`), and remediation taken
 only from NVD: a reference URL tagged Patch or Vendor Advisory, or an upgrade
 past an NVD `versionEndExcluding` bound.
 
@@ -104,12 +104,10 @@ by changing one validator and its test.
 | 10 | An abstention is always Unknown, names missing evidence and needs an identified product | `TechnologyAbstention` | Team decision (D2) |
 | 11 | CPE-ready implies the CPE carries the observed version unchanged | `TechnologyObservation` | Project rule |
 | 12 | Upgrade advice only from an NVD `versionEndExcluding` bound | `Remediation` | Project rule (no invented fixed versions) |
-| 13 | Every risk score carries factors and a formula version | `RiskScore` | Proposal (from the risk scoring design) |
-| 14 | A report item's candidate, evaluation and finding must belong together; ruled-out CVEs have no finding | `ReportItem` | Proposal |
+| 13 | Every level carries its reason and the version of the rules | `Priority` | Team decision (Nour, 2026-12-31) |
+| 14 | A report item's candidate, evaluation and finding must belong together; exactly the ruled-out and set-aside CVEs have no finding | `ReportItem` | Proposal |
 
 ## Open decisions these contracts do not settle
 
 - **NVD access:** local synced knowledge base (recommended) or live API. The
   contracts only record `kb_snapshot_id`; either source can fill it.
-- **Risk formula and bands:** implemented in Phase 5 (`docs/scoring.md`), still a
-  proposal for the team to review.

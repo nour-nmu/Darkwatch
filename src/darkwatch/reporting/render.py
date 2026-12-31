@@ -17,14 +17,19 @@ from jinja2 import Environment, PackageLoader, StrictUndefined
 
 from darkwatch.contracts import ApplicabilityState, AssessmentReport, ReportItem
 from darkwatch.contracts.common import cpe23_components, cpe23_unescape
-from darkwatch.contracts.finding import RiskBand
+from darkwatch.contracts.finding import Level
+from darkwatch.contracts.report import UpgradeAdvice
 
 DETAILED_FINDINGS = 10
-BANDS: tuple[RiskBand, ...] = get_args(RiskBand)
+FIRST_STEPS = 5
+LEVELS: tuple[Level, ...] = get_args(Level)
+LEVEL_LABELS: dict[Level, str] = {x: x.capitalize() for x in LEVELS} | {
+    "not scored": "Not rated yet"
+}
 
 NO_NVD_NAME = "NVD has no CVE under a product name that we know for it."
 COVERAGE_REASONS = {
-    "no_version": "No version was visible, and CVEs depend on the version.",
+    "no_version": "Version hidden, so we could not check it. CVEs depend on the version.",
     "major_only": "Only the major version was visible, which is not enough to compare CVEs.",
     "range_not_exact": "Only a version range was visible. CVEs that affect every version in it "
     "are listed, but not those that affect only a part of it.",
@@ -47,27 +52,51 @@ class PdfUnavailableError(RuntimeError):
 class TechnologyRow:
     technology: str
     version: str
-    baseline: int
-    excluded: int
-    known_exploited: int
-    top: ReportItem | None
+    matched: int
+    ruled_out: int
+    findings: list[ReportItem]  # most important first
 
 
 def _technology_rows(report: AssessmentReport) -> list[TechnologyRow]:
     groups: dict[tuple[str, str], list[ReportItem]] = {}
-    for item in report.items:  # already highest priority first
+    for item in report.items:  # already most important first
         groups.setdefault((item.technology, item.version), []).append(item)
     return [
         TechnologyRow(
             technology=technology,
             version=version,
-            baseline=len(items),
-            excluded=sum(i.finding is None for i in items),
-            known_exploited=sum(i.finding is not None and i.kev_added is not None for i in items),
-            top=next((i for i in items if i.finding), None),
+            matched=len(items),
+            ruled_out=sum(i.ruled_out for i in items),
+            findings=[i for i in items if i.open],
         )
         for (technology, version), items in groups.items()
     ]
+
+
+@dataclass(frozen=True)
+class Step:
+    """One thing to do, and what it is good for."""
+
+    advice: UpgradeAdvice
+    findings: list[ReportItem]
+
+    def fixed_by(self, cve_ids: Collection[str]) -> list[ReportItem]:
+        return [i for i in self.findings if i.evaluation.cve_id in cve_ids]
+
+
+def _steps(report: AssessmentReport) -> list[Step]:
+    of = {(row.technology, row.version): row.findings for row in _technology_rows(report)}
+    return [Step(u, of[u.technology, u.version]) for u in report.upgrades]
+
+
+def _counts(items: Collection[ReportItem]) -> str:
+    """For example "4 critical, 11 high", with the known-exploited ones first."""
+    levels = Counter(i.finding.priority.level for i in items if i.finding)
+    exploited = sum(i.kev_added is not None for i in items)
+    parts = [f"{exploited} known to be exploited"] if exploited else []
+    return ", ".join(
+        parts + [f"{levels[x]} {LEVEL_LABELS[x].lower()}" for x in LEVELS if levels[x]]
+    )
 
 
 def affected_range(item: ReportItem) -> str:
@@ -90,17 +119,21 @@ def affected_range(item: ReportItem) -> str:
 
 
 def _view(report: AssessmentReport, detail: Collection[str]) -> dict[str, Any]:
-    findings = [i for i in report.items if i.finding]
+    findings = report.findings
     top, rest = findings[:DETAILED_FINDINGS], findings[DETAILED_FINDINGS:]
     return {
         "report": report,
         "findings": findings,
+        "steps": _steps(report),
+        "first_steps": FIRST_STEPS,
         "top_count": len(top),
         "detailed": top + [i for i in rest if i.evaluation.cve_id in detail],
-        "excluded": [i for i in report.items if not i.finding],
-        "bands": Counter(i.finding.risk.band for i in findings if i.finding),
-        "band_order": BANDS,
-        "states": Counter(i.evaluation.state for i in report.items),
+        "ruled_out": [i for i in report.items if i.ruled_out],
+        "set_aside": [i for i in report.items if i.evaluation.set_aside],
+        "patched": [i for i in report.items if i.finding and i.patched_at],
+        "levels": Counter(i.finding.priority.level for i in findings if i.finding),
+        "level_labels": LEVEL_LABELS,
+        "states": Counter(i.evaluation.state for i in report.items if i.open or i.ruled_out),
         "state_order": tuple(ApplicabilityState),
         "known_exploited": sum(i.kev_added is not None for i in findings),
         "technologies": _technology_rows(report),
@@ -121,7 +154,7 @@ def _when(value: datetime) -> str:
 def render_html(report: AssessmentReport, detail: Collection[str] = ()) -> str:
     """The report as one self-contained page.
 
-    The highest findings are explained in full; `detail` adds more CVE IDs.
+    The most important findings are explained in full; `detail` adds more CVE IDs.
     """
     env = Environment(
         loader=PackageLoader("darkwatch.reporting"),
@@ -130,7 +163,7 @@ def render_html(report: AssessmentReport, detail: Collection[str] = ()) -> str:
         trim_blocks=True,
         lstrip_blocks=True,
     )
-    env.filters |= {"day": _day, "when": _when}
+    env.filters |= {"day": _day, "when": _when, "counts": _counts}
     return env.get_template("report.html.j2").render(_view(report, detail))
 
 

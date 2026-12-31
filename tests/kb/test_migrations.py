@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from uuid import uuid4
 
 from alembic import command
 from alembic.autogenerate import compare_metadata
@@ -65,6 +67,36 @@ def test_a_database_of_the_test_version_can_be_upgraded(
         assert compare_metadata(MigrationContext.configure(conn), Base.metadata) == []
     with sessions() as s:
         assert s.scalars(select(KbSyncRun)).one().scope["products"] == manifest.products
+
+
+def test_old_scan_summaries_get_the_new_level_counts(
+    sessions: sessionmaker[Session], engine: Engine
+) -> None:
+    config = alembic_config(engine.url.render_as_string(hide_password=False))
+    command.downgrade(config, "0005")
+    old = {"findings": 3, "cvss": {"critical": 1, "medium": 2}, "bands": {"low": 3}}
+    ids = {"o": uuid4(), "w": uuid4(), "s": uuid4(), "now": NOW, "old": json.dumps(old)}
+    with engine.begin() as conn:
+        for statement in (
+            "TRUNCATE organization CASCADE",
+            "INSERT INTO organization (id, name) VALUES (:o, 'x')",
+            "INSERT INTO website (id, organization_id, url, host, kind, created_at, authorized_at, "
+            "verify_token, known_versions) "
+            "VALUES (:w, :o, 'http://x', 'x', 'lab', :now, :now, 't', '{}')",
+            "INSERT INTO scan (id, organization_id, website_id, status, queued_at, log, warnings, "
+            "scanner_warnings, summary) "
+            "VALUES (:s, :o, :w, 'done', :now, '[]', '[]', '[]', cast(:old AS jsonb))",
+        ):
+            conn.execute(text(statement), ids)
+    summary = text("SELECT summary FROM scan")
+    command.upgrade(config, "head")
+    with engine.connect() as conn:
+        assert conn.scalar(summary) == {"findings": 3, "levels": old["cvss"]}
+    command.downgrade(config, "0005")
+    with engine.begin() as conn:
+        assert conn.scalar(summary) == {"findings": 3, "cvss": old["cvss"], "bands": {}}
+        conn.execute(text("TRUNCATE organization CASCADE"))
+    command.upgrade(config, "head")
 
 
 def test_repeated_links_and_scores_are_removed(

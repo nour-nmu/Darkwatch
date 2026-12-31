@@ -141,8 +141,7 @@ def test_a_scan_produces_a_report(sessions: sessionmaker[Session]) -> None:
     assert scan.summary is not None
     assert scan.summary["matched"] == len(report.items)
     assert scan.summary["checked"] == 1
-    assert sum(scan.summary["bands"].values()) == scan.summary["findings"]
-    assert sum(scan.summary["cvss"].values()) == scan.summary["findings"]
+    assert sum(scan.summary["levels"].values()) == scan.summary["findings"]
     assert "WhatWeb" in [e["text"] for e in scan.log]
     assert {t["technology"] for t in scan.technologies or []} == {"Apache", "Bootstrap"}
 

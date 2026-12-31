@@ -78,11 +78,6 @@ def add_common_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--database-url")
 
 
-def add_asset_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--criticality", type=int, choices=(1, 2, 3), default=2)
-    parser.add_argument("--internal", action="store_true", help="asset is not internet-facing")
-
-
 def _summary(run: MatchRun, coverage_count: int) -> str:
     mode = "with product aliases" if run.use_aliases else "WITHOUT aliases (naive)"
     lines = [f"Baseline matcher, {mode}, knowledge base {run.kb_snapshot_id}", ""]

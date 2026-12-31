@@ -1,64 +1,63 @@
-# Risk score and findings (Phase 5)
+# Priority and findings
 
 ```
-ApplicabilityEvaluation + NVD record + asset context
-        ──formula v2──▶ RiskScore (0–100, band, factor breakdown)
-        ──+ CVSS + NVD remediation──▶ VulnerabilityFinding
+ApplicabilityEvaluation + NVD record
+        ──CVSS──▶ level        how serious the CVE is
+        ──KEV, level, state──▶ order   what to look at first
+        ──+ NVD remediation──▶ VulnerabilityFinding
 ```
 
-Source: the risk scoring design, section 6.3. **Status: proposal.** Weights,
-applicability multipliers and bands are a starting point. The evaluation must
-tune and justify them against labelled cases. Any change bumps
-`FORMULA_VERSION` so old scores stay explainable.
+**Decided by Nour on 2026-12-31** (`scoring/priority.py`, rules v3). It replaces our own score
+of 0 to 100.
 
-## Formula v2 (`scoring/risk.py`)
+## Why there is no score of our own any more
 
-    Priority = 100 × A × (0.55 S + 0.25 T + 0.10 C + 0.10 X)
+Formulas v1 and v2 multiplied CVSS, KEV, server importance and exposure with weights that were
+a proposal and were never tested. On the recorded Apache 2.4.49 scan, all 21 CVEs that CVSS
+rates 9.0 or higher came out as Medium or Low. Two of the inputs, the importance of the server
+and whether it is on the internet, were default values and not something the scan had found.
 
-| Factor | Definition | Range |
+Now each question has its own answer, and none of them hides another:
+
+| Question | Answer | From |
 | --- | --- | --- |
-| S, severity | NVD CVSS base score ÷ 10 | 0–1 |
-| T, threat | 1 if the CVE is in CISA KEV, else 0 | 0 or 1 |
-| C, criticality | (asset criticality − 1) ÷ 2; criticality 1–3, default 2 | 0, 0.5, 1 |
-| X, exposure | 1 if internet-facing (default), else 0.5 | 0.5 or 1 |
-| A, applicability | Strong 1.0, Likely 0.85, Potentially 0.6, Unknown 0.6, Not applicable 0 | 0–1 |
+| How serious is it? | Level: Critical, High, Medium, Low | CVSS |
+| Does it apply here? | One of the five applicability states | CAVIE |
+| Do attackers use it? | Known to be exploited, with the date | CISA KEV, through NVD |
 
-Bands: Critical ≥ 80, High 60–79.9, Medium 40–59.9, Low 20–39.9,
-Informational < 20.
+## Level
 
-Each finding carries every factor with its value, weight, note and
-**contribution in points**, so the report can explain the score.
-Contributions add up to the score, give or take rounding.
+The level is the rating that the CVSS standard gives the base score. **It is never raised or
+lowered**, also not when CAVIE is only at "Potentially applicable".
 
-Why A multiplies: a CVE that does not apply must not rank at all, whatever its
-CVSS. The CVSS rating is always reported on its own and is never replaced by
-the priority score.
+- **Which score:** the newest CVSS version the CVE has: 4.0, then 3.1, 3.0, 2.0. Within one
+  version NVD's own score (Primary) goes first, then the highest one.
+- **Each version on its own scale.** CVSS 2.0 has no Critical: 7.0 to 10 is High.
+- If an older version gives another level, the finding shows that score too.
+- **No score yet:** the level is "Not rated yet".
 
-### Data sources and choices
+The newest version is not always the highest. In the knowledge base of 2026-12-23 (3,015 CVEs),
+14 CVEs of PHP and Joomla are Critical in CVSS 3.1 and lower in the CVSS 4.0 score of their own
+vendor, for example CVE-2026-48899: 9.8 and 5.3. Another 14 go from High to Critical.
+**To review with the team.**
 
-- **CVSS**: the NVD record's Primary score first, then by version
-  (3.1, 4.0, 3.0). CVSS 2.0 is used only when no newer score exists, even if the
-  2.0 score is the Primary one. It is used as published; it is not recomputed.
-  *Changed in formula v2 (2026-12-24)*; weights and bands are the same as in v1.
-  On the MVP knowledge base v1 used an old 2.0 score for 15 CVEs that also had a
-  newer one, including CVE-2012-1823 (in KEV): 7.5 instead of 9.8.
-- **KEV**: taken from the CISA fields that NVD includes in each CVE record
-  (`cisaExploitAdd`), so no extra feed or network access is needed. KEV
-  freshness follows the NVD sync.
-- **EPSS**: not adopted yet (needs a new approved source), so T is 0 when a
-  CVE is not in KEV.
-- **Unscored CVEs** (NVD has not analysed them yet): S uses a neutral 0.5, and
-  the factor note says so. *Judgement call:* the other option is S = 0, which
-  would hide new CVEs.
-- **Asset context**: criticality and exposure are tenant settings. Until
-  tenants exist, the CLI uses `--criticality` (default 2) and `--internal`.
+## Order
+
+1. CVEs that are known to be exploited (CISA KEV)
+2. the level. A CVE without a score comes right after High if it was published in the last
+   365 days, otherwise after Medium
+3. the applicability state: strong, likely, potentially
+4. the CVSS score
+
+The age is counted from the date of the CVE data, so the same data gives the same order.
+
+**Not used:** EPSS, the exploitation forecast of FIRST, would need a new approved source. The
+importance of a server can help to choose between servers when there is a page to set it.
 
 ## Findings (`scoring/findings.py`)
 
-- One finding per evaluation, except **Not applicable**, which gets no
-  finding. Those stay in the assessment output with their contradictory
-  evidence, so the report can show why they were excluded.
-- Sorted by priority, highest first.
+- One finding per evaluation, except **Not applicable** and those CAVIE **set aside**
+  (`docs/cavie.md`). Both stay in the output with the reason, and the report shows them.
 - **Remediation comes only from NVD**:
   - an upgrade step only when the matched criterion has a
     `versionEndExcluding` bound, worded as "NVD lists versions before X as
@@ -68,35 +67,23 @@ the priority score.
   - Nothing is derived or guessed. With no bound and no tagged reference, the
     finding has no remediation steps.
 
-## Results on the real knowledge base
+## Results
 
-`darkwatch-assess tests/fixtures/vers/sample-output.json`, KB
-`nvd-0e65f786157585f9`, default asset (criticality 2, internet-facing):
-324 findings (330 candidates minus 6 Not applicable).
+Made with `cavie-1.6`. The first two are the recorded real scans in `demo/scans`. The sample is
+`tests/fixtures/vers/sample-output.json` with the KB `nvd-0e65f786157585f9`.
 
-| Band | Findings |
-| --- | --- |
-| Critical | 0 |
-| High | 4 |
-| Medium | 160 |
-| Low | 160 |
-| Informational | 0 |
+| Scan | Findings | Critical | High | Medium | Low |
+| --- | --- | --- | --- | --- | --- |
+| Apache 2.4.49 | 81 | 21 | 42 | 17 | 1 |
+| nginx 1.18.0 | 27 | 8 | 13 | 6 | 0 |
+| Sample (6 technologies) | 295 | 47 | 120 | 124 | 4 |
 
-(Computed with `cavie-1.5` and formula v2. `cavie-1.4` gives the same numbers, earlier rule sets do not.)
-
-**To review during tuning.** Apache CVE-2021-41773 (CVSS 9.8, in KEV) scores
-56.3, *Medium*, because its applicability is only "Potentially" (× 0.6). That
-follows the formula, but a known-exploited CVE on an exactly matching version
-may deserve a higher band. Since `cavie-1.4`, four Apache CVEs with the same CVSS
-that are *not* known to be exploited rank above it (58.6), because they are
-"Likely". Options are a higher "Potentially" multiplier or a
-minimum band for KEV entries. CVSS and KEV are always shown next to the score.
+On Apache 2.4.49 the first four are the known-exploited ones, with CVE-2021-41773 on top. With
+the old formula it was fifth, as Medium.
 
 ## Usage
 
 ```bash
-darkwatch-assess report.json --host example.com                      # summary + top findings
-darkwatch-assess report.json --host example.com --criticality 3      # high-criticality asset
-darkwatch-assess report.json --host example.com --internal           # not internet-facing
-darkwatch-assess report.json --host example.com --json               # includes "findings"
+darkwatch-assess report.json --host example.com           # summary + most important findings
+darkwatch-assess report.json --host example.com --json    # includes "findings"
 ```

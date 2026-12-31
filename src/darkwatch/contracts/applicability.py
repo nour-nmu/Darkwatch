@@ -107,6 +107,10 @@ class ApplicabilityEvaluation(Contract):
         min_length=1, description="CAVIE rules that produced this verdict."
     )
     rationale: NonEmptyStr = Field(description="Short explanation shown in the report.")
+    set_aside: NonEmptyStr | None = Field(
+        default=None,
+        description="Why the CVE is left out of the findings although nothing contradicts it.",
+    )
 
     engine_version: NonEmptyStr
     kb_snapshot_id: NonEmptyStr
@@ -146,6 +150,8 @@ class ApplicabilityEvaluation(Contract):
                 raise ValueError("'Not applicable' needs contradictory evidence")
         elif self.state is s.UNKNOWN and missing == 0:
             raise ValueError("'Unknown' must name the missing evidence")
+        if self.set_aside and self.state is not s.POTENTIALLY_APPLICABLE:
+            raise ValueError("only a 'Potentially applicable' CVE can be set aside")
         return self
 
 

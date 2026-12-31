@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from darkwatch.contracts import TechnologyObservation
 from darkwatch.platform.models import Scan, Website
-from darkwatch.platform.service import Changes, is_ready
+from darkwatch.platform.service import Changes, Mark, Patched, is_ready
 from darkwatch.scanner.ownership import DNS_LABEL, FILE_PATH
 
 ScanStatus = Literal["queued", "running", "done", "failed"]
@@ -24,6 +24,23 @@ class NewWebsite(BaseModel):
 class KnownVersion(BaseModel):
     technology: str
     version: str | None  # None forgets it
+
+
+class MarkCves(BaseModel):
+    technology: str
+    cve_ids: list[str]
+    mark: Mark
+
+
+class PatchedOut(BaseModel):
+    technology: str
+    cve_id: str
+    marked_at: datetime
+    seen_again: bool
+
+    @classmethod
+    def of(cls, patched: Patched) -> Self:
+        return cls.model_validate(patched, from_attributes=True)
 
 
 class VersionChange(BaseModel):
@@ -62,7 +79,7 @@ class Meta(BaseModel):
 
     stages: list[Choice]
     states: list[Choice]
-    bands: list[str]
+    levels: list[Choice]  # most serious first
     coverage_reasons: dict[str, str]
     lab_targets: list[Choice]
     technologies: list[str]  # the ones the owner can state a version for
@@ -81,9 +98,9 @@ class ScanSummary(BaseModel):
     matched: int
     findings: int
     ruled_out: int
+    patched: int = 0
     known_exploited: int
-    cvss: dict[str, int]  # by NVD's severity word; "not scored" without one
-    bands: dict[str, int]
+    levels: dict[str, int]  # of the CVSS scores, see Meta.levels
     not_checked: int
 
 
@@ -115,6 +132,7 @@ class ScanDetail(ScanOut):
     log: list[LogEntry]
     warnings: list[str]
     technologies: list[TechnologyObservation] | None
+    patched: list[PatchedOut]
 
 
 class Verification(BaseModel):

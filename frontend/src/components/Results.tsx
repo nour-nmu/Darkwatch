@@ -1,22 +1,37 @@
 import { useCallback, useState } from "react";
 import { api, type Meta, type Report, type ScanDetail, type ScanSummary, type Technology } from "../api/client";
-import { count } from "../format";
+import { count, countLevels } from "../format";
 import { useLoaded } from "../hooks";
 import { Findings } from "./Findings";
 import { ChangesNote, FixFirst } from "./FixFirst";
+import { type Marking, PatchedList } from "./Patched";
 import { type Stating, TechnologyTable, VersionForm } from "./Technologies";
-import { Empty, Figure, Panel, Problem, SeverityRing } from "./ui";
+import { Empty, Figure, LevelRing, Panel, Problem } from "./ui";
 
-export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
+export function Results({
+  scan,
+  meta,
+  onChange,
+}: {
+  scan: ScanDetail;
+  meta: Meta;
+  /** Something was marked: the numbers of the scan are different now. */
+  onChange: () => void;
+}) {
   const load = useCallback(() => api.report(scan.id), [scan.id]);
-  const { data: report, error } = useLoaded(load, (data) => (data ? null : 3000));
+  const { data: report, error, reload } = useLoaded(load, (data) => (data ? null : 3000));
   const loadChanges = useCallback(() => api.changes(scan.id), [scan.id]);
   const { data: changes } = useLoaded(loadChanges);
   const [chosenTab, setTab] = useState<string>();
   if (!report) return <Problem>{error}</Problem>;
 
-  const findings = report.items.filter((i) => i.finding);
-  const ruledOut = report.items.filter((i) => !i.finding);
+  const findings = report.items.filter((i) => i.finding && !i.patched_at);
+  const ruledOut = report.items.filter((i) => i.evaluation.state === "not_applicable");
+  const setAside = report.items.filter((i) => i.evaluation.set_aside);
+  const oldCves = (report.old_without_version ?? []).flatMap((u) =>
+    u.cve_ids.map((cve) => ({ cve, technology: `${u.technology} ${u.version}` })),
+  );
+  const upgrades = report.upgrades ?? [];
   const technologies = scan.technologies ?? [];
   const unchecked =
     report.coverage.length +
@@ -24,7 +39,7 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
     (report.unmatched_leads ?? []).length;
   // Zeros would look like good news when no version could be read at all.
   const nothingChecked =
-    findings.length === 0 &&
+    findings.length + scan.patched.length === 0 &&
     (scan.summary?.checked ??
       report.items.length + (report.checked_without_match ?? []).length) === 0;
   const stating: Stating = {
@@ -32,18 +47,26 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
     known: scan.known_versions,
     technologies: meta.technologies,
   };
+  const marking: Marking = {
+    scanId: scan.id,
+    onDone: () => {
+      reload();
+      onChange();
+    },
+  };
   const elsewhere = redirectedTo(scan.warnings);
   const tab = chosenTab ?? (nothingChecked ? "technologies" : "findings");
   const tabs = [
     ["findings", "Findings", findings.length],
     ["technologies", "Technologies", technologies.length],
-    ["ruled-out", "Ruled out", ruledOut.length],
+    ["patched", "Already patched", scan.patched.length],
+    ["left-out", "Left out", ruledOut.length + setAside.length + oldCves.length],
     ["unchecked", "Not checked", unchecked],
   ] as const;
 
   return (
     <>
-      {nothingChecked ? (
+      {nothingChecked && (
         <section className="notice panel">
           <h2>No CVE could be checked</h2>
           <p>
@@ -56,8 +79,6 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
             Dark Watch checks its CVEs.
           </p>
         </section>
-      ) : (
-        scan.summary && <Figures summary={scan.summary} />
       )}
       {report.scan.waf_detected && (
         <p className="notice panel">
@@ -75,12 +96,13 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
           </p>
         </section>
       )}
-      {changes && <ChangesNote changes={changes} />}
-      {!nothingChecked && scan.summary && (
+      {!nothingChecked && (
         <div className="split">
-          {(report.upgrades ?? []).length > 0 && <FixFirst upgrades={report.upgrades ?? []} />}
-          <Panel title="CVSS severity of the findings">
-            <SeverityRing counts={scan.summary.cvss} />
+          {upgrades.length > 0 && (
+            <FixFirst upgrades={upgrades} findings={findings} marking={marking} />
+          )}
+          <Panel title="Level of the findings (CVSS)">
+            <LevelRing counts={countLevels(findings)} />
             <p className="muted">
               Assessed from the outside, by version. A finding is not proof that the website is
               vulnerable, and how often our assessment is right has not been measured yet.
@@ -88,6 +110,8 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
           </Panel>
         </div>
       )}
+      {!nothingChecked && scan.summary && <Figures summary={scan.summary} />}
+      {changes && <ChangesNote changes={changes} />}
       {scan.warnings.length > 0 && (
         <details className="warnings">
           <summary>{count(scan.warnings.length, "note")} from the scan</summary>
@@ -107,14 +131,16 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
       </nav>
       {tab === "findings" &&
         (findings.length > 0 ? (
-          <Findings items={findings} meta={meta} fresh={new Set(changes?.new_cves)} />
+          <Findings items={findings} meta={meta} fresh={new Set(changes?.new_cves)} marking={marking} />
         ) : (
           <Empty title="No findings">
             {nothingChecked
               ? "No CVE could be checked, so this is not a clean result."
-              : ruledOut.length > 0
-                ? `Every CVE that matched by version was ruled out. Look at "Not checked" before you treat this as a clean result.`
-                : `No CVE in our data matched a version we could read. Look at "Not checked" before you treat this as a clean result.`}
+              : scan.patched.length > 0
+                ? "Everything that was found is marked as already patched."
+                : report.items.length > 0
+                  ? `Every CVE that matched by version was left out, see "Left out". Look at "Not checked" before you treat this as a clean result.`
+                  : `No CVE in our data matched a version we could read. Look at "Not checked" before you treat this as a clean result.`}
           </Empty>
         ))}
       {tab === "technologies" && (
@@ -139,45 +165,91 @@ export function Results({ scan, meta }: { scan: ScanDetail; meta: Meta }) {
           </Panel>
         </>
       )}
-      {tab === "ruled-out" &&
-        (ruledOut.length > 0 ? (
-          <div className="scroll panel">
-            <table>
-              <thead>
-                <tr>
-                  <th>CVE</th>
-                  <th>Technology</th>
-                  <th>Why it does not apply</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ruledOut.map((i) => (
-                  <tr key={i.evaluation.evaluation_id}>
-                    <td className="cve">{i.evaluation.cve_id}</td>
-                    <td>
-                      {i.technology} {i.version}
-                    </td>
-                    <td>
-                      {i.evaluation.evidence
-                        .filter((e) => e.role === "contradictory")
-                        .map((e) => e.summary)
-                        .join(" ")}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+      {tab === "patched" &&
+        (scan.patched.length > 0 ? (
+          <PatchedList patched={scan.patched} items={report.items} marking={marking} />
         ) : (
-          <Empty title="Nothing was ruled out">
-            {findings.length > 0
-              ? "For every CVE that matched by version, nothing seen from outside argues against it."
-              : "No CVE matched by version, so there was nothing to rule out."}
+          <Empty title="Nothing is marked as patched">
+            If a finding is already fixed, press "Already patched" next to it. It moves here, and
+            later scans of this website do not list it again.
           </Empty>
         ))}
+      {tab === "left-out" && (
+        <>
+          {ruledOut.length > 0 ? (
+            <LeftOut
+              title="Ruled out"
+              note="These CVEs match the version, but the evidence contradicts them."
+              rows={ruledOut.map((i) => [
+                i.evaluation.cve_id,
+                `${i.technology} ${i.version}`,
+                i.evaluation.evidence
+                  .filter((e) => e.role === "contradictory")
+                  .map((e) => e.summary)
+                  .join(" "),
+              ])}
+            />
+          ) : (
+            <Empty title="Nothing was ruled out">
+              {findings.length > 0
+                ? "For every CVE that matched by version, nothing seen from outside argues against it."
+                : "No CVE matched by version, so there was nothing to rule out."}
+            </Empty>
+          )}
+          {setAside.length + oldCves.length > 0 && (
+            <LeftOut
+              title="Very unlikely here"
+              note="Nothing contradicts these CVEs, but they are not worth a place in the list."
+              rows={[
+                ...setAside.map((i) => [
+                  i.evaluation.cve_id,
+                  `${i.technology} ${i.version}`,
+                  i.evaluation.set_aside ?? "",
+                ]),
+                ...oldCves.map(({ cve, technology }) => [
+                  cve,
+                  technology,
+                  "More than ten years old, and NVD names no version for it.",
+                ]),
+              ]}
+            />
+          )}
+        </>
+      )}
       {tab === "unchecked" && (
         <Unchecked report={report} meta={meta} foundNothing={technologies.length === 0} />
       )}
+    </>
+  );
+}
+
+function LeftOut({ title, note, rows }: { title: string; note: string; rows: string[][] }) {
+  return (
+    <>
+      <div>
+        <h2>{title}</h2>
+        <p className="muted">{note}</p>
+      </div>
+      <div className="scroll panel">
+        <table>
+          <thead>
+            <tr>
+              <th>CVE</th>
+              <th>Technology</th>
+              <th>Why</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([cve, technology, why]) => (
+              <tr key={`${technology} ${cve}`}>
+                <td className="cve">{cve}</td>
+                <td>{technology}</td>
+                <td>{why}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }
@@ -253,7 +325,7 @@ function Unchecked({
             <h2>Reported by scanners, not matched</h2>
             <p className="muted">
               A scanning tool named these ids, but they did not match our NVD data for a product we
-              check. They are leads to review, not findings, and have no score.
+              check. They are leads to review, not findings, and have no level.
             </p>
           </div>
           <div className="scroll panel">
@@ -320,7 +392,7 @@ function Figures({ summary }: { summary: ScanSummary }) {
 }
 
 const SHORT_REASONS: Record<string, string> = {
-  no_version: "Not checked: no version",
+  no_version: "Could not be checked",
   major_only: "Not checked: needs a full version",
   range_not_exact: "No CVE affects the whole range",
   no_cpe_mapping: "Not in NVD under a known name",
@@ -345,6 +417,6 @@ function checkResult(report: Report): (technology: Technology) => string {
     if (reason) return SHORT_REASONS[reason] ?? "Not checked";
     return undecided
       ? `${count(undecided.cve_ids.length, "CVE")} could not be compared`
-      : "No matching CVE";
+      : "Checked, no known CVEs";
   };
 }

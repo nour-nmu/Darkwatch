@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
 from darkwatch.platform.worker import Worker
@@ -70,6 +71,70 @@ def test_add_scan_and_read_the_report(client: TestClient, sessions: sessionmaker
 
     assert client.delete(f"/api/websites/{website_id}").status_code == 204
     assert client.get(f"/api/scans/{scan['id']}").status_code == 404
+
+
+def test_patched_cves_are_not_listed_again(
+    client: TestClient, sessions: sessionmaker[Session]
+) -> None:
+    website_id = _add(client)
+
+    def scan() -> str:
+        scan_id: str = client.post(f"/api/websites/{website_id}/scans").json()["id"]
+        Worker(sessions, fake_scanner({"report": vers_report(LAB)}), fake_nvd([])).run_next()
+        return scan_id
+
+    def mark(scan_id: str, how: str, *cves: str) -> int:
+        body = {"technology": "Bootstrap", "cve_ids": cves, "mark": how}
+        return client.put(f"/api/scans/{scan_id}/patched", json=body).status_code
+
+    def counts() -> tuple[int, int]:
+        summary = client.get("/api/websites").json()[0]["scans"][0]["summary"]
+        assert sum(summary["levels"].values()) == summary["findings"]
+        return summary["findings"], summary["patched"]
+
+    first = scan()
+    assert counts() == (1, 0)
+    assert mark(first, "patched", "CVE-1999-9999") == 409  # not a finding of this scan
+    assert mark(first, "patched", "CVE-2099-0001") == 204
+    assert mark(first, "patched", "CVE-2099-0001") == 204  # twice is no problem
+    assert counts() == (0, 1)
+    assert "Nothing is open" in client.get(f"/api/scans/{first}/report.html").text
+
+    second = scan()  # the same version, so the same CVE again
+    assert counts() == (0, 1)
+    assert client.get(f"/api/scans/{second}/changes").json()["new_cves"] == []
+    with sessions() as session:  # the sample scan of Vers is older than this test
+        session.execute(text("UPDATE patched_cve SET marked_at = '2000-01-01T00:00:00Z'"))
+        session.commit()
+
+    def noted() -> list[bool]:
+        return [p["seen_again"] for p in client.get(f"/api/scans/{second}").json()["patched"]]
+
+    assert noted() == [True]
+    assert mark(second, "quiet", "CVE-2099-0001") == 204
+    assert noted() == [False]
+
+    assert mark(second, "open", "CVE-2099-0001") == 204
+    assert noted() == []
+    assert counts() == (1, 0)
+
+
+def test_a_result_of_earlier_rules_asks_for_a_new_check(
+    client: TestClient, sessions: sessionmaker[Session]
+) -> None:
+    website_id = _add(client)
+    scan_id = client.post(f"/api/websites/{website_id}/scans").json()["id"]
+    Worker(sessions, fake_scanner({"report": vers_report(LAB)}), fake_nvd([])).run_next()
+    with sessions() as session:
+        old = """UPDATE scan SET report = jsonb_set(report, '{contract_version}', '"1.0"')"""
+        session.execute(text(old))
+        session.commit()
+    assert client.get(f"/api/scans/{scan_id}").json()["patched"] == []
+    report = client.get(f"/api/scans/{scan_id}/report")
+    assert (report.status_code, "Check CVEs again" in report.json()["detail"]) == (409, True)
+    again = client.post(f"/api/scans/{scan_id}/recheck").json()["id"]
+    Worker(sessions, fake_scanner(), fake_nvd([])).run_next()
+    assert client.get(f"/api/scans/{again}/report").status_code == 200
 
 
 def test_errors_are_readable(client: TestClient) -> None:

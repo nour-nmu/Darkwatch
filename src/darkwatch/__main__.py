@@ -16,6 +16,7 @@ import argparse
 import logging
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 from alembic import command
@@ -36,6 +37,7 @@ from darkwatch.platform.scanner_client import ScannerClient, ScannerError
 from darkwatch.platform.targets import InvalidTargetError, parse_target
 from darkwatch.platform.worker import Worker, only_worker, worker_is_running
 from darkwatch.reporting import render_html
+from darkwatch.reporting.render import LEVEL_LABELS
 from darkwatch.web.schemas import WebsiteOut
 
 WORKER_GONE_S = 30.0  # longer than Docker needs to start it again
@@ -114,32 +116,30 @@ def _follow(session: Session, scan: Scan) -> None:
 
 
 def _print_result(report: AssessmentReport, limit: int) -> None:
-    exploited = {i.evaluation.cve_id for i in report.items if i.kev_added}
+    findings = report.findings
+    open_in = Counter((i.technology, i.version) for i in findings)
     if report.upgrades:
-        print("\nWhat to fix first")
+        print("\nWhat to do first")
     for number, advice in enumerate(report.upgrades, 1):
-        print(f"  {number}. {advice.technology} {advice.version}: {advice.findings} findings")
+        total = open_in[advice.technology, advice.version]
+        print(f"  {number}. {advice.technology} {advice.version}: {total} findings")
         for o in advice.options:
-            print(f"       update to {o.version} or later: fixes {o.fixes} of {advice.findings}")
-    findings = sorted(
-        (i.finding for i in report.items if i.finding),
-        key=lambda f: (f.cve_id in exploited, f.cvss.base_score if f.cvss else -1.0),
-        reverse=True,
-    )
+            print(f"       update to {o.version} or later: fixes {len(o.fixes)} of {total}")
     if findings:
-        print("\nCVSS           CVE               Applies?                Technology")
-    for f in findings[:limit]:
-        cvss = f"{f.cvss.base_score:.1f} {(f.cvss.severity or '').lower()}" if f.cvss else "-"
-        mark = "  known to be exploited" if f.cve_id in exploited else ""
-        print(
-            f"{cvss:<13}  {f.cve_id:<16}  {f.applicability.label:<22}  "
-            f"{f.technology} {f.version}{mark}"
-        )
+        print("\nLevel         CVE               Applies?                Technology")
+    for item in findings[:limit]:
+        if f := item.finding:
+            print(
+                f"{LEVEL_LABELS[f.priority.level]:<13} {f.cve_id:<16}  "
+                f"{f.applicability.label:<22}  {f.technology} {f.version}"
+                f"{'  known to be exploited' if item.kev_added else ''}"
+            )
     if len(findings) > limit:
         print(f"       ... {len(findings) - limit} more in the report")
     unchecked = sorted(report.technologies_not_checked)
     if findings or report.technologies_checked:
-        print(f"\n{len(findings)} findings, {len(report.items) - len(findings)} CVEs ruled out.")
+        ruled_out = sum(i.ruled_out for i in report.items)
+        print(f"\n{len(findings)} findings, {ruled_out} CVEs ruled out.")
     else:
         print("\nNo CVE could be checked. This is not a clean result.")
     if report.scan.waf_detected:
@@ -182,7 +182,7 @@ def _scan(sessions: sessionmaker[Session], args: argparse.Namespace) -> int:
         if scan.report is None:
             print(f"error: {scan.error}", file=sys.stderr)
             return 1
-        report = AssessmentReport.model_validate(scan.report)
+        report = service.read_report(scan)
         _print_result(report, args.limit)
         if args.html:
             args.html.write_text(render_html(report), encoding="utf-8")

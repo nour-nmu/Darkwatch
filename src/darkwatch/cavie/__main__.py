@@ -1,9 +1,8 @@
-"""darkwatch-assess: Vers report -> candidates -> CAVIE states -> scored findings.
+"""darkwatch-assess: Vers report -> candidates -> CAVIE states -> findings.
 
     darkwatch-assess report.json --host example.com                 # KB from the database
     darkwatch-assess report.json --host example.com --snapshot DIR  # KB from a snapshot
     darkwatch-assess report.json --host example.com --json          # contracts as JSON
-    darkwatch-assess report.json --host example.com --criticality 3 --internal
 
 CAVIE assesses applicability from external evidence. No state means a
 vulnerability is confirmed; strong evidence is not proof of exploitability.
@@ -15,39 +14,36 @@ import argparse
 import json
 import sys
 from collections import Counter
+from typing import get_args
 
 from darkwatch.cavie.engine import AssessmentRun
 from darkwatch.config import load_dotenv
 from darkwatch.contracts import ApplicabilityState, VulnerabilityFinding
-from darkwatch.contracts.finding import RiskBand
+from darkwatch.contracts.finding import Level
 from darkwatch.ingest import IngestError
 from darkwatch.matching.__main__ import (
-    add_asset_arguments,
     add_common_arguments,
     open_kb,
     read_report,
 )
 from darkwatch.matching.matcher import MatchRun
 from darkwatch.pipeline import run_pipeline
-from darkwatch.scoring import AssetContext
 
 _ORDER = list(ApplicabilityState)
 
 
 def _findings_table(findings: list[VulnerabilityFinding], limit: int = 15) -> list[str]:
-    lines = ["", f"Top findings by priority (formula v{findings[0].risk.formula_version}):"]
+    lines = ["", "Most important findings:"]
     for f in findings[:limit]:
-        cvss = f"CVSS {f.cvss.base_score}" if f.cvss else "CVSS n/a"
-        kev = "  KEV" if any(x.name == "threat" and x.value == 1 for x in f.risk.factors) else ""
+        cvss = f"CVSS {f.cvss.base_score}" if f.cvss else "no CVSS"
         lines.append(
-            f"    {f.risk.score:5.1f} {f.risk.band:<13} {f.cve_id:<16} {f.technology} "
-            f"{f.version}  [{f.applicability.label}; {cvss}]{kev}"
+            f"    {f.priority.level:<10} {f.cve_id:<16} {f.technology} {f.version}  "
+            f"[{f.applicability.label}; {cvss}]"
         )
     if len(findings) > limit:
         lines.append(f"    ... {len(findings) - limit} more")
-    bands = Counter(f.risk.band for f in findings)
-    order: tuple[RiskBand, ...] = ("critical", "high", "medium", "low", "informational")
-    lines.append("    Bands: " + ", ".join(f"{bands[b]} {b}" for b in order))
+    levels = Counter(f.priority.level for f in findings)
+    lines.append("    Levels: " + ", ".join(f"{levels[x]} {x}" for x in get_args(Level)))
     return lines
 
 
@@ -79,6 +75,7 @@ def _summary(match: MatchRun, run: AssessmentRun, findings: list[VulnerabilityFi
     lines += [
         "",
         "Total: " + ", ".join(f"{total[s]} {s.label}" for s in _ORDER) + ".",
+        f"{sum(e.set_aside is not None for e in run.evaluations)} of them set aside.",
         f"{len(run.abstentions)} technologies abstained (Unknown).",
         "These are applicability assessments from external evidence, not confirmed "
         "vulnerabilities.",
@@ -91,7 +88,6 @@ def main(argv: list[str] | None = None) -> int:
         prog="darkwatch-assess", description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
     add_common_arguments(parser)
-    add_asset_arguments(parser)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     load_dotenv()
@@ -103,8 +99,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         with open_kb(args.snapshot, args.database_url) as kb:
-            asset = AssetContext(criticality=args.criticality, internet_facing=not args.internal)
-            result = run_pipeline(ingest, kb, asset)
+            result = run_pipeline(ingest, kb)
     except RuntimeError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

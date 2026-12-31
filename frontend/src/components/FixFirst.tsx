@@ -1,62 +1,96 @@
-import type { Changes, Upgrade } from "../api/client";
-import { count, when } from "../format";
-import { Level, Panel } from "./ui";
+import { useState } from "react";
+import type { Changes, ReportItem, Upgrade } from "../api/client";
+import { count, countLevels, when } from "../format";
+import { type Marking, MarkButton } from "./Patched";
+import { LevelCounts, Panel } from "./ui";
 
-const severity = (score: number) =>
-  score >= 9 ? "critical" : score >= 7 ? "high" : score >= 4 ? "medium" : "low";
+const FIRST = 5;
 
-/** The updates that remove the most findings, most urgent technology first. */
-export function FixFirst({ upgrades }: { upgrades: Upgrade[] }) {
+const exploited = (items: ReportItem[]) => items.filter((i) => i.kev_added != null).length;
+
+/** The updates to start with. `findings` and `upgrades` have the most important ones first. */
+export function FixFirst({
+  upgrades,
+  findings,
+  marking,
+}: {
+  upgrades: Upgrade[];
+  findings: ReportItem[];
+  marking: Marking;
+}) {
+  const [all, setAll] = useState(false);
   return (
-    <Panel title="What to fix first" className="fix-first">
+    <Panel title="What to do first" className="fix-first">
+      <p>
+        We found {count(findings.length, "possible vulnerability", "possible vulnerabilities")} in{" "}
+        {count(upgrades.length, "technology", "technologies")}.{" "}
+        {upgrades.length > 1 ? "Start with the first update in this list." : "Start with this update."}
+      </p>
       <ol>
-        {upgrades.map((u) => (
-          <li key={u.technology}>
-            <div>
-              <strong>
-                {u.technology} {u.version}
-              </strong>
-              <div className="fix-facts">
-                <span className="muted">{count(u.findings, "finding")}</span>
-                {u.highest_cvss != null && (
-                  <Level level={severity(u.highest_cvss)}>highest CVSS {u.highest_cvss.toFixed(1)}</Level>
-                )}
-                {u.known_exploited > 0 && (
-                  <strong className="kev">{u.known_exploited} known to be exploited</strong>
-                )}
-              </div>
-            </div>
-            <Advice upgrade={u} />
-          </li>
+        {upgrades.slice(0, all ? undefined : FIRST).map((u) => (
+          <Step
+            key={`${u.technology} ${u.version}`}
+            upgrade={u}
+            findings={findings.filter((i) => i.technology === u.technology && i.version === u.version)}
+            marking={marking}
+          />
         ))}
       </ol>
+      {!all && upgrades.length > FIRST && (
+        <button className="link" onClick={() => setAll(true)}>
+          Show {upgrades.length - FIRST} more
+        </button>
+      )}
       <p className="muted">
         Worked out from the affected versions in the CVE records. Check with the vendor which release
-        is still supported before you update.
+        is still supported. Software from a Linux distribution can have the fix although its version
+        number stays the same: then install the updates of the distribution.
       </p>
     </Panel>
   );
 }
 
-function Advice({ upgrade }: { upgrade: Upgrade }) {
+function Step({
+  upgrade,
+  findings,
+  marking,
+}: {
+  upgrade: Upgrade;
+  findings: ReportItem[];
+  marking: Marking;
+}) {
   const options = upgrade.options ?? [];
-  if (options.length === 0) {
-    return <p>The CVE records name no fixed version. Open the findings for the vendor's advice.</p>;
-  }
+  const known = exploited(findings);
   return (
-    <ul>
-      {options.map((o) => (
-        <li key={o.version}>
-          Update to <strong>{o.version}</strong> or later: fixes{" "}
-          {o.fixes === upgrade.findings ? `all ${o.fixes}` : `${o.fixes} of ${upgrade.findings}`}
-          <span className="muted">
-            {o.known_cves_left > 0
-              ? `, ${count(o.known_cves_left, "known CVE")} left in that version`
-              : ", no known CVE left"}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <li>
+      <div>
+        <strong>
+          Update {upgrade.technology} {upgrade.version}
+        </strong>
+        <div className="fix-facts">
+          {known > 0 && <strong className="kev">{known} known to be exploited</strong>}
+          <LevelCounts counts={countLevels(findings)} />
+        </div>
+      </div>
+      {options.length === 0 ? (
+        <p>The CVE records name no fixed version. Open the findings for the vendor's advice.</p>
+      ) : (
+        <ul>
+          {options.map(({ version, fixes, known_cves_left: left }) => (
+            <li key={version}>
+              To <strong>{version}</strong> or later: fixes{" "}
+              {fixes.length === findings.length ? `all ${fixes.length}` : `${fixes.length} of ${findings.length}`}
+              <span className="muted">
+                {left > 0 ? `, but ${count(left, "known CVE")} may affect that version too` : ", no known CVE left"}
+              </span>{" "}
+              <MarkButton marking={marking} technology={upgrade.technology} cves={fixes} mark="patched">
+                We already did this
+              </MarkButton>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
   );
 }
 

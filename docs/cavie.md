@@ -42,6 +42,11 @@ review. Decision D2 is a **team decision** (Nour, 2026-12-21).
 > it lists the product without an OS elsewhere (CVE-2006-4154). It also reads distribution
 > names only from banners and from versions that the owner entered, so a WordPress theme named
 > `alpine` is not a distribution package.
+>
+> `cavie-1.6` recognises far more setups that a description names, sets two kinds of CVEs
+> aside, and does not assume a silent fix for a CVE published in the last 12 months (**team
+> decisions**, Nour, 2026-12-31; the word lists and the numbers of days are assistant
+> proposals). Before, all 8 "Likely" nginx CVEs needed a setup that CAVIE did not mention.
 
 ## Inputs
 
@@ -58,8 +63,8 @@ snapshot), so the two systems can be compared fairly in the evaluation.
 | CAVIE-PROD-01 | product_identity | supporting if the alias is curated, missing if it is Vers's guess | `product_curated` / `product_unreviewed` |
 | CAVIE-PLAT-01 | platform_condition | see below | `platform_condition_open` / `platform_mismatch` |
 | CAVIE-COND-01 | configuration / platform_condition | curated condition for this CVE: supporting, contradictory or missing (see below) | `conditions_met` / `condition_open` / `platform_mismatch` |
-| CAVIE-COND-02 | configuration | missing: no curated entry, but the NVD text names an optional module (`ngx_*_module`, `mod_*`) or HTTP/2, HTTP/3. If a banner names that module, this is added as supporting evidence, but its configuration stays missing | `condition_open` |
-| CAVIE-BACKPORT-01 | vendor_backport | missing: the banner, or the version the owner entered, names a Linux distribution (fixes may be backported) | `backport_possible` |
+| CAVIE-COND-02 | configuration | missing: no curated entry, but the description names what the CVE needs: a module, HTTP/2 or HTTP/3, a directive, CGI or Lua scripts, a back-end server, React Server Components, a PHP or OpenSSL function, or a setup in words such as "when ... is enabled". If a banner names that module, this is added as supporting evidence, but its configuration stays missing | `condition_open` |
+| CAVIE-BACKPORT-01 | vendor_backport | missing: the banner, or the version the owner entered, names a Linux distribution (fixes may be backported). For a CVE published in the last 365 days it is only noted, because the fix may not be in the package yet | `backport_possible` |
 | CAVIE-LEAD-01 | scanner_lead | supporting: a scanner run by Vers reported the same CVE | `scanner_lead` |
 | CAVIE-KB-01 | nvd_status | contradictory: NVD rejected the record | `kb_rejected` |
 
@@ -89,7 +94,22 @@ modules and server directives, cannot be seen from outside without
 exploitation, so it is recorded as missing evidence.
 
 The word lists are in `rules.yaml` (`os_families`,
-`distributions`, `optional_features`).
+`distributions`, `optional_features`, `other_roles`).
+
+## Set aside
+
+Some CVEs are not contradicted, but have no place in a list that a person must work through.
+They stay "Potentially applicable" in the data, with the reason in `set_aside`, get no finding,
+and the report lists them under "Left out of the list":
+
+- **For another job of the product.** nginx was found on a website, and the CVE is about its
+  mail proxy (`other_roles`).
+- **Old and without a version.** NVD names no version at all, and the CVE is more than ten years
+  old. If NVD gives the version as "-", there is no candidate, and the report lists the CVE in
+  `old_without_version`.
+
+Never set aside: a CVE that is known to be exploited, or that a scanner reported for this
+website. Ages are counted from the date of the CVE data.
 
 ## Decision table (`cavie/rules.yaml`)
 
@@ -130,23 +150,26 @@ coverage list. If no CVE covers the whole range, CAVIE abstains as before.
 `nvd-0e65f786157585f9` (7 products, 3,015 CVEs, synced 2026-12-23), same 330
 candidates as the baseline:
 
-| Technology | Strong | Likely | Potentially | Not applicable |
-| --- | --- | --- | --- | --- |
-| Apache 2.4.49 (banner `(Ubuntu)`) | 0 | 0 | 81 | 6 |
-| nginx 1.18.0 | 0 | 8 | 23 | 0 |
-| PHP 8.1.2 (medium confidence) | 0 | 38 | 7 | 0 |
-| Joomla 4.2.0 | 0 | 89 | 24 | 0 |
-| WordPress 6.4.2 | 0 | 4 | 1 | 0 |
-| OpenSSL 1.1.1k | 0 | 48 | 1 | 0 |
-| **Total** | **0** | **187** | **137** | **6** |
+| Technology | Strong | Likely | Potentially | of them set aside | Not applicable |
+| --- | --- | --- | --- | --- | --- |
+| Apache 2.4.49 (banner `(Ubuntu)`) | 0 | 2 | 79 | 0 | 6 |
+| nginx 1.18.0 | 0 | 0 | 31 | 4 | 0 |
+| PHP 8.1.2 (medium confidence) | 0 | 18 | 27 | 1 | 0 |
+| Joomla 4.2.0 | 0 | 88 | 25 | 23 | 0 |
+| WordPress 6.4.2 | 0 | 3 | 2 | 1 | 0 |
+| OpenSSL 1.1.1k | 0 | 5 | 44 | 0 | 0 |
+| **Total** | **0** | **116** | **208** | **29** | **6** |
 
 The sample report is mocked. The recorded real scans (`demo/scans`, KB in
 `demo/kb`) give:
 
-| Scan | Strong | Likely | Potentially | Not applicable |
-| --- | --- | --- | --- | --- |
-| Apache 2.4.49 (banner `(Unix)`) | 0 | 24 | 57 | 6 |
-| nginx 1.18.0 | 0 | 8 | 23 | 0 |
+| Scan | Strong | Likely | Potentially | of them set aside | Not applicable |
+| --- | --- | --- | --- | --- | --- |
+| Apache 2.4.49 (banner `(Unix)`) | 0 | 6 | 75 | 0 | 6 |
+| nginx 1.18.0 | 0 | 0 | 31 | 4 | 0 |
+
+`cavie-1.5` gave 24 / 57 / 6 and 8 / 23 / 0. For Apache, 10 more CVEs are old and have no
+version at all ("-").
 
 Abstentions (Unknown): Drupal (range 9.5.0–9.5.11), Tailwind CSS, Cloudflare.
 
@@ -156,10 +179,10 @@ Examples:
   Ubuntu. NVD's configuration says so for 3 (CVE-2022-28330, CVE-2024-40898,
   CVE-2024-43394) and only the description for the other 3 (CVE-2024-38472,
   CVE-2025-59775, CVE-2026-59685). The baseline reports them; CAVIE does not.
-- 23 of Joomla's 24 "Potentially applicable" results are the unbounded `*` criteria
-  noted in `docs/matching.md`, including 2006–2008 CVEs.
-- Apache is capped at "Potentially" because the Ubuntu banner means fixes may
-  have been backported.
+- 23 of Joomla's 25 "Potentially applicable" results are the unbounded `*` criteria
+  noted in `docs/matching.md`, all from 2006 to 2015. They are set aside.
+- Most Apache CVEs are "Potentially" because the Ubuntu banner means fixes may
+  have been backported. The 2 "Likely" ones are new.
 - 20 nginx CVEs moved from "Likely" to "Potentially" in `cavie-1.2`, because
   they need a module or HTTP/2 that cannot be seen from outside.
 - nginx CVE-2021-23017 is "Potentially applicable", with the `resolver`
@@ -176,19 +199,21 @@ before the evaluation runs.
 
 - **"Likely" can be too high when the need for a module is not in NVD's words.**
   For example, NVD describes CVE-2022-22719 only as "a carefully crafted request
-  body", and CVE-2022-29404 as a request to "a lua script", without naming a
-  module in the form CAVIE-COND-02 looks for. Both are "Likely" for Apache 2.4.49.
+  body", without naming the module. It is "Likely" for Apache 2.4.49.
+- **What the evaluation must say about set-aside CVEs.** They are not reported to the user, so
+  count them as "not reported by CAVIE", never as correct on their own.
 - **Each technology is judged on its own banner.** In the sample, Apache's banner
   says Ubuntu, so its CVEs stay "Potentially". PHP on the same host does not name
-  a distribution, so 38 of its CVEs are "Likely", although Ubuntu may have
+  a distribution, so 18 of its CVEs are "Likely", although Ubuntu may have
   backported those fixes too. Sharing that hint across one host is **open for the
   team**.
 - "Strong" still needs high version confidence, which a banner does not give.
-- **Curated conditions cover 27 CVEs.** CAVIE-COND-02 catches others only when the
-  NVD text names the module in a known form. A CVE that needs a setting described
+- **Curated conditions cover 34 CVEs.** CAVIE-COND-02 catches others only when the
+  description uses words on its list. A CVE that needs a setting described
   in other words can still be rated "Likely".
 - CAVIE-COND-02 reads words, not meaning: it also fires when the text mentions a
-  module that is not a requirement. It can only lower a rating to "Potentially".
+  module that is not a requirement. It can only lower a state to "Potentially", and the level
+  stays the CVSS level.
 - OS hints come only from the observation's own evidence strings.
 - The decision table is hand-written. Weights and thresholds are judgement
   calls to review with the team, and later to check against the evaluation.

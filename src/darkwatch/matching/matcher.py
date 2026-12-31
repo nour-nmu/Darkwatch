@@ -37,6 +37,7 @@ class ObservationMatch:
     mapping: MappedProduct
     candidates: list[CandidateMatch] = field(default_factory=list)
     undecidable_cves: list[str] = field(default_factory=list)
+    unversioned_cves: list[str] = field(default_factory=list)  # those for which NVD names none
     negated_skips: int = 0
 
 
@@ -128,6 +129,8 @@ def match_observations(
             if hit is None:
                 if evaluation.undecidable:
                     result.undecidable_cves.append(cve_id)
+                    if all(m.version == "-" for m in evaluation.undecidable):
+                        result.unversioned_cves.append(cve_id)
                 continue
             result.candidates.append(
                 CandidateMatch(

@@ -8,8 +8,8 @@
 </ul>
 {% endif %}
 {% endmacro %}
-{% macro cvss(finding) %}{{ finding.cvss.base_score if finding.cvss else "not scored" }}{% if finding.cvss and finding.cvss.version == "2.0" %} (v2){% endif %}{% endmacro %}
-{% macro band(finding) %}<span class="band {{ finding.risk.band }}">{{ finding.risk.band | capitalize }}</span>{% endmacro %}
+{% macro cvss(finding) %}{% if finding.cvss %}{{ finding.cvss.base_score }} (v{{ finding.cvss.version }}){% else %}–{% endif %}{% endmacro %}
+{% macro level(name) %}<span class="level {{ name | replace(" ", "-") }}">{{ level_labels[name] }}</span>{% endmacro %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -39,17 +39,16 @@ thead { display:table-header-group; }
 .wide { overflow-x:auto; }
 .finding { border:1px solid var(--line); padding:12px 16px; margin:12px 0; }
 .finding header { display:flex; justify-content:space-between; gap:16px; align-items:baseline; break-after:avoid; }
-.score { white-space:nowrap; font-weight:600; }
-.band { display:inline-block; padding:0 7px; border-radius:3px; font-size:8.5pt; font-weight:600; white-space:nowrap; }
+.level { display:inline-block; padding:0 7px; border-radius:3px; font-size:8.5pt; font-weight:600; white-space:nowrap; }
 .critical { background:#8c1d18; color:#fff; } .high { background:#c2410c; color:#fff; }
 .medium { background:#f3c969; color:#3d2c00; } .low { background:#d6e4f0; color:#12355b; }
-.informational { background:#e8ebee; color:#3b4650; }
+.none, .not-scored { background:#e8ebee; color:#3b4650; }
+.steps { padding-left:22px; } .steps li { margin:8px 0; break-inside:avoid; } .steps ul { padding-left:18px; }
 .evidence { margin:2px 0; padding-left:18px; }
 .even { table-layout:fixed; min-width:560px; }
 .nowrap { white-space:nowrap; }
 .cve { white-space:nowrap; font-weight:600; }
 .num + :not(.num) { padding-left:18px; }
-.factors { break-inside:avoid; }
 .links { margin:2px 0; padding-left:18px; }
 .links li { overflow-wrap:anywhere; }
 a { color:#1a5a96; }
@@ -64,7 +63,6 @@ a { color:#1a5a96; }
 <table class="meta">
 <tr><th>Scanned</th><td>{{ report.scan.finished_at | when }} ({{ report.scan.mode }} mode, Vers {{ report.scan.vers_version }})</td></tr>
 <tr><th>Vulnerability data</th><td>NVD and CVE Program records, NVD data from {{ report.kb_as_of | day if report.kb_as_of else "date not recorded" }} (snapshot {{ report.kb_snapshot_id }})</td></tr>
-<tr><th>Asset</th><td>Criticality {{ report.asset_criticality }} of 3, {{ "internet-facing" if report.internet_facing else "internal" }}</td></tr>
 <tr><th>Report generated</th><td>{{ report.generated_at | when }}</td></tr>
 </table>
 
@@ -72,9 +70,11 @@ a { color:#1a5a96; }
 {% if findings %}
 <p>{{ findings | length }} CVE{{ "" if findings | length == 1 else "s" }} may apply to this asset.
 {{ known_exploited }} of them {{ "is" if known_exploited == 1 else "are" }} in CISA's Known Exploited Vulnerabilities (KEV) catalog.
-{% if excluded %}CAVIE ruled out {{ excluded | length }} more that version matching alone would have listed.{% endif %}</p>
+{% if ruled_out %}CAVIE ruled out {{ ruled_out | length }} more that version matching alone would have listed.{% endif %}</p>
+{% elif patched and report.technologies_checked %}
+<p>Nothing is open. Every CVE that may apply ({{ patched | length }}) was marked as already patched.</p>
 {% elif report.items and report.technologies_checked %}
-<p>Version matching found {{ report.items | length }} CVEs, and CAVIE ruled out all of them.</p>
+<p>Every CVE that matched by version ({{ report.items | length }}) was left out by CAVIE. The reasons are below.</p>
 {% elif report.technologies_checked %}
 <p>No CVE matched the technologies that could be checked. See "Not checked" for what this report does not cover.</p>
 {% elif report.scan.technologies_seen %}
@@ -87,18 +87,40 @@ a { color:#1a5a96; }
 {% endif %}
 <p class="note">This report assesses, from the outside only, how well the evidence supports each CVE. It does not prove that any vulnerability is present or exploitable, and nothing was exploited.</p>
 
+{% if steps %}
+<h2>What to do first</h2>
+<ol class="steps">
+{% for step in steps[:first_steps] %}
+<li><strong>Update {{ step.advice.technology }} {{ step.advice.version }}.</strong> It has {{ step.findings | length }} open CVE{{ "" if step.findings | length == 1 else "s" }}: {{ step.findings | counts }}.
+<ul>
+{% for o in step.advice.options %}
+{% set fixed = step.fixed_by(o.fixes) %}
+<li>Version {{ o.version }} or later fixes {% if fixed | length == step.findings | length %}{{ "it" if fixed | length == 1 else "all of them" }}{% else %}{{ fixed | length }} of them ({{ fixed | counts }}){% endif %}.{% if o.known_cves_left %} {{ o.known_cves_left }} known CVE{{ "" if o.known_cves_left == 1 else "s" }} may affect that version too.{% endif %}</li>
+{% else %}
+<li>The CVE records name no fixed version. Look for the vendor's advice under each CVE.</li>
+{% endfor %}
+</ul></li>
+{% endfor %}
+</ol>
+{% if steps | length > first_steps %}
+<p>After that: {% for step in steps[first_steps:] %}{{ step.advice.technology }} {{ step.advice.version }} ({{ step.findings | counts }}){{ "" if loop.last else "; " }}{% endfor %}.</p>
+{% endif %}
+<p class="note">Worked out from the affected versions in the CVE records. Check with the vendor which release is still supported. If the software comes from a Linux distribution, install the distribution's updates instead: the fix can be there although the version number stays the same.</p>
+{% endif %}
+
 {% if technologies %}
+<h2>The result in numbers</h2>
 <div class="wide"><table>
-<thead><tr><th>Technology</th><th class="num">Matched by version</th><th class="num">Ruled out</th><th class="num">Known exploited</th><th>Highest priority</th></tr></thead>
+<thead><tr><th>Technology</th><th class="num">Matched by version</th><th class="num">Ruled out</th><th class="num">Open</th><th>Most important</th></tr></thead>
 <tbody>
 {% for t in technologies %}
-<tr><td>{{ t.technology }} {{ t.version }}</td><td class="num">{{ t.baseline }}</td><td class="num">{{ t.excluded }}</td><td class="num">{{ t.known_exploited }}</td><td>{% if t.top %}{{ band(t.top.finding) }} <span class="nowrap">{{ t.top.finding.risk.score }} · {{ t.top.evaluation.cve_id }}</span>{% else %}None{% endif %}</td></tr>
+<tr><td>{{ t.technology }} {{ t.version }}</td><td class="num">{{ t.matched }}</td><td class="num">{{ t.ruled_out }}</td><td class="num">{{ t.findings | length }}</td><td>{% if t.findings %}{{ level(t.findings[0].finding.priority.level) }} <span class="nowrap">{{ t.findings[0].evaluation.cve_id }}</span>{% else %}None{% endif %}</td></tr>
 {% endfor %}
 </tbody></table></div>
 
 <div class="wide"><table class="even">
-<thead><tr><th>Priority</th>{% for b in band_order %}<th class="num">{{ b | capitalize }}</th>{% endfor %}</tr></thead>
-<tbody><tr><td>CVEs</td>{% for b in band_order %}<td class="num">{{ bands[b] }}</td>{% endfor %}</tr></tbody></table></div>
+<thead><tr><th>Level (CVSS)</th>{% for name, label in level_labels.items() %}<th class="num">{{ label }}</th>{% endfor %}</tr></thead>
+<tbody><tr><td>CVEs</td>{% for name in level_labels %}<td class="num">{{ levels[name] }}</td>{% endfor %}</tr></tbody></table></div>
 
 <div class="wide"><table class="even">
 <thead><tr><th>Applicability</th>{% for s in state_order %}<th class="num">{{ s.label }}</th>{% endfor %}</tr></thead>
@@ -106,46 +128,25 @@ a { color:#1a5a96; }
 {% endif %}
 
 {% if report.checked_without_match %}
-<p>Checked, with no matching CVE in our NVD data: {% for t in report.checked_without_match %}{{ t.technology }} {{ t.version }}{{ "" if loop.last else ", " }}{% endfor %}.</p>
-{% endif %}
-
-{% if report.upgrades %}
-<h2>What to fix first</h2>
-<div class="wide"><table>
-<thead><tr><th>Technology</th><th class="num">Findings</th><th class="num">Highest CVSS</th><th>Update</th></tr></thead>
-<tbody>
-{% for u in report.upgrades %}
-<tr><td>{{ u.technology }} {{ u.version }}{% if u.known_exploited %} ({{ u.known_exploited }} known exploited){% endif %}</td><td class="num">{{ u.findings }}</td><td class="num">{{ u.highest_cvss if u.highest_cvss is not none else "–" }}</td><td>{% for o in u.options %}{{ o.version }} or later fixes {{ o.fixes }} of {{ u.findings }}, {{ o.known_cves_left or "no" }} known CVE{{ "" if o.known_cves_left == 1 else "s" }} left.{{ "" if loop.last else " " }}{% else %}The CVE records name no fixed version.{% endfor %}</td></tr>
-{% endfor %}
-</tbody></table></div>
-<p class="note">Worked out from the affected versions in the CVE records. Check with the vendor which release is still supported before you update.</p>
+<p>Checked, no known CVEs: {% for t in report.checked_without_match %}{{ t.technology }} {{ t.version }}{{ "" if loop.last else ", " }}{% endfor %}.</p>
 {% endif %}
 
 {% if detailed %}
-<h2>{% if findings | length > detailed | length %}Top {{ top_count }} findings{% else %}Findings{% endif %}</h2>
+<h2>{% if findings | length > detailed | length %}The {{ top_count }} most important findings{% else %}Findings{% endif %}</h2>
 {% for item in detailed %}
 {% if loop.index0 == top_count %}
 <h2>Also in detail</h2>
 {% endif %}
 {% set f = item.finding %}
 <section class="finding">
-<header><h3>{{ f.cve_id }} in {{ f.technology }} {{ f.version }}</h3><span class="score">{{ band(f) }} {{ f.risk.score }}/100</span></header>
-<p><strong>{{ f.applicability.label }}.</strong> CVSS {{ cvss(f) }}{% if f.cvss and f.cvss.severity %} ({{ f.cvss.severity | lower }}){% endif %}.{% if item.kev_added %} Known to be exploited (CISA KEV, {{ item.kev_added | day }}).{% endif %}</p>
+<header><h3>{{ f.cve_id }} in {{ f.technology }} {{ f.version }}</h3>{{ level(f.priority.level) }}</header>
+<p>{{ f.priority.because }}{% if f.older_cvss %} The older CVSS {{ f.older_cvss.version }} score is {{ f.older_cvss.base_score }}.{% endif %}{% if item.kev_added %} On CISA's list of known exploited vulnerabilities since {{ item.kev_added | day }}.{% endif %}</p>
+<p><strong>{{ f.applicability.label }}.</strong> {{ item.evaluation.rationale }}</p>
 <p>{{ item.description }}</p>
 <p class="muted">Listed as affected: {{ affected_range(item) }}.</p>
 {{ evidence(item, "supporting", "Evidence for") }}
 {{ evidence(item, "contradictory", "Evidence against") }}
 {{ evidence(item, "missing", "Not known from outside") }}
-<div class="factors">
-<h4>Why this priority</h4>
-<table>
-<thead><tr><th>Factor</th><th>Value</th><th class="num">Points</th></tr></thead>
-<tbody>
-{% for x in f.risk.factors %}
-<tr><td>{{ x.name | capitalize }}</td><td>{{ x.note }}</td><td class="num">{% if x.contribution is not none %}{{ "%.1f" | format(x.contribution) }}{% else %}× {{ x.value }}, included above{% endif %}</td></tr>
-{% endfor %}
-</tbody></table>
-</div>
 {% if f.remediation %}
 <h4>What NVD offers for a fix</h4>
 <ul class="links">
@@ -160,16 +161,41 @@ a { color:#1a5a96; }
 {% endfor %}
 {% endif %}
 
-{% if excluded %}
+{% if ruled_out %}
 <h2>Ruled out</h2>
 <p>These CVEs match the version, but the evidence contradicts them.</p>
 <table>
 <thead><tr><th>CVE</th><th>Technology</th><th>Why</th></tr></thead>
 <tbody>
-{% for item in excluded %}
+{% for item in ruled_out %}
 <tr><td class="cve">{{ item.evaluation.cve_id }}</td><td>{{ item.technology }} {{ item.version }}</td><td>{{ item.evaluation.evidence | selectattr("role", "equalto", "contradictory") | map(attribute="summary") | join(" ") }}</td></tr>
 {% endfor %}
 </tbody></table>
+{% endif %}
+
+{% if patched %}
+<h2>Already patched</h2>
+<p>A member of your organization marked these as patched. They are not counted as open. This report cannot check that from outside.</p>
+<table>
+<thead><tr><th>CVE</th><th>Technology</th><th>Level</th><th>Marked on</th></tr></thead>
+<tbody>
+{% for item in patched %}
+<tr><td class="cve">{{ item.evaluation.cve_id }}</td><td>{{ item.technology }} {{ item.version }}</td><td>{{ level(item.finding.priority.level) }}</td><td>{{ item.patched_at | day }}</td></tr>
+{% endfor %}
+</tbody></table>
+{% endif %}
+
+{% if set_aside or report.old_without_version %}
+<h2>Left out of the list</h2>
+<p>Nothing contradicts these CVEs, but they are very unlikely to matter here.</p>
+<ul>
+{% for reason, items in set_aside | groupby("evaluation.set_aside") %}
+<li>{{ items | map(attribute="technology") | unique | join(", ") }}: {{ items | map(attribute="evaluation.cve_id") | join(", ") }}. {{ reason }}</li>
+{% endfor %}
+{% for u in report.old_without_version %}
+<li>{{ u.technology }}: {{ u.cve_ids | join(", ") }}. They are more than ten years old and NVD names no version for them.</li>
+{% endfor %}
+</ul>
 {% endif %}
 
 <h2>Not checked</h2>
@@ -197,7 +223,7 @@ a { color:#1a5a96; }
 
 {% if report.unmatched_leads %}
 <h2>Reported by scanners, not matched</h2>
-<p>A scanning tool named these ids, but they did not match our NVD data for a product we check. They are leads to review, not findings, and have no score.</p>
+<p>A scanning tool named these ids, but they did not match our NVD data for a product we check. They are leads to review, not findings, and have no level.</p>
 <table>
 <thead><tr><th>Technology</th><th>Reported by</th><th>Ids</th></tr></thead>
 <tbody>
@@ -210,16 +236,16 @@ a { color:#1a5a96; }
 {% if findings | length > detailed | length %}
 <h2>All {{ findings | length }} findings</h2>
 <table>
-<thead><tr><th class="num">Score</th><th>Priority</th><th>CVE</th><th>Technology</th><th>Applicability</th><th class="num">CVSS</th><th>KEV</th></tr></thead>
+<thead><tr><th>Level</th><th>CVE</th><th>Technology</th><th>Applicability</th><th class="num">CVSS</th><th>Known to be exploited</th></tr></thead>
 <tbody>
 {% for item in findings %}
-<tr><td class="num">{{ item.finding.risk.score }}</td><td>{{ band(item.finding) }}</td><td class="cve">{{ item.evaluation.cve_id }}</td><td>{{ item.technology }} {{ item.version }}</td><td>{{ item.evaluation.state.label }}</td><td class="num">{{ cvss(item.finding) }}</td><td>{{ "Yes" if item.kev_added else "" }}</td></tr>
+<tr><td>{{ level(item.finding.priority.level) }}</td><td class="cve">{{ item.evaluation.cve_id }}</td><td>{{ item.technology }} {{ item.version }}</td><td>{{ item.evaluation.state.label }}</td><td class="num">{{ cvss(item.finding) }}</td><td>{{ "Yes" if item.kev_added else "" }}</td></tr>
 {% endfor %}
 </tbody></table>
 {% endif %}
 
 <h2>How to read this report</h2>
-<p><strong>Applicability</strong> comes from CAVIE, a set of written evidence rules ({{ report.engine_version }}), not a trained model. <strong>Priority</strong> (formula v{{ report.formula_version }}) combines the CVSS score, known exploitation, asset criticality and exposure, then scales the total by applicability. The weights are provisional until they are tuned on labelled cases.</p>
+<p><strong>Applicability</strong> comes from CAVIE, a set of written evidence rules ({{ report.engine_version }}), not a trained model. <strong>Level</strong> is the level of the CVSS score, in the newest CVSS version the CVE has. We never change it. <strong>Order</strong>: CVEs that attackers are known to use come first, then the higher level, then the better supported CVE (rules v{{ report.priority_rules_version }}).</p>
 <p>Many conditions, such as enabled modules and server settings, cannot be seen from outside. Distributions also ship security fixes without changing the version number. Check the installed package and its configuration before acting on a finding.</p>
 <p class="muted">Matcher {{ report.matcher_version }}. Report {{ report.report_id }}. This product uses the NVD API but is not endorsed or certified by the NVD.</p>
 </body>

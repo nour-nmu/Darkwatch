@@ -21,7 +21,7 @@ from darkwatch.matching.__main__ import demo_context
 from darkwatch.pipeline import run_pipeline
 from darkwatch.reporting import PdfUnavailableError, build_report, render_html, render_pdf
 from darkwatch.reporting.__main__ import main
-from darkwatch.reporting.render import BANDS, COVERAGE_REASONS
+from darkwatch.reporting.render import COVERAGE_REASONS
 from tests.matching.conftest import all_raw_fixtures
 
 DEMO = Path(__file__).resolve().parents[2] / "demo"
@@ -45,8 +45,11 @@ def _demo_report(scan: str, out: Path, *extra: str) -> AssessmentReport:
 
 
 def test_report_keeps_everything(report: AssessmentReport, sample_ingest: IngestResult) -> None:
-    scores = [i.finding.risk.score for i in report.items if i.finding]
-    assert scores == sorted(scores, reverse=True)
+    assert [i.evaluation.cve_id for i in report.findings] == [
+        "CVE-2021-41773",
+        "CVE-2021-42013",
+        "CVE-2021-23017",
+    ]
     assert len(report.items) == 3
     assert len(report.abstentions) == 3
     # Joomla, WordPress and one more are CPE-ready, but the fixture KB has no data on them.
@@ -123,7 +126,6 @@ def test_every_coverage_reason_has_a_sentence() -> None:
     reasons = AssessmentReport.model_json_schema()["$defs"]["CoverageEntry"]["properties"]["reason"]
     allowed = {v for part in reasons.get("anyOf", [reasons]) for v in part["enum"]}
     assert allowed - {"exact_version_with_cpe_mapping"} == set(COVERAGE_REASONS)
-    assert BANDS[0] == "critical"
 
 
 # --- PDF --------------------------------------------------------------------
@@ -163,14 +165,69 @@ def test_demo_nginx_plan_example(tmp_path: Path) -> None:
 
 def test_demo_apache_rules_out_windows_only(tmp_path: Path) -> None:
     report = _demo_report("t1-httpd-2.4.49", tmp_path)
-    excluded = {i.evaluation.cve_id for i in report.items if i.finding is None}
+    excluded = {i.evaluation.cve_id for i in report.items if i.ruled_out}
     in_nvd_configuration = {"CVE-2022-28330", "CVE-2024-40898", "CVE-2024-43394"}
     in_description_only = {"CVE-2024-38472", "CVE-2025-59775", "CVE-2026-59685"}
     assert excluded == in_nvd_configuration | in_description_only
     states = Counter(i.evaluation.state for i in report.items)
-    assert states[ApplicabilityState.LIKELY_APPLICABLE] == 24
-    assert states[ApplicabilityState.POTENTIALLY_APPLICABLE] == 57
+    assert states[ApplicabilityState.LIKELY_APPLICABLE] == 6
+    assert states[ApplicabilityState.POTENTIALLY_APPLICABLE] == 75
     assert ApplicabilityState.APPLICABLE_STRONG not in states  # a banner version is not enough
+
+
+def test_demo_apache_level_is_the_cvss_level(tmp_path: Path) -> None:
+    """The PDF of 2026-12-24 showed all 21 CVEs with CVSS 9 or more as Medium or Low."""
+    report = _demo_report("t1-httpd-2.4.49", tmp_path)
+    findings = [i.finding for i in report.findings if i.finding]
+    assert Counter(f.priority.level for f in findings) == {
+        "critical": 21,
+        "high": 42,
+        "medium": 17,
+        "low": 1,
+    }
+    assert all(
+        f.priority.level == "critical" for f in findings if f.cvss and f.cvss.base_score >= 9
+    )
+    assert findings[0].cve_id == "CVE-2021-41773"  # attackers use it
+    exploited = [i.kev_added is not None for i in report.findings]
+    assert exploited == sorted(exploited, reverse=True)
+    html = (tmp_path / "t1-httpd-2.4.49.html").read_text("utf-8")
+    assert "What to do first" in html
+    assert "Update Apache 2.4.49." in html
+    [option] = report.upgrades[0].options
+    # Only the CVE that could not be compared is left, not the ones CAVIE left out.
+    assert (len(option.fixes), option.known_cves_left) == (81, 1)
+    [old] = report.old_without_version
+    assert len(old.cve_ids) == 10
+    assert old.cve_ids[0] in html  # left out of the list, but not hidden
+
+
+def test_demo_nginx_sets_mail_proxy_cves_aside(tmp_path: Path) -> None:
+    report = _demo_report("t2-nginx-1.18.0", tmp_path)
+    aside = {i.evaluation.cve_id for i in report.items if i.evaluation.set_aside}
+    assert aside == {"CVE-2025-53859", "CVE-2026-113425", "CVE-2026-27651", "CVE-2026-28753"}
+    assert not aside & {i.evaluation.cve_id for i in report.findings}
+    html = (tmp_path / "t2-nginx-1.18.0.html").read_text("utf-8")
+    assert "Left out of the list" in html
+    assert "It affects Nginx only as a mail proxy" in html
+
+
+def test_what_is_marked_as_patched_is_no_longer_open(tmp_path: Path) -> None:
+    report = _demo_report("t2-nginx-1.18.0", tmp_path)
+    before = report.upgrades[0].options[-1].fixes
+    first, *others = [i.evaluation.cve_id for i in report.findings]
+    marked = report.with_patched({("Nginx", first): report.generated_at})
+    assert [i.evaluation.cve_id for i in marked.findings] == others
+    assert set(marked.upgrades[0].options[-1].fixes) == set(before) - {first}
+    html = render_html(marked)
+    assert "<h2>Already patched</h2>" in html
+    assert f"{len(others)} CVEs may apply" in html
+    # With nothing open there is nothing to update.
+    done = report.with_patched({("Nginx", c): report.generated_at for c in [first, *others]})
+    assert (done.findings, done.upgrades) == ([], ())
+    html = render_html(done)
+    assert "Nothing is open." in html
+    assert "What to do first" not in html
 
 
 def test_demo_hidden_version_is_unknown(tmp_path: Path) -> None:
@@ -284,7 +341,7 @@ def test_product_without_nvd_data_is_not_reported_as_checked(
     html = render_html(report)
     assert "Every technology the scan detected" not in html
     assert "does not cover this product" in html
-    assert "no matching CVE in our NVD data: PHP 8.1.2." in html
+    assert "Checked, no known CVEs: PHP 8.1.2." in html
 
 
 @pytest.mark.parametrize(

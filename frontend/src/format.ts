@@ -1,4 +1,4 @@
-import type { Finding, Scan } from "./api/client";
+import type { ReportItem, Scan } from "./api/client";
 
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -15,13 +15,18 @@ export const duration = (scan: Scan) =>
     ? `${Math.max(1, Math.round((Date.parse(scan.finished_at) - Date.parse(scan.started_at)) / 1000))} s`
     : "";
 
-/** The CVSS severity words, most serious first. */
-export const SEVERITIES = ["critical", "high", "medium", "low", "none", "not scored"];
+/** The levels of the CVSS scores, most serious first. */
+export const LEVELS = ["critical", "high", "medium", "low", "none", "not scored"];
 
-/**
- * NVD's own word for the CVSS score. CVSS 2.0 records have no "critical" and sometimes no
- * word at all; then only the number is shown.
- */
-export const cvssSeverity = (finding: Finding) => finding.cvss?.severity?.toLowerCase() ?? "none";
+export const levelName = (level: string) => (level === "not scored" ? "not rated yet" : level);
+
+/** For example { critical: 4, high: 11 }. */
+export const countLevels = (items: ReportItem[]): Record<string, number> => {
+  const counts: Record<string, number> = {};
+  for (const { finding } of items) {
+    if (finding) counts[finding.priority.level] = (counts[finding.priority.level] ?? 0) + 1;
+  }
+  return counts;
+};
 
 export const withoutScheme = (url: string) => url.replace(/^https?:\/\//, "");

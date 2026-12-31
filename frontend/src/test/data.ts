@@ -32,7 +32,7 @@ export const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 export const meta: Meta = {
   stages: [],
   states: [{ key: "potentially_applicable", label: "Potentially applicable" }],
-  bands: [],
+  levels: [],
   coverage_reasons: { no_version: "No version was found." },
   lab_targets: [],
   technologies: [],
@@ -47,8 +47,7 @@ export const summary = (changes: Partial<ScanSummary> = {}): ScanSummary => ({
   findings: 0,
   ruled_out: 0,
   known_exploited: 0,
-  cvss: {},
-  bands: {},
+  levels: {},
   not_checked: 0,
   ...changes,
 });
@@ -85,6 +84,7 @@ export const scan = (changes: Partial<ScanDetail> = {}): ScanDetail => ({
   warnings: [],
   technologies: [technology()],
   known_versions: {},
+  patched: [],
   ...changes,
 });
 
@@ -115,13 +115,11 @@ export const report = (changes: Partial<Report> = {}): Report => ({
     vers_version: "1",
     technologies_seen: 1,
   },
-  asset_criticality: 2,
-  internet_facing: true,
   kb_snapshot_id: "kb",
   kb_as_of: AT,
   matcher_version: "1",
   engine_version: "1",
-  formula_version: 2,
+  priority_rules_version: 3,
   items: [],
   abstentions: [],
   coverage: [],
@@ -138,7 +136,7 @@ export const gap = (changes: Partial<Report["coverage"][number]> = {}): Report["
   ...changes,
 });
 
-/** CVSS 7.5, "Potentially applicable": the points already include the factor 0.6. */
+/** CVSS 7.5, "Potentially applicable". */
 export function item(cve: string): ReportItem {
   const finding: Finding = {
     finding_id: `f-${cve}`,
@@ -160,18 +158,7 @@ export function item(cve: string): ReportItem {
       source: "nvd",
       source_type: "Primary",
     },
-    risk: {
-      score: 33.8,
-      band: "low",
-      formula_version: 2,
-      factors: [
-        { name: "severity", value: 0.75, weight: 0.55, contribution: 24.75, note: "CVSS 3.1" },
-        { name: "threat", value: 0, weight: 0.25, contribution: 0, note: "not in CISA KEV" },
-        { name: "criticality", value: 0.5, weight: 0.1, contribution: 3, note: "2 of 3" },
-        { name: "exposure", value: 1, weight: 0.1, contribution: 6, note: "internet-facing" },
-        { name: "applicability", value: 0.6, note: "multiplier" },
-      ],
-    },
+    priority: { level: "high", because: "CVSS 3.1 rates it 7.5, which is high.", rules_version: 3 },
     kb_snapshot_id: "kb",
     generated_at: AT,
   };

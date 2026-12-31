@@ -1,4 +1,4 @@
-"""AssessmentReport v1: everything one scan produced, ready to render.
+"""AssessmentReport v2: everything one scan produced, ready to render.
 
 The JSON file is this contract. The HTML and PDF reports are views of it, so
 the web dashboard and the PDF can never disagree. It keeps every baseline
@@ -9,7 +9,8 @@ vulnerabilities".
 
 from __future__ import annotations
 
-from datetime import date
+from collections.abc import Mapping
+from datetime import date, datetime
 from typing import Literal, Self
 from uuid import UUID
 
@@ -52,7 +53,7 @@ class SourceReportedLead(Contract):
 
 
 class UncomparedCves(Contract):
-    """CVEs whose NVD version could not be ordered against the observed one."""
+    """CVEs whose NVD version could not be ordered against the observed one, or that have none."""
 
     technology: NonEmptyStr
     version: NonEmptyStr
@@ -68,8 +69,11 @@ class CheckedTechnology(Contract):
 
 class UpgradeOption(Contract):
     version: NonEmptyStr = Field(description="First version a CVE record names as not affected.")
-    fixes: int = Field(ge=0, description="Findings of this technology that do not affect it.")
-    known_cves_left: int = Field(ge=0, description="All known CVEs that list it as affected.")
+    fixes: tuple[CveId, ...] = Field(description="Findings of this technology it is not in.")
+    known_cves_left: int = Field(
+        ge=0,
+        description="Known CVEs that list it as affected, except those CAVIE left out.",
+    )
 
 
 class UpgradeAdvice(Contract):
@@ -77,9 +81,6 @@ class UpgradeAdvice(Contract):
 
     technology: NonEmptyStr
     version: NonEmptyStr
-    findings: int = Field(ge=1)
-    known_exploited: int = Field(ge=0)
-    highest_cvss: float | None = Field(default=None, ge=0, le=10)
     options: tuple[UpgradeOption, ...] = Field(
         default=(), description="The best in the same release line, then the best of all."
     )
@@ -91,26 +92,40 @@ class ReportItem(Contract):
     technology: NonEmptyStr
     version: NonEmptyStr
     description: str = Field(default="", description="NVD description, unchanged.")
+    published: date | None = Field(default=None, description="When the CVE was published.")
     kev_added: date | None = Field(default=None, description="Date added to CISA KEV, from NVD.")
+    patched_at: AwareDatetime | None = Field(
+        default=None, description="When a member said that this is already patched."
+    )
     candidate: CandidateMatch
     evaluation: ApplicabilityEvaluation
-    finding: VulnerabilityFinding | None = Field(description="None when Not applicable.")
+    finding: VulnerabilityFinding | None = Field(
+        description="None when Not applicable or set aside."
+    )
 
     @model_validator(mode="after")
     def _belongs_together(self) -> Self:
         if self.evaluation.candidate_id != self.candidate.candidate_id:
             raise ValueError("evaluation and candidate do not belong together")
-        excluded = self.evaluation.state is ApplicabilityState.NOT_APPLICABLE
-        if excluded != (self.finding is None):
-            raise ValueError("exactly the Not applicable candidates have no finding")
+        if (self.ruled_out or self.evaluation.set_aside is not None) != (self.finding is None):
+            raise ValueError("exactly the Not applicable and set-aside candidates have no finding")
         if self.finding and self.finding.evaluation_id != self.evaluation.evaluation_id:
             raise ValueError("finding and evaluation do not belong together")
         return self
 
+    @property
+    def ruled_out(self) -> bool:
+        return self.evaluation.state is ApplicabilityState.NOT_APPLICABLE
+
+    @property
+    def open(self) -> bool:
+        """A finding that nobody has marked as patched."""
+        return self.finding is not None and self.patched_at is None
+
 
 class AssessmentReport(Contract):
     contract: Literal["AssessmentReport"] = "AssessmentReport"
-    contract_version: Literal["1.0"] = "1.0"
+    contract_version: Literal["2.0"] = "2.0"
 
     report_id: UUID
     organization_id: UUID
@@ -119,8 +134,6 @@ class AssessmentReport(Contract):
     generated_at: AwareDatetime
 
     scan: ReportScan
-    asset_criticality: int = Field(ge=1, le=3)
-    internet_facing: bool
 
     kb_snapshot_id: NonEmptyStr
     kb_as_of: AwareDatetime | None = Field(
@@ -128,9 +141,11 @@ class AssessmentReport(Contract):
     )
     matcher_version: NonEmptyStr
     engine_version: NonEmptyStr
-    formula_version: int = Field(ge=1)
+    priority_rules_version: int = Field(ge=3)
 
-    items: tuple[ReportItem, ...] = Field(description="Highest priority first, excluded last.")
+    items: tuple[ReportItem, ...] = Field(
+        description="Most important first, those without a finding last."
+    )
     upgrades: tuple[UpgradeAdvice, ...] = Field(
         default=(), description="One per technology with findings, most urgent first."
     )
@@ -145,6 +160,35 @@ class AssessmentReport(Contract):
     not_compared: tuple[UncomparedCves, ...] = Field(
         default=(), description="CVEs left undecided because a version could not be ordered."
     )
+    old_without_version: tuple[UncomparedCves, ...] = Field(
+        default=(), description="Set aside: old CVEs for which NVD names no version."
+    )
+
+    @property
+    def findings(self) -> list[ReportItem]:
+        """The open findings, most important first."""
+        return [i for i in self.items if i.open]
+
+    def with_patched(self, patched: Mapping[tuple[str, str], datetime]) -> Self:
+        """The report with what members marked as patched: (technology, CVE) -> when.
+
+        Such a CVE is no longer a finding, and an update is not advised because of it.
+        """
+        items = tuple(
+            i.model_copy(update={"patched_at": patched.get((i.technology, i.evaluation.cve_id))})
+            for i in self.items
+        )
+        still_open = {(i.technology, i.evaluation.cve_id) for i in items if i.open}
+        upgrades = []
+        for u in self.upgrades:
+            if all(technology != u.technology for technology, _ in still_open):
+                continue
+            left = [
+                (o, tuple(c for c in o.fixes if (u.technology, c) in still_open)) for o in u.options
+            ]
+            options = tuple(o.model_copy(update={"fixes": fixes}) for o, fixes in left if fixes)
+            upgrades.append(u.model_copy(update={"options": options}))
+        return self.model_copy(update={"items": items, "upgrades": tuple(upgrades)})
 
     @property
     def technologies_not_checked(self) -> set[str]:

@@ -24,7 +24,8 @@ def render() -> dict[str, str]:
     for model in ALL_CONTRACTS:
         schema = model.model_json_schema(mode="serialization")
         schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
-        name = f"{model.__name__}.v1.schema.json"
+        major = str(model.model_fields["contract_version"].default).split(".")[0]
+        name = f"{model.__name__}.v{major}.schema.json"
         out[name] = json.dumps(schema, indent=2, sort_keys=True) + "\n"
     return out
 

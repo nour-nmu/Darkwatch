@@ -46,7 +46,7 @@ def report(version: str, *cves: dict[str, Any]) -> AssessmentReport:
 
 
 def options(result: AssessmentReport) -> list[tuple[str, int, int]]:
-    return [(o.version, o.fixes, o.known_cves_left) for o in result.upgrades[0].options]
+    return [(o.version, len(o.fixes), o.known_cves_left) for o in result.upgrades[0].options]
 
 
 def test_the_same_release_line_comes_first_then_the_best_of_all() -> None:
@@ -54,7 +54,11 @@ def test_the_same_release_line_comes_first_then_the_best_of_all() -> None:
         "5.0.2", cve(1, ("5.0.0", "5.0.9")), cve(2, ("5.0.0", "5.1.0")), cve(3, ("4.0", "5.0.5"))
     )
     assert options(result) == [("5.0.9", 2, 1), ("5.1.0", 3, 0)]
-    assert result.upgrades[0].findings == 3
+    assert result.upgrades[0].options[1].fixes == (
+        "CVE-2099-0001",
+        "CVE-2099-0002",
+        "CVE-2099-0003",
+    )
 
 
 def test_a_fix_that_another_range_of_the_cve_affects_is_not_offered_as_a_fix() -> None:

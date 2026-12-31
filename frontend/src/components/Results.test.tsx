@@ -12,7 +12,7 @@ beforeEach(() => {
 
 async function show(results: Report, of: ScanDetail = scan()) {
   serve({ [PATH]: results });
-  render(<Results scan={of} meta={meta} />);
+  render(<Results scan={of} meta={meta} onChange={() => {}} />);
   await pass(0);
 }
 
@@ -25,22 +25,64 @@ const openTab = (name: RegExp) => {
 test("findings are listed", async () => {
   await show(
     report({ items: [item("CVE-2021-0001"), item("CVE-2021-0002")] }),
-    scan({ summary: summary({ matched: 2, findings: 2, cvss: { high: 2 } }) }),
+    scan({ summary: summary({ matched: 2, findings: 2, levels: { high: 2 } }) }),
   );
   expect(screen.getByRole("button", { name: "Findings 2" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "CVE-2021-0001" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "CVE-2021-0002" })).toBeTruthy();
 });
 
-test("the priority points say that applicability is already included", async () => {
+test("the level is the one of the CVSS score, and the page says why", async () => {
   await show(report({ items: [item("CVE-2021-0001")] }));
+  expect(screen.getByText("7.5 high")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "CVE-2021-0001" }));
-  expect(screen.getByText("× 0.6, included above")).toBeTruthy();
+  expect(screen.getByText("CVSS 3.1 rates it 7.5, which is high.")).toBeTruthy();
+});
+
+test("what is marked as patched is not a finding and can be moved back", async () => {
+  const patched = { technology: "Nginx", cve_id: "CVE-2021-0002", marked_at: "2026-01-01T00:00:00Z", seen_again: true };
+  const items = [item("CVE-2021-0001"), { ...item("CVE-2021-0002"), patched_at: patched.marked_at }];
+  await show(report({ items }), scan({ patched: [patched] }));
+  expect(screen.getByRole("button", { name: "Findings 1" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "CVE-2021-0002" })).toBeNull();
+  openTab(/^Already patched \d/);
+  expect(screen.getByText(/A later scan still finds 1 of these CVEs/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Move back" }));
+  expect(fetch).toHaveBeenLastCalledWith(
+    "/api/scans/s1/patched",
+    expect.objectContaining({
+      method: "PUT",
+      body: JSON.stringify({ technology: "Nginx", cve_ids: ["CVE-2021-0002"], mark: "open" }),
+    }),
+  );
+});
+
+test("the page starts with what to update, and an update can be marked as done", async () => {
+  const items = [item("CVE-2021-0001"), item("CVE-2021-0002")];
+  const options = [{ version: "1.20.1", fixes: ["CVE-2021-0001"], known_cves_left: 0 }];
+  await show(report({ items, upgrades: [{ technology: "Nginx", version: "1.18.0", options }] }));
+  expect(screen.getByText(/We found 2 possible vulnerabilities in 1 technology/)).toBeTruthy();
+  expect(screen.getByText(/fixes 1 of 2/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "We already did this" }));
+  expect(fetch).toHaveBeenLastCalledWith(
+    "/api/scans/s1/patched",
+    expect.objectContaining({ body: expect.stringContaining('"mark":"patched"') }),
+  );
+});
+
+test("a CVE that was set aside is left out with its reason", async () => {
+  const aside = item("CVE-2006-0001");
+  aside.finding = null;
+  aside.evaluation.set_aside = "NVD names no version for it.";
+  await show(report({ items: [aside] }));
+  expect(screen.getByRole("button", { name: "Findings 0" })).toBeTruthy();
+  openTab(/^Left out/);
+  expect(screen.getByText("NVD names no version for it.")).toBeTruthy();
 });
 
 test("a failed report request is tried again until the report is there", async () => {
   serve({});
-  render(<Results scan={scan()} meta={meta} />);
+  render(<Results scan={scan()} meta={meta} onChange={() => {}} />);
   await pass(0);
   expect(screen.getByRole("alert").textContent).toContain("not answering");
 
@@ -79,7 +121,7 @@ test("versions that could not be compared are shown and do not look clean", asyn
 
   openTab(/^Technologies/);
   expect(screen.getByText("1 CVE could not be compared")).toBeTruthy();
-  expect(screen.queryByText("No matching CVE")).toBeNull();
+  expect(screen.queryByText("Checked, no known CVEs")).toBeNull();
 });
 
 test("the count of the tab covers everything in it", async () => {

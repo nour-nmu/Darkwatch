@@ -15,12 +15,14 @@ darkwatch-report demo/scans/t2-nginx-1.18.0.json --host 127.0.0.1 --snapshot dem
 
 Open `reports/t2-nginx-1.18.0.html`.
 
-- 31 CVEs match the version. 8 are *Likely applicable*. The other 23 are only
-  *Potentially applicable*, because something they need cannot be seen from outside.
+- The report starts with what to do: update to 1.30.7 or later, which fixes all 27.
+- 31 CVEs match the version. All need something that cannot be seen from outside, so they are
+  *Potentially applicable*. 4 of them are about the mail proxy of nginx. This nginx serves a
+  website, so they are left out of the list, with the reason.
 - Go to **CVE-2021-23017** under "Also in detail". The version is inside the
   NVD range, but the CVE needs the `resolver` directive, which cannot be seen
   from outside. The report lists it as missing evidence instead of guessing.
-- "Why this priority" shows every point of the score.
+- The level is the CVSS level. Weak evidence never lowers it.
 - CVE-2019-20372 is absent: it was fixed in 1.17.7, before this version.
 
 ## 2. Apache httpd 2.4.49: ruling out and prioritizing (3 min)
@@ -30,10 +32,10 @@ darkwatch-report demo/scans/t1-httpd-2.4.49.json --host 127.0.0.1 --snapshot dem
 ```
 
 - 87 CVEs match by version. 6 are **ruled out** because they affect only Windows
-  and the banner says Unix. 24 are *Likely* and 57 *Potentially applicable*.
-- CVE-2021-41773 is in CISA's Known Exploited list but comes fifth. It depends on a
-  setting that cannot be seen from outside, so it is only *Potentially*
-  applicable. Whether known-exploited CVEs should rank higher is still open.
+  and the banner says Unix. 6 are *Likely* and 75 *Potentially applicable*.
+- CVE-2021-41773 is on CISA's Known Exploited list, so it comes first, as Critical. It depends
+  on a setting that cannot be seen from outside, so it is only *Potentially* applicable. The
+  report says both.
 
 ## 3. Hidden version: an honest Unknown (2 min)
 

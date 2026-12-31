@@ -15,12 +15,10 @@ from __future__ import annotations
 import json
 import logging
 import time
-from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from functools import cache
-from typing import Any
 from uuid import UUID
 
 import httpx
@@ -28,7 +26,6 @@ from sqlalchemy import Connection, Engine, select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from darkwatch.config import nvd_settings
-from darkwatch.contracts import AssessmentReport
 from darkwatch.ingest import IngestError, ScanContext, apply_known_versions, ingest_report
 from darkwatch.kb import cve_program_sync
 from darkwatch.kb.catalog import MVP_CATALOG, get_product
@@ -41,7 +38,7 @@ from darkwatch.kb.sync import MAX_REREADS, sync_products
 from darkwatch.pipeline import run_pipeline
 from darkwatch.platform.models import Scan, Website
 from darkwatch.platform.scanner_client import ScannerClient, ScannerError
-from darkwatch.platform.service import known_versions, owner_approved, verify_website
+from darkwatch.platform.service import known_versions, owner_approved, store_report, verify_website
 from darkwatch.reporting import build_report
 
 log = logging.getLogger(__name__)
@@ -105,23 +102,6 @@ def _age_warning(kb: LocalKbSource) -> str | None:
     if datetime.now(UTC) - kb.as_of > OLD_DATA:
         return f"The CVE data was last updated on {kb.as_of:%Y-%m-%d}, so newer CVEs are missing."
     return None
-
-
-def summarize(report: AssessmentReport) -> dict[str, Any]:
-    findings = [i.finding for i in report.items if i.finding]
-    return {
-        "technologies": report.scan.technologies_seen,
-        "checked": report.technologies_checked,
-        "matched": len(report.items),
-        "findings": len(findings),
-        "ruled_out": len(report.items) - len(findings),
-        "known_exploited": sum(i.kev_added is not None for i in report.items if i.finding),
-        "cvss": dict(
-            Counter(((f.cvss and f.cvss.severity) or "not scored").lower() for f in findings)
-        ),
-        "bands": dict(Counter(f.risk.band for f in findings)),
-        "not_checked": len(report.technologies_not_checked),
-    }
 
 
 class Worker:
@@ -272,9 +252,9 @@ class Worker:
                 scan.warnings = [*scan.warnings, warning]
             pipeline = run_pipeline(ingest, kb, on_step=enter)
             report = build_report(pipeline, kb, context)
-        scan.report = report.model_dump(mode="json")
-        scan.summary = summarize(report)
-        note(f"{scan.summary['matched']} CVEs matched, {scan.summary['ruled_out']} ruled out")
+        session.refresh(website, ["patched"])  # a member can mark one while the scan runs
+        summary = store_report(scan, report)
+        note(f"{summary['matched']} CVEs matched, {summary['ruled_out']} ruled out")
 
     def refresh_next(self) -> bool:
         """Read the catalog product with the oldest CVE data again. Returns False if none is due.

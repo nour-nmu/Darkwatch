@@ -651,9 +651,6 @@ input[type="checkbox"] {
 [data-level="low"] {
   --level: var(--level-low);
 }
-[data-level="informational"] {
-  --level: var(--level-informational);
-}
 
 .levels {
   display: flex;
@@ -1062,25 +1059,6 @@ button.cve[aria-expanded="true"]::before {
   overflow-wrap: anywhere;
 }
 
-.factors th,
-.factors td {
-  padding: 0.125rem 0.75rem 0.125rem 0;
-  font-size: var(--text-small);
-  font-weight: 400;
-  text-align: left;
-}
-
-.factors th::first-letter {
-  text-transform: uppercase;
-}
-
-.factors td:last-child {
-  padding-right: 0;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
-}
-
 @media (max-width: 44rem) {
   .verify dl {
     grid-template-columns: 1fr;
@@ -1129,7 +1107,7 @@ button.cve[aria-expanded="true"]::before {
   }
 }
 
-/* Fix first, changes, stated versions */
+/* What to do first, changes, stated versions */
 .fix-first ol {
   display: grid;
 }
