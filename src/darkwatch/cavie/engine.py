@@ -397,6 +397,23 @@ def rule_optional_feature(ctx: _Context, out: _Collector) -> None:
             )
 
 
+def rule_attack_requirements(ctx: _Context, out: _Collector) -> None:
+    """CAVIE-COND-03. Only where no other rule could say what the CVE needs."""
+    if ctx.record is None or ctx.candidate.cve_id in ctx.rules.conditions:
+        return
+    if "condition_open" in out.facts:
+        return
+    if any(m.version == "4.0" and "/AT:P/" in m.vector for m in ctx.record.cvss):
+        out.facts.add("condition_open")
+        out.add(
+            "CAVIE-COND-03",
+            "missing",
+            "configuration",
+            "Its CVSS 4.0 score says that the attack works only under special conditions, but "
+            "not which ones. Read the advisory to see if they are true here.",
+        )
+
+
 def rule_backport(ctx: _Context, out: _Collector) -> None:
     """CAVIE-BACKPORT-01."""
     for e in ctx.observation.evidence:
@@ -457,6 +474,7 @@ EVIDENCE_RULES = (
     rule_platform_conditions,
     rule_curated_conditions,
     rule_optional_feature,
+    rule_attack_requirements,
     rule_backport,
     rule_scanner_lead,
     rule_nvd_status,

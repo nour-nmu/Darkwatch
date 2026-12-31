@@ -651,6 +651,28 @@ export interface components {
             source_type: "Primary" | "Secondary";
         };
         /**
+         * EpssScore
+         * @description The forecast of FIRST's EPSS model for the whole world, not for this asset.
+         */
+        EpssScore: {
+            /**
+             * Probability
+             * @description That attackers try to use the CVE in the next 30 days.
+             */
+            probability: number;
+            /**
+             * Percentile
+             * @description Share of all CVEs with the same or a lower probability.
+             */
+            percentile: number;
+            /**
+             * Day
+             * Format: date
+             * @description The day of the forecast.
+             */
+            day: string;
+        };
+        /**
          * EvidenceItem
          * @description One labelled piece of evidence for or against applicability.
          */
@@ -1442,6 +1464,7 @@ export interface components {
             cvss?: components["schemas"]["CvssScore"] | null;
             /** @description The score in an older CVSS version, if that gives another level. */
             older_cvss?: components["schemas"]["CvssScore"] | null;
+            epss?: components["schemas"]["EpssScore"] | null;
             priority: components["schemas"]["Priority"];
             /**
              * Remediation

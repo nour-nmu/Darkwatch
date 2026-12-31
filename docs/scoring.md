@@ -3,11 +3,11 @@
 ```
 ApplicabilityEvaluation + NVD record
         ──CVSS──▶ level        how serious the CVE is
-        ──KEV, level, state──▶ order   what to look at first
+        ──KEV, level, state, EPSS──▶ order   what to look at first
         ──+ NVD remediation──▶ VulnerabilityFinding
 ```
 
-**Decided by Nour on 2026-12-31** (`scoring/priority.py`, rules v3). It replaces our own score
+**Decided by Nour on 2026-12-31** (`scoring/priority.py`, rules v4). It replaces our own score
 of 0 to 100.
 
 ## Why there is no score of our own any more
@@ -24,6 +24,7 @@ Now each question has its own answer, and none of them hides another:
 | How serious is it? | Level: Critical, High, Medium, Low | CVSS |
 | Does it apply here? | One of the five applicability states | CAVIE |
 | Do attackers use it? | Known to be exploited, with the date | CISA KEV, through NVD |
+| Will they use it soon? | Attack forecast, 0 to 100% for the next 30 days | EPSS, a model of FIRST |
 
 ## Level
 
@@ -47,12 +48,18 @@ vendor, for example CVE-2026-48899: 9.8 and 5.3. Another 14 go from High to Crit
 2. the level. A CVE without a score comes right after High if it was published in the last
    365 days, otherwise after Medium
 3. the applicability state: strong, likely, potentially
-4. the CVSS score
+4. the attack forecast (EPSS), highest first
+5. the CVSS score
 
 The age is counted from the date of the CVE data, so the same data gives the same order.
 
-**Not used:** EPSS, the exploitation forecast of FIRST, would need a new approved source. The
-importance of a server can help to choose between servers when there is a page to set it.
+**Why EPSS is only step 4** (assistant proposal; Nour asked for EPSS on 2026-12-31). Steps 1 to 3
+are Nour's decision, and EPSS does not change them. It sorts CVEs that were equal before: Apache
+2.4.49 has 63 Critical and High CVEs, and only 17 of them have a forecast of 10% or more. It is
+not used for the level, because a likely attack is not the same as a serious one. Known-exploited
+CVEs stay first, because EPSS can miss them.
+
+**Not used:** the importance of a server can help to choose between servers when there is a page to set it.
 
 ## Findings (`scoring/findings.py`)
 
@@ -69,7 +76,7 @@ importance of a server can help to choose between servers when there is a page t
 
 ## Results
 
-Made with `cavie-1.6`. The first two are the recorded real scans in `demo/scans`. The sample is
+Made with `cavie-1.7`. The first two are the recorded real scans in `demo/scans`. The sample is
 `tests/fixtures/vers/sample-output.json` with the KB `nvd-0e65f786157585f9`.
 
 | Scan | Findings | Critical | High | Medium | Low |

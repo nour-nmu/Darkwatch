@@ -20,6 +20,12 @@ export const LEVELS = ["critical", "high", "medium", "low", "none", "not scored"
 
 export const levelName = (level: string) => (level === "not scored" ? "not rated yet" : level);
 
+/** An EPSS probability in words. It is never 0 or 1. */
+export const chance = (probability: number) => {
+  if (probability < 0.01) return "under 1%";
+  return probability >= 0.995 ? "over 99%" : `${Math.round(probability * 100)}%`;
+};
+
 /** For example { critical: 4, high: 11 }. */
 export const countLevels = (items: ReportItem[]): Record<string, number> => {
   const counts: Record<string, number> = {};

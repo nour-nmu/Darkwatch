@@ -11,6 +11,7 @@ darkwatch.scoring.priority.
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Literal, Self
 from uuid import UUID
 
@@ -33,6 +34,18 @@ class CvssScore(Contract):
     severity: CvssSeverity | None = None
     source: NonEmptyStr = Field(description="Who scored it, e.g. 'nvd@nist.gov' or a CNA.")
     source_type: Literal["Primary", "Secondary"]
+
+
+class EpssScore(Contract):
+    """The forecast of FIRST's EPSS model for the whole world, not for this asset."""
+
+    probability: float = Field(
+        ge=0.0, le=1.0, description="That attackers try to use the CVE in the next 30 days."
+    )
+    percentile: float = Field(
+        ge=0.0, le=1.0, description="Share of all CVEs with the same or a lower probability."
+    )
+    day: date = Field(description="The day of the forecast.")
 
 
 class Priority(Contract):
@@ -96,6 +109,7 @@ class VulnerabilityFinding(Contract):
         default=None,
         description="The score in an older CVSS version, if that gives another level.",
     )
+    epss: EpssScore | None = None
     priority: Priority
     remediation: tuple[Remediation, ...] = ()
 

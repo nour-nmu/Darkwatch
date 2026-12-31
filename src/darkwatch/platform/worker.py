@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from functools import cache
@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from darkwatch.config import nvd_settings
 from darkwatch.ingest import IngestError, ScanContext, apply_known_versions, ingest_report
-from darkwatch.kb import cve_program_sync
+from darkwatch.kb import cve_program_sync, epss
 from darkwatch.kb.catalog import MVP_CATALOG, get_product
 from darkwatch.kb.db import freeze
 from darkwatch.kb.nvd_client import NvdClient, NvdError, RateLimiter
@@ -49,6 +49,7 @@ RETRY_AFTER_S = 3600.0
 CHECK_EVERY_S = 60.0
 OLD_DATA = timedelta(days=7)
 _NEVER = datetime.min.replace(tzinfo=UTC)
+Update = Callable[[Session, httpx.Client], list[str]]
 _LOCK = 0x4441524B  # "DARK"
 
 
@@ -111,14 +112,14 @@ class Worker:
         scanner: ScannerClient,
         nvd_client: ClientFactory = _live_client,
         lock: Connection | None = None,
-        update_cve_program: Callable[[Session, httpx.Client], list[str]] = cve_program_sync.update,
+        daily_updates: Sequence[Update] = (cve_program_sync.update, epss.update),
     ) -> None:
         """`lock`: the connection from only_worker. The worker stops when it is lost."""
         self._sessions = sessions
         self._scanner = scanner
         self._nvd_client = nvd_client
         self._lock = lock
-        self._update_cve_program = update_cve_program
+        self._daily_updates = daily_updates
         self._check_at = 0.0
         self._retry_at: dict[str, float] = {}  # catalog products whose last refresh failed
 
@@ -239,7 +240,8 @@ class Worker:
 
         enter("cve_data")
         with httpx.Client(timeout=30) as http:
-            scan.warnings = [*scan.warnings, *self._update_cve_program(session, http)]
+            for daily_update in self._daily_updates:
+                scan.warnings = [*scan.warnings, *daily_update(session, http)]
         fetched = fetch_missing_products(self._sessions, self._nvd_client, ingest.observations)
         scan.warnings = [*scan.warnings, *fetched.warnings]
         for vendor, product in sorted(fetched.available):

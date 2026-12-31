@@ -17,7 +17,8 @@ from sqlalchemy.orm import Session, selectinload
 
 from darkwatch.contracts.common import cpe23_components
 from darkwatch.kb.catalog import catalog_pairs
-from darkwatch.kb.models import KbConfigNode, KbCpeMatch, KbCve
+from darkwatch.kb.epss import Epss, EpssScores, current_day
+from darkwatch.kb.models import KbConfigNode, KbCpeMatch, KbCve, KbEpss
 from darkwatch.kb.nvd_models import parse_cve
 from darkwatch.kb.runs import complete_until, data_as_of
 from darkwatch.kb.snapshot import fingerprint, kb_fingerprint
@@ -109,6 +110,10 @@ class VulnKnowledgeSource(Protocol):
 
     def get_cve(self, cve_id: str) -> KbCveRecord | None: ...
 
+    def epss(self, cve_id: str) -> Epss | None:
+        """The chance that attackers use it soon, if we have the scores."""
+        ...
+
 
 def _record(row: KbCve) -> KbCveRecord:
     configs: dict[int, list[KbConfigNode]] = {}
@@ -193,6 +198,7 @@ class LocalKbSource:
         self.as_of = data_as_of(session, on_demand)
         self.covered = catalog_pairs(complete_until(session, snapshots=True)) | on_demand
         self._records: dict[str, KbCveRecord | None] = {}
+        self._epss_day = current_day(session)
 
     @property
     def snapshot_id(self) -> str:
@@ -220,6 +226,11 @@ class LocalKbSource:
             row = self._session.scalar(select(KbCve).where(KbCve.cve_id == cve_id).options(*_LOAD))
             self._records[cve_id] = _record(row) if row else None
         return self._records[cve_id]
+
+    def epss(self, cve_id: str) -> Epss | None:
+        if self._epss_day is None or (row := self._session.get(KbEpss, cve_id)) is None:
+            return None
+        return Epss(row.probability, row.percentile, self._epss_day)
 
 
 def _utc(value: datetime) -> datetime:
@@ -293,8 +304,10 @@ class InMemoryKbSource:
         raw_cves: list[dict[str, Any]],
         as_of: datetime | None = None,
         covered: Iterable[tuple[str, str]] = (),
+        epss: EpssScores | None = None,
     ) -> None:
         self.as_of = as_of
+        self._epss = epss
         self.covered = frozenset(covered)
         self._records = {r.cve_id: r for r in map(record_from_raw, raw_cves)}
         self._snapshot_id = fingerprint((c["id"], raw_sha256(c)) for c in raw_cves)
@@ -315,3 +328,6 @@ class InMemoryKbSource:
 
     def get_cve(self, cve_id: str) -> KbCveRecord | None:
         return self._records.get(cve_id)
+
+    def epss(self, cve_id: str) -> Epss | None:
+        return self._epss.get(cve_id) if self._epss else None

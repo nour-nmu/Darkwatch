@@ -2,11 +2,11 @@
 
     level   the level of the CVSS score, never raised or lowered by us
     order   known to be exploited, then the level, then how well the evidence supports the
-            CVE, then the CVSS score
+            CVE, then the EPSS forecast, then the CVSS score
 
-Versions 1 and 2 were a formula with a score of 0 to 100. Its weights were never tested, and it
-rated CVEs with CVSS 9.8 as Medium. What CAVIE found out decides whether a CVE is listed and
-how sure we are, not how serious it is.
+Version 3 did not use EPSS. Versions 1 and 2 were a formula with a score of 0 to 100. Its weights
+were never tested, and it rated CVEs with CVSS 9.8 as Medium. What CAVIE found out decides whether
+a CVE is listed and how sure we are, not how serious it is.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from darkwatch.contracts import ApplicabilityState, CvssScore, Priority, Vulnera
 from darkwatch.contracts.finding import Level
 from darkwatch.kb.source import KbCveRecord, KbCvssRecord
 
-PRIORITY_RULES = 3
+PRIORITY_RULES = 4
 
 _NEWEST_FIRST = ("4.0", "3.1", "3.0", "2.0")
 _STATES = tuple(ApplicabilityState)  # strongest evidence first
@@ -86,12 +86,13 @@ def prioritize(cvss: CvssScore | None, record: KbCveRecord | None, *, new: bool)
 
 def priority_order(
     finding: VulnerabilityFinding, *, exploited: bool, new: bool
-) -> tuple[bool, int, int, float, str]:
+) -> tuple[bool, int, int, float, float, str]:
     """Sort key, most important first."""
     return (
         not exploited,
         _place(finding.priority.level, new),
         _STATES.index(finding.applicability),
+        -(finding.epss.probability if finding.epss else 0.0),
         -(finding.cvss.base_score if finding.cvss else 0.0),
         finding.cve_id,
     )

@@ -87,6 +87,7 @@ browser -> app -> PostgreSQL <- worker -> scanner -> website
                                   |
                                   +-> NVD API (daily refresh, and products outside the catalog)
                                   +-> CVE Program (one file for each day since the last scan)
+                                  +-> EPSS scores (one file a day)
 ```
 
 | Part | Code | Job |
@@ -107,6 +108,9 @@ browser -> app -> PostgreSQL <- worker -> scanner -> website
   product they affect. For those, `data/cve_program` holds the product and versions that the
   publisher of the CVE stated. NVD's own analysis replaces it as soon as there is one, and the
   evidence of each finding says which of the two was used. See `docs/knowledge-base.md`.
+- **Attack forecasts:** the first scan of a day reads the EPSS scores of all CVEs, about 3 MB. If
+  that fails, the scan goes on with the scores it has, and warns when they are more than 7 days
+  old. See `docs/knowledge-base.md`.
 - **The scanner's firewall:** it cannot connect to private networks, this computer or cloud
   metadata addresses, whatever a page or DNS name points to. It then gives up root. If the
   firewall cannot be set, the scanner does not start.

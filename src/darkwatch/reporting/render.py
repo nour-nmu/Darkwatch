@@ -118,6 +118,11 @@ def affected_range(item: ReportItem) -> str:
     return "every version (NVD gives no range)" if version == "*" else f"exactly {version}"
 
 
+def _epss_day(findings: Collection[ReportItem]) -> date | None:
+    forecasts = (i.finding.epss for i in findings if i.finding)
+    return next((f.day for f in forecasts if f), None)
+
+
 def _view(report: AssessmentReport, detail: Collection[str]) -> dict[str, Any]:
     findings = report.findings
     top, rest = findings[:DETAILED_FINDINGS], findings[DETAILED_FINDINGS:]
@@ -135,6 +140,7 @@ def _view(report: AssessmentReport, detail: Collection[str]) -> dict[str, Any]:
         "level_labels": LEVEL_LABELS,
         "states": Counter(i.evaluation.state for i in report.items if i.open or i.ruled_out),
         "state_order": tuple(ApplicabilityState),
+        "epss_day": _epss_day(findings),
         "known_exploited": sum(i.kev_added is not None for i in findings),
         "technologies": _technology_rows(report),
         "affected_range": affected_range,
@@ -144,6 +150,13 @@ def _view(report: AssessmentReport, detail: Collection[str]) -> dict[str, Any]:
 
 def _day(value: date) -> str:
     return f"{value.day} {value:%B %Y}"
+
+
+def _chance(probability: float) -> str:
+    """An EPSS probability in words. It is never 0 or 1."""
+    if probability < 0.01:
+        return "under 1%"
+    return "over 99%" if probability >= 0.995 else f"{probability:.0%}"
 
 
 def _when(value: datetime) -> str:
@@ -163,7 +176,7 @@ def render_html(report: AssessmentReport, detail: Collection[str] = ()) -> str:
         trim_blocks=True,
         lstrip_blocks=True,
     )
-    env.filters |= {"day": _day, "when": _when, "counts": _counts}
+    env.filters |= {"day": _day, "when": _when, "chance": _chance, "counts": _counts}
     return env.get_template("report.html.j2").render(_view(report, detail))
 
 

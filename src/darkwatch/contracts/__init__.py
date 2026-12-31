@@ -22,6 +22,7 @@ from darkwatch.contracts.candidate import (
 from darkwatch.contracts.common import CONTRACTS_VERSION
 from darkwatch.contracts.finding import (
     CvssScore,
+    EpssScore,
     Priority,
     Remediation,
     VulnerabilityFinding,
@@ -55,6 +56,7 @@ __all__ = [
     "CoverageEntry",
     "CpeReadiness",
     "CvssScore",
+    "EpssScore",
     "EvidenceItem",
     "MatchedCriterion",
     "ObservedEvidence",

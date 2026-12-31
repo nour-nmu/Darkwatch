@@ -47,6 +47,12 @@ review. Decision D2 is a **team decision** (Nour, 2026-12-21).
 > aside, and does not assume a silent fix for a CVE published in the last 12 months (**team
 > decisions**, Nour, 2026-12-31; the word lists and the numbers of days are assistant
 > proposals). Before, all 8 "Likely" nginx CVEs needed a setup that CAVIE did not mention.
+>
+> `cavie-1.7` reads one more statement of the people who score CVEs: CVSS 4.0 has a value for
+> "the attack works only under special conditions". Where nothing else says what a CVE needs,
+> that value makes it "Potentially" (assistant proposal, following the team decision for
+> special setups). In the sample scan this lowers 17 of 116 "Likely" CVEs. The two recorded lab
+> scans do not change.
 
 ## Inputs
 
@@ -64,6 +70,7 @@ snapshot), so the two systems can be compared fairly in the evaluation.
 | CAVIE-PLAT-01 | platform_condition | see below | `platform_condition_open` / `platform_mismatch` |
 | CAVIE-COND-01 | configuration / platform_condition | curated condition for this CVE: supporting, contradictory or missing (see below) | `conditions_met` / `condition_open` / `platform_mismatch` |
 | CAVIE-COND-02 | configuration | missing: no curated entry, but the description names what the CVE needs: a module, HTTP/2 or HTTP/3, a directive, CGI or Lua scripts, a back-end server, React Server Components, a PHP or OpenSSL function, or a setup in words such as "when ... is enabled". If a banner names that module, this is added as supporting evidence, but its configuration stays missing | `condition_open` |
+| CAVIE-COND-03 | configuration | missing: no rule above names what the CVE needs, but its CVSS 4.0 score has Attack Requirements: Present (`AT:P`), so the attack works only under special conditions | `condition_open` |
 | CAVIE-BACKPORT-01 | vendor_backport | missing: the banner, or the version the owner entered, names a Linux distribution (fixes may be backported). For a CVE published in the last 365 days it is only noted, because the fix may not be in the package yet | `backport_possible` |
 | CAVIE-LEAD-01 | scanner_lead | supporting: a scanner run by Vers reported the same CVE | `scanner_lead` |
 | CAVIE-KB-01 | nvd_status | contradictory: NVD rejected the record | `kb_rejected` |
@@ -154,11 +161,11 @@ candidates as the baseline:
 | --- | --- | --- | --- | --- | --- |
 | Apache 2.4.49 (banner `(Ubuntu)`) | 0 | 2 | 79 | 0 | 6 |
 | nginx 1.18.0 | 0 | 0 | 31 | 4 | 0 |
-| PHP 8.1.2 (medium confidence) | 0 | 18 | 27 | 1 | 0 |
-| Joomla 4.2.0 | 0 | 88 | 25 | 23 | 0 |
+| PHP 8.1.2 (medium confidence) | 0 | 12 | 33 | 1 | 0 |
+| Joomla 4.2.0 | 0 | 77 | 36 | 23 | 0 |
 | WordPress 6.4.2 | 0 | 3 | 2 | 1 | 0 |
 | OpenSSL 1.1.1k | 0 | 5 | 44 | 0 | 0 |
-| **Total** | **0** | **116** | **208** | **29** | **6** |
+| **Total** | **0** | **99** | **225** | **29** | **6** |
 
 The sample report is mocked. The recorded real scans (`demo/scans`, KB in
 `demo/kb`) give:
@@ -179,7 +186,7 @@ Examples:
   Ubuntu. NVD's configuration says so for 3 (CVE-2022-28330, CVE-2024-40898,
   CVE-2024-43394) and only the description for the other 3 (CVE-2024-38472,
   CVE-2025-59775, CVE-2026-59685). The baseline reports them; CAVIE does not.
-- 23 of Joomla's 25 "Potentially applicable" results are the unbounded `*` criteria
+- 23 of Joomla's 36 "Potentially applicable" results are the unbounded `*` criteria
   noted in `docs/matching.md`, all from 2006 to 2015. They are set aside.
 - Most Apache CVEs are "Potentially" because the Ubuntu banner means fixes may
   have been backported. The 2 "Likely" ones are new.
@@ -204,7 +211,7 @@ before the evaluation runs.
   count them as "not reported by CAVIE", never as correct on their own.
 - **Each technology is judged on its own banner.** In the sample, Apache's banner
   says Ubuntu, so its CVEs stay "Potentially". PHP on the same host does not name
-  a distribution, so 18 of its CVEs are "Likely", although Ubuntu may have
+  a distribution, so 12 of its CVEs are "Likely", although Ubuntu may have
   backported those fixes too. Sharing that hint across one host is **open for the
   team**.
 - "Strong" still needs high version confidence, which a banner does not give.
@@ -214,9 +221,33 @@ before the evaluation runs.
 - CAVIE-COND-02 reads words, not meaning: it also fires when the text mentions a
   module that is not a requirement. It can only lower a state to "Potentially", and the level
   stays the CVSS level.
+- CAVIE-COND-03 knows that there are conditions, not which ones. Few CVEs have a CVSS 4.0
+  score: 122 of the 3,015 in the snapshot. Publishers also use the value differently, so a CVE
+  without it can still need a special setup.
 - OS hints come only from the observation's own evidence strings.
 - The decision table is hand-written. Weights and thresholds are judgement
   calls to review with the team, and later to check against the evaluation.
+
+## Could a trained model read the descriptions?
+
+Tried on 2026-12-31, and **not used**. No ready-made model was found that names the setup a CVE
+needs. So a first model was trained (word and word pair weights, logistic regression) on CVE Program
+records with a CVSS 4.0 score, 16.5% of them with `AT:P`. It was trained on 17,615 CVEs
+published before July 2026 and tested on 25,255 later ones:
+
+| | Precision | Recall | F1 |
+| --- | --- | --- | --- |
+| Our word rules (COND-02) | 0.42 | 0.11 | 0.17 |
+| The model | 0.47 | 0.43 | 0.45 |
+
+The model finds more, but it is wrong in more than half of its hits and cannot say **what** the
+CVE needs. The labels are also uneven, because each publisher scores differently. That is not
+good enough to decide anything in a report.
+
+The next step to try (proposal): a large language model that reads a description once and returns
+the needed setup with the exact words it comes from. Code checks that these words are in the
+text, and the answer may only become missing evidence. It needs a few hundred CVEs labelled by the
+team first, and is kept only if it beats the word rules on them.
 
 ## Usage
 

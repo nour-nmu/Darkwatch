@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from darkwatch.cavie import assess_run
-from darkwatch.contracts import ApplicabilityState
+from darkwatch.contracts import ApplicabilityState, EpssScore
 from darkwatch.contracts.candidate import VersionBounds
 from darkwatch.ingest import IngestResult
 from darkwatch.kb.source import InMemoryKbSource, KbCveRecord, KbCvssRecord
@@ -89,16 +89,19 @@ def test_order_of_the_findings(sample_ingest: IngestResult, fixture_kb: InMemory
         *,
         exploited: bool = False,
         new: bool = False,
+        epss: float = 0.0,
     ) -> Any:
         cvss, _ = cvss_scores(_with(record, cvss=(_metric("3.1", base),) if base else ()))
         priority = prioritize(cvss, record, new=new)
         finding = some.model_copy(update={"applicability": state, "cvss": cvss})
-        finding = finding.model_copy(update={"priority": priority})
+        forecast = EpssScore(probability=epss, percentile=0.5, day=date(2026, 12, 31))
+        finding = finding.model_copy(update={"priority": priority, "epss": forecast})
         return priority_order(finding, exploited=exploited, new=new)
 
     expected = [
         key(5.0, exploited=True),  # attackers use it
         key(9.0, S.LIKELY_APPLICABLE),
+        key(9.0, epss=0.6),  # weaker evidence, but attacks are likely
         key(9.8),  # as serious, but the evidence is weaker
         key(7.5),
         key(7.0),

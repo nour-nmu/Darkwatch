@@ -1346,6 +1346,39 @@
         "title": "CvssScore",
         "description": "A CVSS score as published in the NVD record."
       },
+      "EpssScore": {
+        "properties": {
+          "probability": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Probability",
+            "description": "That attackers try to use the CVE in the next 30 days."
+          },
+          "percentile": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Percentile",
+            "description": "Share of all CVEs with the same or a lower probability."
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day",
+            "description": "The day of the forecast."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "probability",
+          "percentile",
+          "day"
+        ],
+        "title": "EpssScore",
+        "description": "The forecast of FIRST's EPSS model for the whole world, not for this asset."
+      },
       "EvidenceItem": {
         "properties": {
           "role": {
@@ -2985,6 +3018,16 @@
               }
             ],
             "description": "The score in an older CVSS version, if that gives another level."
+          },
+          "epss": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EpssScore"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "priority": {
             "$ref": "#/components/schemas/Priority"

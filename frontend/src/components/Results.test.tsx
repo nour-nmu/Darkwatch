@@ -37,6 +37,7 @@ test("the level is the one of the CVSS score, and the page says why", async () =
   expect(screen.getByText("7.5 high")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "CVE-2021-0001" }));
   expect(screen.getByText("CVSS 3.1 rates it 7.5, which is high.")).toBeTruthy();
+  expect(screen.getByText("Attack forecast: 42%")).toBeTruthy();
 });
 
 test("what is marked as patched is not a finding and can be moved back", async () => {

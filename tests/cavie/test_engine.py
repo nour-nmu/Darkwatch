@@ -23,7 +23,7 @@ from darkwatch.contracts import (
 from darkwatch.contracts.candidate import AlternativeMatch, VersionBounds
 from darkwatch.contracts.observation import OWNER_STATEMENT, ObservedEvidence
 from darkwatch.ingest import IngestResult, ScannerLead
-from darkwatch.kb.source import InMemoryKbSource, KbCveRecord
+from darkwatch.kb.source import InMemoryKbSource, KbCveRecord, KbCvssRecord
 from darkwatch.matching.matcher import match_observations
 from tests.matching.conftest import SAMPLE_REPORT, raw_fixture
 from tests.matching.test_matcher import _write_snapshot, as_range
@@ -657,3 +657,23 @@ def test_only_an_old_cve_without_any_version_is_set_aside(
         other_ids=(),
     )
     assert reason(unbounded, old, leads=[lead]) is None
+
+
+@pytest.mark.parametrize(
+    ("requirements", "state"), [("P", S.POTENTIALLY_APPLICABLE), ("N", S.LIKELY_APPLICABLE)]
+)
+def test_special_conditions_according_to_the_cvss_score(
+    nginx: tuple[CandidateMatch, TechnologyObservation],
+    fixture_kb: InMemoryKbSource,
+    requirements: str,
+    state: S,
+) -> None:
+    c, o = nginx
+    vector = f"CVSS:4.0/AV:N/AC:L/AT:{requirements}/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+    score = KbCvssRecord("4.0", "f5sirt@f5.com", "Secondary", vector, 9.2, "CRITICAL")
+    e = _assess(c, o, record=_nginx_record(fixture_kb, cvss=(score,)))
+    assert e.state is state
+    assert ("CAVIE-COND-03" in e.rule_ids) is (requirements == "P")
+    # Where the description says what is needed, that is the better reason.
+    named = _nginx_record(fixture_kb, cvss=(score,), description="A flaw in mod_lua.")
+    assert "CAVIE-COND-03" not in _assess(c, o, record=named).rule_ids

@@ -119,7 +119,7 @@ export const report = (changes: Partial<Report> = {}): Report => ({
   kb_as_of: AT,
   matcher_version: "1",
   engine_version: "1",
-  priority_rules_version: 3,
+  priority_rules_version: 4,
   items: [],
   abstentions: [],
   coverage: [],
@@ -158,7 +158,8 @@ export function item(cve: string): ReportItem {
       source: "nvd",
       source_type: "Primary",
     },
-    priority: { level: "high", because: "CVSS 3.1 rates it 7.5, which is high.", rules_version: 3 },
+    epss: { probability: 0.42, percentile: 0.97, day: "2026-12-31" },
+    priority: { level: "high", because: "CVSS 3.1 rates it 7.5, which is high.", rules_version: 4 },
     kb_snapshot_id: "kb",
     generated_at: AT,
   };

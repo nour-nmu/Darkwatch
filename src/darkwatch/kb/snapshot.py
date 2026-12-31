@@ -6,6 +6,8 @@ from its content:
 
     snapshot.jsonl.gz   one raw NVD CVE object per line, sorted by CVE id
     snapshot.json       manifest: snapshot_id, sha256, CVE count, sync runs
+    epss.csv.gz         the EPSS scores of these CVEs, if there were any. They change every
+                        day, so they are not part of the snapshot_id
 
 The same content always produces the same snapshot_id and the same bytes.
 Importing a snapshot into an empty database restores that exact KB.
@@ -26,6 +28,7 @@ from typing import Any
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
+from darkwatch.kb import epss
 from darkwatch.kb.catalog import MVP_CATALOG, catalog_pairs, get_product
 from darkwatch.kb.models import KbCpeMatch, KbCve, KbSyncRun
 from darkwatch.kb.runs import complete_until, has_every_name, oldest
@@ -78,6 +81,11 @@ def read_snapshot_records(directory: Path) -> tuple[SnapshotManifest, list[dict[
     return manifest, records
 
 
+def read_snapshot_epss(directory: Path) -> epss.EpssScores | None:
+    path = directory / epss.FILE_NAME
+    return epss.read_scores(path.read_bytes()) if path.exists() else None
+
+
 def export_snapshot(
     session: Session, directory: Path, products: Iterable[tuple[str, str]] | None = None
 ) -> SnapshotManifest:
@@ -128,6 +136,9 @@ def export_snapshot(
         match_strings=[m for key in covered for m in get_product(key).match_strings()],
     )
     (directory / "snapshot.json").write_text(manifest.to_json(), encoding="utf-8")
+    if scores := epss.stored_scores(session):
+        data = epss.write_scores(scores, {cve_id for cve_id, _ in digests})
+        (directory / epss.FILE_NAME).write_bytes(data)
     return manifest
 
 

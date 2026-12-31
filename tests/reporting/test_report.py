@@ -7,6 +7,7 @@ import re
 import sys
 from collections import Counter
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 from uuid import uuid4
 
@@ -16,6 +17,7 @@ from pydantic import ValidationError
 from darkwatch.contracts import ApplicabilityState, AssessmentReport
 from darkwatch.contracts.observation import ObservedEvidence
 from darkwatch.ingest import IngestResult, ScannerLead
+from darkwatch.kb.epss import EpssScores
 from darkwatch.kb.source import InMemoryKbSource
 from darkwatch.matching.__main__ import demo_context
 from darkwatch.pipeline import run_pipeline
@@ -152,15 +154,16 @@ def test_missing_weasyprint_is_explained(monkeypatch: pytest.MonkeyPatch, tmp_pa
 
 def test_demo_nginx_plan_example(tmp_path: Path) -> None:
     """EASM plan section 10: CVE-2021-23017 with the resolver as missing evidence."""
-    report = _demo_report("t2-nginx-1.18.0", tmp_path, "--detail", "CVE-2021-23017")
+    report = _demo_report("t2-nginx-1.18.0", tmp_path, "--detail", "CVE-2021-3618")
     items = {i.evaluation.cve_id: i for i in report.items}
     assert "CVE-2019-20372" not in items  # fixed in 1.17.7, before 1.18.0
     item = items["CVE-2021-23017"]
     assert item.evaluation.state.value == "potentially_applicable"
     assert any("resolver" in e.summary for e in item.evaluation.evidence if e.role == "missing")
     html = (tmp_path / "t2-nginx-1.18.0.html").read_text("utf-8")
-    assert "Also in detail" in html
-    assert "CVE-2021-23017 in Nginx 1.18.0" in html
+    top, rest = html.split("Also in detail")
+    assert "CVE-2021-23017 in Nginx 1.18.0" in top
+    assert "CVE-2021-3618 in Nginx 1.18.0" in rest
 
 
 def test_demo_apache_rules_out_windows_only(tmp_path: Path) -> None:
@@ -407,3 +410,18 @@ def test_stray_cves_do_not_make_a_product_count_as_checked(sample_ingest: Ingest
     assert report.not_compared
     assert report.technologies_checked == 0
     assert "No CVE could be checked" in render_html(report)
+
+
+def test_the_attack_forecast_is_shown_with_its_source(sample_ingest: IngestResult) -> None:
+    chances = {"CVE-2021-23017": (0.99999, 1.0), "CVE-2021-41773": (0.0004, 0.1)}
+    scores = EpssScores(date(2026, 12, 31), "test", chances)
+    context = demo_context("example.com")
+
+    def html(kb: InMemoryKbSource) -> str:
+        return render_html(build_report(run_pipeline(sample_ingest, kb), kb, context))
+
+    page = html(InMemoryKbSource(all_raw_fixtures(), epss=scores))
+    assert "over 99% chance that attackers try to use it somewhere" in page
+    assert "under 1%" in page
+    assert "EPSS score of 31 December 2026" in page
+    assert "Attack forecast" not in html(InMemoryKbSource(all_raw_fixtures()))

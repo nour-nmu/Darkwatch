@@ -140,7 +140,7 @@ a { color:#1a5a96; }
 {% set f = item.finding %}
 <section class="finding">
 <header><h3>{{ f.cve_id }} in {{ f.technology }} {{ f.version }}</h3>{{ level(f.priority.level) }}</header>
-<p>{{ f.priority.because }}{% if f.older_cvss %} The older CVSS {{ f.older_cvss.version }} score is {{ f.older_cvss.base_score }}.{% endif %}{% if item.kev_added %} On CISA's list of known exploited vulnerabilities since {{ item.kev_added | day }}.{% endif %}</p>
+<p>{{ f.priority.because }}{% if f.older_cvss %} The older CVSS {{ f.older_cvss.version }} score is {{ f.older_cvss.base_score }}.{% endif %}{% if item.kev_added %} On CISA's list of known exploited vulnerabilities since {{ item.kev_added | day }}.{% endif %}{% if f.epss %} Forecast: {{ f.epss.probability | chance }} chance that attackers try to use it somewhere in the next 30 days.{% endif %}</p>
 <p><strong>{{ f.applicability.label }}.</strong> {{ item.evaluation.rationale }}</p>
 <p>{{ item.description }}</p>
 <p class="muted">Listed as affected: {{ affected_range(item) }}.</p>
@@ -236,16 +236,19 @@ a { color:#1a5a96; }
 {% if findings | length > detailed | length %}
 <h2>All {{ findings | length }} findings</h2>
 <table>
-<thead><tr><th>Level</th><th>CVE</th><th>Technology</th><th>Applicability</th><th class="num">CVSS</th><th>Known to be exploited</th></tr></thead>
+<thead><tr><th>Level</th><th>CVE</th><th>Technology</th><th>Applicability</th><th class="num">CVSS</th>{% if epss_day %}<th class="num">Attack forecast</th>{% endif %}<th>Known to be exploited</th></tr></thead>
 <tbody>
 {% for item in findings %}
-<tr><td>{{ level(item.finding.priority.level) }}</td><td class="cve">{{ item.evaluation.cve_id }}</td><td>{{ item.technology }} {{ item.version }}</td><td>{{ item.evaluation.state.label }}</td><td class="num">{{ cvss(item.finding) }}</td><td>{{ "Yes" if item.kev_added else "" }}</td></tr>
+<tr><td>{{ level(item.finding.priority.level) }}</td><td class="cve">{{ item.evaluation.cve_id }}</td><td>{{ item.technology }} {{ item.version }}</td><td>{{ item.evaluation.state.label }}</td><td class="num">{{ cvss(item.finding) }}</td>{% if epss_day %}<td class="num">{{ item.finding.epss.probability | chance if item.finding.epss else "" }}</td>{% endif %}<td>{{ "Yes" if item.kev_added else "" }}</td></tr>
 {% endfor %}
 </tbody></table>
 {% endif %}
 
 <h2>How to read this report</h2>
-<p><strong>Applicability</strong> comes from CAVIE, a set of written evidence rules ({{ report.engine_version }}), not a trained model. <strong>Level</strong> is the level of the CVSS score, in the newest CVSS version the CVE has. We never change it. <strong>Order</strong>: CVEs that attackers are known to use come first, then the higher level, then the better supported CVE (rules v{{ report.priority_rules_version }}).</p>
+<p><strong>Applicability</strong> comes from CAVIE, a set of written evidence rules ({{ report.engine_version }}), not a trained model. <strong>Level</strong> is the level of the CVSS score, in the newest CVSS version the CVE has. We never change it. <strong>Order</strong>: CVEs that attackers are known to use come first, then the higher level, then the better supported CVE{% if epss_day %}, then the higher attack forecast{% endif %} (rules v{{ report.priority_rules_version }}).</p>
+{% if epss_day %}
+<p><strong>Attack forecast</strong> is the EPSS score of {{ epss_day | day }}: the chance that attackers try to use a CVE anywhere in the world in the next 30 days. It comes from a machine learning model of FIRST (first.org/epss), not from us, and knows nothing about this asset.</p>
+{% endif %}
 <p>Many conditions, such as enabled modules and server settings, cannot be seen from outside. Distributions also ship security fixes without changing the version number. Check the installed package and its configuration before acting on a finding.</p>
 <p class="muted">Matcher {{ report.matcher_version }}. Report {{ report.report_id }}. This product uses the NVD API but is not endorsed or certified by the NVD.</p>
 </body>

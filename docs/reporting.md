@@ -30,7 +30,7 @@ The JSON file is the record: an `AssessmentReport`
 | Summary | how many CVEs may apply, how many are known to be exploited |
 | What to do first | the 5 most urgent updates: what each one fixes, and what it leaves |
 | The result in numbers | counts per technology, level and applicability state |
-| Most important findings | the first 10, with evidence for, evidence against, what is not known and fix references |
+| Most important findings | the first 10, with the attack forecast, evidence for, evidence against, what is not known and fix references |
 | Ruled out | CVEs that matched by version but do not apply, with the reason |
 | Already patched | what a member marked as patched on the website. Not counted as open |
 | Left out of the list | CVEs that CAVIE set aside, with the reason (`docs/cavie.md`) |

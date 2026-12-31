@@ -10,7 +10,7 @@ scan itself is not live. See "Live scan" below to change that.
 ## 1. nginx 1.18.0: matching is not the same as applying (4 min)
 
 ```bash
-darkwatch-report demo/scans/t2-nginx-1.18.0.json --host 127.0.0.1 --snapshot demo/kb --detail CVE-2021-23017
+darkwatch-report demo/scans/t2-nginx-1.18.0.json --host 127.0.0.1 --snapshot demo/kb
 ```
 
 Open `reports/t2-nginx-1.18.0.html`.
@@ -19,10 +19,12 @@ Open `reports/t2-nginx-1.18.0.html`.
 - 31 CVEs match the version. All need something that cannot be seen from outside, so they are
   *Potentially applicable*. 4 of them are about the mail proxy of nginx. This nginx serves a
   website, so they are left out of the list, with the reason.
-- Go to **CVE-2021-23017** under "Also in detail". The version is inside the
+- Go to **CVE-2021-23017**, one of the ten explained findings. The version is inside the
   NVD range, but the CVE needs the `resolver` directive, which cannot be seen
   from outside. The report lists it as missing evidence instead of guessing.
 - The level is the CVSS level. Weak evidence never lowers it.
+- The attack forecast is the EPSS score of FIRST. It decides the order of CVEs with the same level
+  and applicability, for example among the Critical ones: 91%, 72%, 25%.
 - CVE-2019-20372 is absent: it was fixed in 1.17.7, before this version.
 
 ## 2. Apache httpd 2.4.49: ruling out and prioritizing (3 min)
@@ -50,7 +52,8 @@ Unknown and no CVE list. Dark Watch never invents a version.
 
 - **Why is nothing "strong"?** Vers gives a version from a banner medium
   confidence, and a version alone is never strong evidence.
-- **Is this AI?** No. CAVIE is a set of written evidence rules (`docs/cavie.md`).
+- **Is this AI?** No. CAVIE is a set of written evidence rules (`docs/cavie.md`). The attack
+  forecast does come from a machine learning model, EPSS, but FIRST trained it, not we.
 - **How accurate is it?** Not measured yet. That is the evaluation phase.
 
 ## Live scan (Linux or WSL, with Docker and the Vers tools)

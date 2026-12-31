@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Finding, Meta, ReportItem } from "../api/client";
-import { day, levelName } from "../format";
+import { chance, day, levelName } from "../format";
 import { type Marking, MarkButton } from "./Patched";
 import { Empty, Level } from "./ui";
 
@@ -8,10 +8,13 @@ const PAGE = 50;
 
 const cvss = (item: ReportItem) => item.finding?.cvss?.base_score ?? -1;
 
+const forecast = (item: ReportItem) => item.finding?.epss?.probability ?? -1;
+
 /** The order on the page. The engine's own order has the most important ones first. */
 const ORDERS: Record<string, [string, ((a: ReportItem, b: ReportItem) => number)?]> = {
   important: ["Most important first"],
   cvss: ["Highest CVSS first", (a, b) => cvss(b) - cvss(a)],
+  attacks: ["Highest attack forecast first", (a, b) => forecast(b) - forecast(a)],
   newest: ["Newest first", (a, b) => (b.published ?? "").localeCompare(a.published ?? "")],
 };
 
@@ -153,6 +156,9 @@ function Row({
             {item.kev_added && <strong className="kev">Known to be exploited</strong>}
             {fresh && <strong className="fresh">New</strong>}
           </div>
+          {finding.epss && (
+            <div className="muted">Attack forecast: {chance(finding.epss.probability)}</div>
+          )}
         </td>
         <td>
           <Level level={finding.priority.level}>
@@ -197,6 +203,16 @@ function Detail({ item, finding }: { item: ReportItem; finding: Finding }) {
         <p>
           On CISA's list of vulnerabilities used in real attacks since {day(item.kev_added)}. That
           means attacks somewhere, not on this website.
+        </p>
+      )}
+      {finding.epss && (
+        <p>
+          Attack forecast: <strong>{chance(finding.epss.probability)}</strong> chance that attackers
+          try to use it somewhere in the next 30 days. This is the{" "}
+          <a href="https://www.first.org/epss/" target="_blank" rel="noreferrer">
+            EPSS
+          </a>{" "}
+          forecast of {day(finding.epss.day)}, and knows nothing about this website.
         </p>
       )}
       <div className="columns">

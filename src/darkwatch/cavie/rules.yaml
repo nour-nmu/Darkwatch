@@ -11,7 +11,7 @@
 # "Likely" accepts medium version confidence (decided by Nour, 2026-12-24).
 # STATUS: proposal for the team to review and tune; see docs/cavie.md.
 
-version: "cavie-1.6"
+version: "cavie-1.7"
 
 rules:
   CAVIE-VER-01:
@@ -48,6 +48,12 @@ rules:
       No curated entry exists, but the description names a module, setting,
       function or setup that the CVE needs. A banner can show that a module is
       loaded, but not how it is set up.
+  CAVIE-COND-03:
+    title: Special conditions according to the CVSS 4.0 score
+    description: >
+      Nothing above names what the CVE needs, but whoever scored it in CVSS 4.0
+      set Attack Requirements to Present (AT:P): the attack works only under
+      specific conditions. The score does not say which ones.
   CAVIE-BACKPORT-01:
     title: Distribution package
     description: >

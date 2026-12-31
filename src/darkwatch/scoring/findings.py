@@ -21,6 +21,7 @@ from darkwatch.cavie.rules import RuleSet, default_rule_set
 from darkwatch.contracts import (
     ApplicabilityState,
     CandidateMatch,
+    EpssScore,
     Remediation,
     VulnerabilityFinding,
 )
@@ -94,6 +95,7 @@ def build_findings(
         obs = observations[c.observation_id]
         record = kb.get_cve(c.cve_id)
         cvss, older_cvss = cvss_scores(record)
+        forecast = kb.epss(c.cve_id)
         new = record is not None and rules.is_new(record.published, kb.as_of or now)
         finding = VulnerabilityFinding(
             finding_id=uuid4(),
@@ -109,6 +111,7 @@ def build_findings(
             applicability=e.state,
             cvss=cvss,
             older_cvss=older_cvss,
+            epss=EpssScore(**forecast._asdict()) if forecast else None,
             priority=prioritize(cvss, record, new=new),
             remediation=remediation_for(c, record),
             kb_snapshot_id=c.kb_snapshot_id,

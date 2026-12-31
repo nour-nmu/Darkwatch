@@ -178,4 +178,5 @@ PostgreSQL database (CI provides one); otherwise they are skipped.
   applicability states and never says "confirmed".
 - Versions and fixed versions are never invented.
 
-This product uses the NVD API but is not endorsed or certified by the NVD.
+This product uses the NVD API but is not endorsed or certified by the NVD. Attack forecasts are
+the EPSS scores of FIRST (https://www.first.org/epss).
