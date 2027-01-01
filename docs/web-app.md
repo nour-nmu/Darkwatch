@@ -127,6 +127,8 @@ running app.
 - No login and one organization, so it is published on `localhost` only. Do not expose it.
 - CVEs depend on the version. If a website hides all its versions, the results say that no CVE
   could be checked. That is not a clean result.
+- A website that answers with error 502, 503 or 504 is down. Dark Watch tries once more after five
+  seconds, then stops and says so, without a result. Earlier results stay as they are.
 - A version that a website does not print is worked out from what it sends. Public files are
   compared with every release of 27 products (Moodle, WordPress, Joomla, Drupal, Redmine, Matomo,
   MediaWiki, Nextcloud and others), and the functions in packed scripts with every npm release of

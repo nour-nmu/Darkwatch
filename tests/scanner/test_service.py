@@ -7,6 +7,7 @@ import threading
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -104,7 +105,7 @@ def test_a_scan_ends_when_the_worker_disconnects(
     body = f"import os, time; open({str(pid_file)!r}, 'w').write(str(os.getpid())); time.sleep(60)"
     config = VersRunConfig(vers_path=_fake_vers(tmp_path, body))
     monkeypatch.setattr(service, "run_config", lambda: config)
-    monkeypatch.setattr(service, "can_connect", lambda url: True)
+    monkeypatch.setattr(service, "outage", lambda url: "")
     monkeypatch.setattr(service, "_ALIVE_EVERY_S", 0.2)
     monkeypatch.setenv(TOKEN_ENV, "secret")
 
@@ -161,6 +162,45 @@ def test_a_website_that_is_down_is_not_scanned(monkeypatch: pytest.MonkeyPatch) 
         response = TestClient(app).post("/scan", json=body, headers={"X-Scanner-Token": "secret"})
     assert response.json()["report"] is None
     assert "did not answer" in response.json()["error"]
+
+
+@pytest.mark.parametrize(
+    ("answers", "down"),
+    [
+        ({"/": [503]}, True),
+        ({"/": [302], "/login": [502]}, True),
+        ({"/": [503, 200]}, False),  # it was only restarting
+        ({"/": [500]}, False),  # the website is there, and its error page can name software
+        ({"/": [404]}, False),
+        ({"/": ["elsewhere"]}, False),
+    ],
+)
+def test_an_error_page_is_not_scanned(
+    monkeypatch: pytest.MonkeyPatch, answers: dict[str, list[int | str]], down: bool
+) -> None:
+    class Website(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            queued = answers[self.path]
+            answer = queued.pop(0) if len(queued) > 1 else queued[0]
+            self.send_response(302 if answer == "elsewhere" else int(answer))
+            if answer == "elsewhere":
+                self.send_header("Location", "http://other.invalid/")
+            elif answer == 302:
+                self.send_header("Location", "/login")
+            self.end_headers()
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    monkeypatch.setattr(service, "_OUTAGE_RETRIES_S", (0, 0))
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    with HTTPServer(("127.0.0.1", 0), Website) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        error = service.outage(f"http://127.0.0.1:{server.server_port}/")
+        server.shutdown()
+    assert ("not available" in error) is down
+    if down:
+        assert str(answers.get("/login", answers["/"])[0]) in error
 
 
 def _site(status: int = 200, text: str = "", **headers: str) -> httpx.MockTransport:

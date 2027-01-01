@@ -19,6 +19,7 @@ import re
 import secrets
 import socket
 import threading
+import time
 from collections.abc import Generator
 from datetime import datetime
 from pathlib import Path
@@ -26,6 +27,7 @@ from typing import Annotated, Any
 from urllib.parse import urlsplit
 from uuid import UUID
 
+import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
@@ -44,6 +46,14 @@ TOKEN_ENV = "DARKWATCH_SCANNER_TOKEN"  # noqa: S105 - the variable's name
 _NDJSON = "application/x-ndjson"
 _ALIVE_EVERY_S = 5.0
 _SKIP_NOTICE_S = 0.3
+# Sent by a proxy or server whose website is down; 520 to 527 and 530 are Cloudflare's.
+_DOWN = {502, 503, 504, *range(520, 528), 530}
+_OUTAGE_RETRIES_S = (0, 5)  # a restart can take a moment
+_MAX_REDIRECTS = 5
+_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/120.0.0.0 Safari/537.36"
+)
 _STAGE = re.compile(r"━━ (?:Stage[\s\d]*·\s*)?(.+?) ━━")
 # Hints for someone who runs Vers by hand. The image leaves these tools out on purpose.
 _NOT_FOR_USERS = re.compile(r"skipped \(optional\)|--show-unresolved")
@@ -87,15 +97,49 @@ def _failed(error: str) -> dict[str, Any]:
     return {"type": "result", "report": None, "warnings": [], "error": error}
 
 
-def can_connect(url: str) -> bool:
-    """Without this, every tool waits for a website that is down, and the scan finds nothing."""
+def outage(url: str) -> str:
+    """Why a scan of the website would find nothing now, or "" if it can be scanned.
+
+    Without this, every tool gets an error page or waits for an answer, and the scan ends
+    as if the website showed no software.
+    """
     parts = urlsplit(url)
     port = parts.port or {"http": 80, "https": 443}[parts.scheme]
     try:
         socket.create_connection((parts.hostname or "", port), timeout=10).close()
     except OSError:
-        return False
-    return True
+        return "The website did not answer. Check the address and that the website is online."
+    for wait_s in _OUTAGE_RETRIES_S:
+        time.sleep(wait_s)
+        status = _final_status(url)
+        if status not in _DOWN:
+            return ""
+    return (
+        f"The website is not available: it answered with error {status}. Nothing was scanned, so "
+        "this says nothing about its software. Scan again when the website opens in a browser."
+    )
+
+
+def _final_status(url: str) -> int | None:
+    """The status a visitor ends on, or None if it is on another host or cannot be read."""
+    host = urlsplit(url).hostname
+    try:
+        # Like Vers: a browser's name, and a website with an expired certificate is still read.
+        with httpx.Client(
+            timeout=10,
+            verify=False,  # noqa: S501 - only the status is used, and nothing secret is sent
+            headers={"User-Agent": _USER_AGENT},
+        ) as client:
+            for _ in range(_MAX_REDIRECTS):
+                with client.stream("GET", url) as response:
+                    if response.next_request is None:
+                        return response.status_code
+                    url = str(response.next_request.url)
+                if urlsplit(url).hostname != host:  # permission covers one host
+                    return None
+    except (httpx.HTTPError, httpx.InvalidURL):
+        pass  # the scanning tools may still manage to talk to it
+    return None
 
 
 def _result(result: VersRunResult) -> dict[str, Any]:
@@ -197,7 +241,6 @@ def ownership(request: ProofRequest) -> ProofResponse:
 
 @app.post("/scan", dependencies=[Depends(_check_token)])
 def scan(request: ScanRequest) -> Response:
-    if can_connect(request.url):
-        return _ScanResponse(stream_scan(request, run_config()))
-    error = "The website did not answer. Check the address and that the website is online."
-    return Response(json.dumps(_failed(error)) + "\n", media_type=_NDJSON)
+    if error := outage(request.url):
+        return Response(json.dumps(_failed(error)) + "\n", media_type=_NDJSON)
+    return _ScanResponse(stream_scan(request, run_config()))
