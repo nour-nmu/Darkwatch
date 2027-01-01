@@ -19,11 +19,13 @@ from sqlalchemy.orm import Session, sessionmaker
 from darkwatch.kb.cve_program import NOT_ANALYSED, Converter, Range, affected_ranges
 from darkwatch.kb.cve_program_sync import current_until, load_files, update
 from darkwatch.kb.models import KbCve, KbSyncRun
+from darkwatch.kb.setup import NeededSetup, stored_setups, write_setups
 from darkwatch.kb.source import LocalKbSource, record_from_raw
 from darkwatch.kb.store import lock_for_writing, write_cve
 from tests.kb.conftest import NOW, load_raw_cve, needs_db
 
 FIXTURE = Path(__file__).parent.parent / "fixtures/cve_program/CVE-2026-149803.json"
+OLD_SETUP = NeededSetup("moodle", "Chat is enabled.")
 MOODLE = Converter({("moodle", "moodle"): ("moodle:moodle",)})
 
 
@@ -126,6 +128,7 @@ def write_records(directory: Path, *records: dict[str, Any] | None) -> None:
 @pytest.fixture
 def files(tmp_path: Path) -> Path:
     write_records(tmp_path, MOODLE.convert(moodle_record()))
+    (tmp_path / "setups.jsonl.gz").write_bytes(write_setups({"CVE-2026-149803": OLD_SETUP}))
     (tmp_path / "products.tsv").write_text("# head\nmoodle\tmoodle\tmoodle:moodle\n")
     (tmp_path / "until.txt").write_text("2026-12-24\n")
     return tmp_path
@@ -242,3 +245,26 @@ def test_loading_waits_for_another_writer(sessions: sessionmaker[Session], files
             loading.result(timeout=0.5)
         other.commit()
         assert loading.result(timeout=10) > 0
+
+
+@needs_db
+def test_the_stated_setup_is_loaded_and_kept_up_to_date(
+    sessions: sessionmaker[Session], files: Path
+) -> None:
+    """Also for a CVE that NVD has analysed, because NVD does not pass the setup on."""
+    changed, silent = moodle_record(), moodle_record()
+    changed["containers"]["cna"]["configurations"] = [{"lang": "en", "value": "Quiz is enabled."}]
+    days = {"2026-12-25": [changed], "2026-12-26": [silent]}
+    with sessions() as session:
+        load_files(session, files)
+        record = LocalKbSource(session).get_cve("CVE-2026-149803")
+        assert record is not None
+        assert record.setup == OLD_SETUP
+        run_id = session.get_one(KbCve, "CVE-2026-149803").sync_run_id
+        write_cve(session, load_raw_cve("CVE-2021-41773") | {"id": "CVE-2026-149803"}, run_id, NOW)
+        session.commit()
+
+        update(session, daily(days, []), directory=files, today=date(2026, 12, 26))
+        assert [s.text for s in stored_setups(session).values()] == ["Quiz is enabled."]
+        update(session, daily(days, []), directory=files, today=date(2026, 12, 27))
+        assert stored_setups(session) == {}

@@ -35,6 +35,7 @@ from darkwatch.contracts import (
     CandidateMatch,
     EvidenceItem,
     PlatformCondition,
+    StatedSetup,
     TechnologyAbstention,
     TechnologyObservation,
     VersionBounds,
@@ -61,6 +62,8 @@ class _Collector:
     evidence: list[EvidenceItem] = field(default_factory=list)
     facts: set[str] = field(default_factory=set)
     rules: list[str] = field(default_factory=list)
+    needs: list[str] = field(default_factory=list)  # the setup the CVE needs
+    publisher: str | None = None  # who states it, if it is not read from the description
 
     def add(self, rule: str, role: EvidenceRole, kind: EvidenceKind, summary: str) -> None:
         self.evidence.append(EvidenceItem(role=role, kind=kind, summary=summary, source=rule))
@@ -309,6 +312,7 @@ def rule_curated_conditions(ctx: _Context, out: _Collector) -> None:
     conditions = ctx.rules.conditions.get(ctx.candidate.cve_id, ())
     met = 0
     for c in conditions:
+        out.needs.append(c.needs)
         kind: EvidenceKind = "platform_condition" if c.os else "configuration"
         relation = ctx.rules.os_relation(c.os, None, ctx.seen_os)
         if relation == "met":
@@ -348,12 +352,40 @@ def _other_role(ctx: _Context) -> str | None:
     return next((r.role for r in roles if product in r.products and r.pattern.search(text)), None)
 
 
+def rule_publisher_setup(ctx: _Context, out: _Collector) -> None:
+    """CAVIE-COND-04. The words of the publisher are shown as the needed setup."""
+    if ctx.record is None or ctx.record.setup is None:
+        return
+    if ctx.candidate.cve_id in ctx.rules.conditions:
+        return
+    if ctx.record.setup.none_needed:
+        out.add(
+            "CAVIE-COND-04",
+            "supporting",
+            "configuration",
+            "The publisher of the CVE says that it needs no special setup.",
+        )
+    else:
+        out.needs.append(ctx.record.setup.text)
+        out.publisher = ctx.record.setup.publisher
+        out.facts.add("condition_open")
+        out.add(
+            "CAVIE-COND-04",
+            "missing",
+            "configuration",
+            "The publisher of the CVE says which setup it needs. Whether this server has that "
+            "setup was not observed from outside.",
+        )
+
+
 def rule_optional_feature(ctx: _Context, out: _Collector) -> None:
-    """CAVIE-COND-02. A curated entry, where there is one, says it better."""
+    """CAVIE-COND-02. A curated entry or the publisher, where there is one, says it better."""
     if ctx.record is None or ctx.candidate.cve_id in ctx.rules.conditions:
         return
     if role := _other_role(ctx):
         out.facts.add("condition_open")
+        if not out.needs:
+            out.needs.append(f"{ctx.observation.technology} works as {role}")
         out.add(
             "CAVIE-COND-02",
             "missing",
@@ -361,6 +393,8 @@ def rule_optional_feature(ctx: _Context, out: _Collector) -> None:
             f"The description is about {ctx.observation.technology} as {role}. "
             "That was not observed from outside.",
         )
+        return
+    if ctx.record.setup:
         return
     product = _nvd_product(ctx.candidate)
     named = (
@@ -371,6 +405,9 @@ def rule_optional_feature(ctx: _Context, out: _Collector) -> None:
     )
     for feature, names in islice(named, MAX_NEEDS):
         out.facts.add("condition_open")
+        name = " or ".join(names[:MAX_NAMES])
+        needs = feature.needs.format(name)
+        out.needs.append(feature.setup.format(name) if feature.setup else needs)
         banners = {n.casefold() for n in feature.named_in(ctx.banners)}
         seen = [n for n in names if n.casefold() in banners]
         if seen:
@@ -387,7 +424,6 @@ def rule_optional_feature(ctx: _Context, out: _Collector) -> None:
                 f"How {' and '.join(seen)} is configured was not observed from outside.",
             )
         else:
-            needs = feature.needs.format(" or ".join(names[:MAX_NAMES]))
             out.add(
                 "CAVIE-COND-02",
                 "missing",
@@ -401,7 +437,7 @@ def rule_attack_requirements(ctx: _Context, out: _Collector) -> None:
     """CAVIE-COND-03. Only where no other rule could say what the CVE needs."""
     if ctx.record is None or ctx.candidate.cve_id in ctx.rules.conditions:
         return
-    if "condition_open" in out.facts:
+    if ctx.record.setup or "condition_open" in out.facts:
         return
     if any(m.version == "4.0" and "/AT:P/" in m.vector for m in ctx.record.cvss):
         out.facts.add("condition_open")
@@ -473,6 +509,7 @@ EVIDENCE_RULES = (
     rule_product_identity,
     rule_platform_conditions,
     rule_curated_conditions,
+    rule_publisher_setup,
     rule_optional_feature,
     rule_attack_requirements,
     rule_backport,
@@ -570,6 +607,9 @@ def assess_candidate(
         rule_ids=tuple(out.rules),
         rationale=row.because,
         set_aside=_set_aside(ctx) if may_set_aside else None,
+        needed_setup=StatedSetup(needs=tuple(out.needs), publisher=out.publisher)
+        if out.needs
+        else None,
         engine_version=rules.version,
         kb_snapshot_id=candidate.kb_snapshot_id,
         evaluated_at=now,

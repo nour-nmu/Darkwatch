@@ -60,7 +60,7 @@ def sessions(engine: Engine) -> Iterator[sessionmaker[Session]]:
         conn.execute(
             text(
                 "TRUNCATE kb_cpe_match, kb_config_node, kb_reference, kb_weakness, kb_cvss, "
-                "kb_cve, kb_epss, kb_sync_run RESTART IDENTITY CASCADE"
+                "kb_cve, kb_epss, kb_setup, kb_sync_run RESTART IDENTITY CASCADE"
             )
         )
     return sessionmaker(engine, expire_on_commit=False)

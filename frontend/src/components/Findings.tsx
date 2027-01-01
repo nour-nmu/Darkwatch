@@ -196,6 +196,7 @@ const ROLES = [
 
 function Detail({ item, finding }: { item: ReportItem; finding: Finding }) {
   const fixes = finding.remediation ?? [];
+  const setup = item.evaluation.needed_setup;
   return (
     <div className="detail">
       <p>{item.description}</p>
@@ -213,6 +214,14 @@ function Detail({ item, finding }: { item: ReportItem; finding: Finding }) {
             EPSS
           </a>{" "}
           forecast of {day(finding.epss.day)}, and knows nothing about this website.
+        </p>
+      )}
+      {setup && (
+        <p>
+          <strong>Needed setup:</strong> {setup.needs.join("; ")}
+          <br />
+          This CVE applies if your server is set up like this. Source:{" "}
+          {setup.publisher ? `${setup.publisher}, who published the CVE` : "the description of the CVE"}.
         </p>
       )}
       <div className="columns">

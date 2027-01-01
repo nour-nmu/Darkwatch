@@ -11,7 +11,7 @@
 # "Likely" accepts medium version confidence (decided by Nour, 2026-12-24).
 # STATUS: proposal for the team to review and tune; see docs/cavie.md.
 
-version: "cavie-1.7"
+version: "cavie-1.8"
 
 rules:
   CAVIE-VER-01:
@@ -54,6 +54,12 @@ rules:
       Nothing above names what the CVE needs, but whoever scored it in CVSS 4.0
       set Attack Requirements to Present (AT:P): the attack works only under
       specific conditions. The score does not say which ones.
+  CAVIE-COND-04:
+    title: Setup stated by the publisher
+    description: >
+      The CVE Program record has a statement of the publisher about the setup
+      that the CVE needs, or that it needs none. It counts more than the words
+      of the description (COND-02) and the CVSS 4.0 score (COND-03).
   CAVIE-BACKPORT-01:
     title: Distribution package
     description: >
@@ -135,10 +141,11 @@ old_after_days: 3650
 # case-insensitive, most specific first: only the first two that fit are shown. {0} in `needs`
 # is the group of the pattern, or the whole match if it has none. `products` limits an entry to
 # these NVD names: for a server, a function in the text is usually where the flaw is, but for
-# PHP or OpenSSL it is what the application must call.
+# PHP or OpenSSL it is what the application must call. `setup` is the needed setup as the user
+# sees it, where `needs` is only the end of a sentence.
 optional_features:
   - pattern: '\bngx_\w+_module\b'
-    needs: the {0} module is built in and used
+    needs: the {0} is built in and used
   - pattern: '\bmod_\w+'
     needs: the {0} module is loaded
   - pattern: '\bHTTP/[23]\b'
@@ -148,10 +155,10 @@ optional_features:
   - pattern: '\blocal \.htaccess authors\b'
     needs: an attacker can already write .htaccess files on the server
   - pattern: '\bCGI (?:programs?|scripts?)\b|\blua scripts?\b'
-    needs: it runs {0}
+    needs: the server runs {0}
   - pattern: '\b32[- ]bit (?:x86 )?(?:systems?|platforms?)\b'
-    needs: it runs on one of the {0}
-  - pattern: '\b((?!config|follow|these|this|that|both|certain|and\b|or\b)[a-z]\w+) directives?\b'
+    needs: the server is one of the {0}
+  - pattern: '\b((?!config|follow|these|this|that|both|certain|and\b|or\b|on\b|off\b)[a-z]\w+) directives?\b'
     needs: the configuration uses the {0} directive as described
   - pattern: '\b(\w+_\w+(?=(?:\(\))? function\b)|\w+(?=\(\) function\b))|\bfunctions? (?:such as |like )?(\w+)(?=\(\))'
     needs: the application calls {0}
@@ -169,12 +176,14 @@ optional_features:
     needs: the application uses the affected part of OpenSSL
     products: ["openssl:openssl"]
   # The words that introduce a condition in a description. The user sees them as a quote.
-  - pattern: '\bconfigured (?:as|to|with|in|for) [^.,;:()]{3,80}\b|\b(?:when|if|with|where) [^.,;:()]{2,50} enabled\b|\bif \w+ is set to\b|\bwhen using [^.,;:()]{3,80}\b|\b(?:applications?|servers?|sites?|projects|deployments|code)(?: that| which)? (?:uses?|using) [^.,;:()]{3,60}\b'
+  - pattern: '\bconfigured (?:as|to|with|in|for) [^.,;:()]{3,80}\b|\b(?:when|if|with|where) [^.,;:()]{2,50} enabled\b|\bif \w+ is set to [^.,;:()]{2,60}\b|\bwhen using [^.,;:()]{3,80}\b|\b(?:applications?|servers?|sites?|projects|deployments|code)(?: that| which)? (?:uses?|using) [^.,;:()]{3,60}\b'
     needs: the setup is as its description says ("{0}")
+    setup: '"{0}"'
   - pattern: '\b(?:in|under|with) certain (?:[\w-]+ ){0,2}(?:configurations?|settings?|scenarios?)\b|\bnon-default (?:[\w-]+ ){0,2}(?:options?|configurations?|settings?)\b|\bpre-?conditions\b'
     needs: the setup is as its description says ("{0}")
+    setup: '"{0}"'
   - pattern: '\b(?:malicious|untrusted|compromised|exploitable)[\w /]{0,20} back-?end\w*|\bback-?end (?:servers?|applications?)\b|\bproxied by the server\b'
-    needs: it passes requests on to another server or application ("{0}")
+    needs: the server passes requests on to another server or application ("{0}")
 
 # Jobs of a product that have nothing to do with a website. If the product was found on a
 # website, a CVE for such a job is set aside: it stays "Potentially applicable" in the data,

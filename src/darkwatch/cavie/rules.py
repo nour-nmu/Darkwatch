@@ -75,6 +75,7 @@ class OptionalFeature:
     pattern: re.Pattern[str]
     needs: str
     products: frozenset[str] = frozenset()  # vendor:product; empty for every product
+    setup: str = ""  # how the needed setup is shown, if not as `needs`
 
     def named_in(self, text: str) -> list[str]:
         """What the pattern finds: its group if it has one, else the whole match."""
@@ -266,6 +267,7 @@ def parse_rule_set(data: dict[str, Any], curated: dict[str, Any] | None = None) 
                     re.compile(f["pattern"], re.IGNORECASE),
                     str(f["needs"]),
                     frozenset(_words(f.get("products", []), "optional_features.products")),
+                    str(f.get("setup", "")),
                 )
                 for f in data["optional_features"]
             ),

@@ -7,8 +7,8 @@ be added later without touching the matcher (option C in the EASM plan).
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from typing import Any, Protocol
 
@@ -21,6 +21,7 @@ from darkwatch.kb.epss import Epss, EpssScores, current_day
 from darkwatch.kb.models import KbConfigNode, KbCpeMatch, KbCve, KbEpss
 from darkwatch.kb.nvd_models import parse_cve
 from darkwatch.kb.runs import complete_until, data_as_of
+from darkwatch.kb.setup import NeededSetup, setup_digests, stored_setups
 from darkwatch.kb.snapshot import fingerprint, kb_fingerprint
 from darkwatch.kb.store import raw_sha256
 
@@ -88,6 +89,7 @@ class KbCveRecord:
     references: tuple[KbReferenceRecord, ...]
     cisa_exploit_add: date | None
     cisa_required_action: str | None
+    setup: NeededSetup | None = None  # from the CVE Program, NVD does not have it
 
 
 class VulnKnowledgeSource(Protocol):
@@ -115,7 +117,7 @@ class VulnKnowledgeSource(Protocol):
         ...
 
 
-def _record(row: KbCve) -> KbCveRecord:
+def _record(row: KbCve, setup: NeededSetup | None) -> KbCveRecord:
     configs: dict[int, list[KbConfigNode]] = {}
     for node in row.nodes:
         configs.setdefault(node.config_index, []).append(node)
@@ -172,6 +174,7 @@ def _record(row: KbCve) -> KbCveRecord:
         ),
         cisa_exploit_add=row.cisa_exploit_add,
         cisa_required_action=row.cisa_required_action,
+        setup=setup,
     )
 
 
@@ -199,6 +202,7 @@ class LocalKbSource:
         self.covered = catalog_pairs(complete_until(session, snapshots=True)) | on_demand
         self._records: dict[str, KbCveRecord | None] = {}
         self._epss_day = current_day(session)
+        self._setups = stored_setups(session)
 
     @property
     def snapshot_id(self) -> str:
@@ -217,14 +221,14 @@ class LocalKbSource:
         rows = self._session.scalars(
             select(KbCve).where(KbCve.cve_id.in_(ids)).options(*_LOAD).order_by(KbCve.cve_id)
         )
-        records = [_record(r) for r in rows]
+        records = [_record(r, self._setups.get(r.cve_id)) for r in rows]
         self._records.update((r.cve_id, r) for r in records)
         return records
 
     def get_cve(self, cve_id: str) -> KbCveRecord | None:
         if cve_id not in self._records:
             row = self._session.scalar(select(KbCve).where(KbCve.cve_id == cve_id).options(*_LOAD))
-            self._records[cve_id] = _record(row) if row else None
+            self._records[cve_id] = _record(row, self._setups.get(cve_id)) if row else None
         return self._records[cve_id]
 
     def epss(self, cve_id: str) -> Epss | None:
@@ -305,12 +309,17 @@ class InMemoryKbSource:
         as_of: datetime | None = None,
         covered: Iterable[tuple[str, str]] = (),
         epss: EpssScores | None = None,
+        setups: Mapping[str, NeededSetup] | None = None,
     ) -> None:
         self.as_of = as_of
         self._epss = epss
         self.covered = frozenset(covered)
-        self._records = {r.cve_id: r for r in map(record_from_raw, raw_cves)}
-        self._snapshot_id = fingerprint((c["id"], raw_sha256(c)) for c in raw_cves)
+        records = {r.cve_id: r for r in map(record_from_raw, raw_cves)}
+        known = {cve_id: s for cve_id, s in (setups or {}).items() if cve_id in records}
+        self._records = records | {i: replace(records[i], setup=s) for i, s in known.items()}
+        self._snapshot_id = fingerprint(
+            [*((c["id"], raw_sha256(c)) for c in raw_cves), *setup_digests(known)]
+        )
         self._index: dict[tuple[str, str], set[str]] = {}
         for record in self._records.values():
             for conf in record.configurations:

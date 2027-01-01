@@ -75,6 +75,17 @@ class EvidenceItem(Contract):
     )
 
 
+class StatedSetup(Contract):
+    """The setup a CVE needs: what must be true on a server for the CVE to apply."""
+
+    needs: tuple[NonEmptyStr, ...] = Field(min_length=1)
+    publisher: NonEmptyStr | None = Field(
+        default=None,
+        description="Who published the CVE, if `needs` are their own words. Without it, they "
+        "come from the description of the CVE.",
+    )
+
+
 _CONFIRMED = re.compile(r"\bconfirm(?:ed|s|ation)?\b", re.IGNORECASE)
 
 
@@ -110,6 +121,10 @@ class ApplicabilityEvaluation(Contract):
     set_aside: NonEmptyStr | None = Field(
         default=None,
         description="Why the CVE is left out of the findings although nothing contradicts it.",
+    )
+
+    needed_setup: StatedSetup | None = Field(
+        default=None, description="Shown whether or not the setup could be observed."
     )
 
     engine_version: NonEmptyStr

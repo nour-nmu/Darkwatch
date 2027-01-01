@@ -8,6 +8,8 @@ from its content:
     snapshot.json       manifest: snapshot_id, sha256, CVE count, sync runs
     epss.csv.gz         the EPSS scores of these CVEs, if there were any. They change every
                         day, so they are not part of the snapshot_id
+    setups.jsonl.gz     the setups that publishers state for these CVEs, if there are any. They
+                        change what CAVIE says, so they are part of the snapshot_id
 
 The same content always produces the same snapshot_id and the same bytes.
 Importing a snapshot into an empty database restores that exact KB.
@@ -28,7 +30,7 @@ from typing import Any
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
-from darkwatch.kb import epss
+from darkwatch.kb import epss, setup
 from darkwatch.kb.catalog import MVP_CATALOG, catalog_pairs, get_product
 from darkwatch.kb.models import KbCpeMatch, KbCve, KbSyncRun
 from darkwatch.kb.runs import complete_until, has_every_name, oldest
@@ -67,7 +69,8 @@ def fingerprint(pairs: Iterable[tuple[str, str]]) -> str:
 def kb_fingerprint(session: Session) -> str:
     """Content id of the live KB: changes whenever any CVE record changes."""
     rows = session.execute(select(KbCve.cve_id, KbCve.raw_sha256))
-    return fingerprint((cve_id, digest) for cve_id, digest in rows)
+    setups = setup.setup_digests(setup.stored_setups(session))
+    return fingerprint([*((cve_id, digest) for cve_id, digest in rows), *setups])
 
 
 def read_snapshot_records(directory: Path) -> tuple[SnapshotManifest, list[dict[str, Any]]]:
@@ -84,6 +87,11 @@ def read_snapshot_records(directory: Path) -> tuple[SnapshotManifest, list[dict[
 def read_snapshot_epss(directory: Path) -> epss.EpssScores | None:
     path = directory / epss.FILE_NAME
     return epss.read_scores(path.read_bytes()) if path.exists() else None
+
+
+def read_snapshot_setups(directory: Path) -> dict[str, setup.NeededSetup]:
+    path = directory / setup.FILE_NAME
+    return setup.read_setups(path.read_bytes()) if path.exists() else {}
 
 
 def export_snapshot(
@@ -123,9 +131,14 @@ def export_snapshot(
     data = buffer.getvalue()
     data_path.write_bytes(data)
 
+    exported = {cve_id for cve_id, _ in digests}
+    setups = {i: s for i, s in setup.stored_setups(session).items() if i in exported}
+    if setups:
+        (directory / setup.FILE_NAME).write_bytes(setup.write_setups(setups))
+
     as_of = oldest(until[key] for key in covered)
     manifest = SnapshotManifest(
-        snapshot_id=fingerprint(digests),
+        snapshot_id=fingerprint([*digests, *setup.setup_digests(setups)]),
         sha256=hashlib.sha256(data).hexdigest(),
         cve_count=len(digests),
         created_at=datetime.now(UTC).isoformat(),
@@ -137,7 +150,7 @@ def export_snapshot(
     )
     (directory / "snapshot.json").write_text(manifest.to_json(), encoding="utf-8")
     if scores := epss.stored_scores(session):
-        data = epss.write_scores(scores, {cve_id for cve_id, _ in digests})
+        data = epss.write_scores(scores, exported)
         (directory / epss.FILE_NAME).write_bytes(data)
     return manifest
 
@@ -183,7 +196,7 @@ def import_snapshot(session: Session, directory: Path) -> SnapshotManifest:
             write_cve(session, raw, run.id, now)
             written += 1
     run.cves_written = written
-    session.flush()
+    setup.store_setups(session, read_snapshot_setups(directory))
 
     if written != manifest.cve_count:
         raise ValueError(f"snapshot has {written} records, manifest says {manifest.cve_count}")

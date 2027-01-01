@@ -14,7 +14,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from darkwatch.contracts import ApplicabilityState, AssessmentReport
+from darkwatch.contracts import ApplicabilityState, AssessmentReport, StatedSetup
 from darkwatch.contracts.observation import ObservedEvidence
 from darkwatch.ingest import IngestResult, ScannerLead
 from darkwatch.kb.epss import EpssScores
@@ -425,3 +425,22 @@ def test_the_attack_forecast_is_shown_with_its_source(sample_ingest: IngestResul
     assert "under 1%" in page
     assert "EPSS score of 31 December 2026" in page
     assert "Attack forecast" not in html(InMemoryKbSource(all_raw_fixtures()))
+
+
+def test_the_needed_setup_is_shown_and_escaped(sample_ingest: IngestResult) -> None:
+    kb = InMemoryKbSource(all_raw_fixtures())
+    report = build_report(run_pipeline(sample_ingest, kb), kb, demo_context("example.com"))
+    page = render_html(report, ["CVE-2021-23017"])
+    assert "Needed setup:</strong> nginx is configured with a resolver" in page
+    assert "Source: the description of the CVE." in page
+
+    stated = StatedSetup(needs=("resolver is <b>set</b>",), publisher="f5")
+    items = tuple(
+        i.model_copy(
+            update={"evaluation": i.evaluation.model_copy(update={"needed_setup": stated})}
+        )
+        for i in report.items
+    )
+    page = render_html(report.model_copy(update={"items": items}), ["CVE-2021-23017"])
+    assert "Needed setup:</strong> resolver is &lt;b&gt;set&lt;/b&gt;<br>" in page
+    assert "Source: f5, who published the CVE." in page

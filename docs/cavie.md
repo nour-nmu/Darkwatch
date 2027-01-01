@@ -53,6 +53,15 @@ review. Decision D2 is a **team decision** (Nour, 2026-12-21).
 > that value makes it "Potentially" (assistant proposal, following the team decision for
 > special setups). In the sample scan this lowers 17 of 116 "Likely" CVEs. The two recorded lab
 > scans do not change.
+>
+> `cavie-1.8` uses what the publisher of a CVE says about the setup it needs. That statement
+> counts more than the words of the description and the CVSS 4.0 score. The sample and the two
+> recorded lab scans keep their states. PostgreSQL 15.2 shows the difference: 32 of its 40 CVEs
+> go from "Likely" to "Potentially", each with the needed setup.
+>
+> Each CVE that COND-01, COND-02 or COND-04 knows a setup for carries it as `needed_setup`, with
+> its source: the publisher, or the description of the CVE. The website and the report show it as
+> **Needed setup**.
 
 ## Inputs
 
@@ -71,6 +80,7 @@ snapshot), so the two systems can be compared fairly in the evaluation.
 | CAVIE-COND-01 | configuration / platform_condition | curated condition for this CVE: supporting, contradictory or missing (see below) | `conditions_met` / `condition_open` / `platform_mismatch` |
 | CAVIE-COND-02 | configuration | missing: no curated entry, but the description names what the CVE needs: a module, HTTP/2 or HTTP/3, a directive, CGI or Lua scripts, a back-end server, React Server Components, a PHP or OpenSSL function, or a setup in words such as "when ... is enabled". If a banner names that module, this is added as supporting evidence, but its configuration stays missing | `condition_open` |
 | CAVIE-COND-03 | configuration | missing: no rule above names what the CVE needs, but its CVSS 4.0 score has Attack Requirements: Present (`AT:P`), so the attack works only under special conditions | `condition_open` |
+| CAVIE-COND-04 | configuration | no curated entry, but the publisher states the needed setup: missing. If the publisher says that none is needed: supporting, and COND-02 and COND-03 are skipped | `condition_open` if a setup is needed |
 | CAVIE-BACKPORT-01 | vendor_backport | missing: the banner, or the version the owner entered, names a Linux distribution (fixes may be backported). For a CVE published in the last 365 days it is only noted, because the fix may not be in the package yet | `backport_possible` |
 | CAVIE-LEAD-01 | scanner_lead | supporting: a scanner run by Vers reported the same CVE | `scanner_lead` |
 | CAVIE-KB-01 | nvd_status | contradictory: NVD rejected the record | `kb_rejected` |
@@ -224,6 +234,14 @@ before the evaluation runs.
 - CAVIE-COND-03 knows that there are conditions, not which ones. Few CVEs have a CVSS 4.0
   score: 122 of the 3,015 in the snapshot. Publishers also use the value differently, so a CVE
   without it can still need a special setup.
+- A needed setup that comes from the description is found by word rules. It can be incomplete or,
+  for some CVEs, wrong, so the description is always shown with it.
+- CAVIE-COND-04 reads only a plain "no special configuration is required" as "none needed".
+  Any other statement counts as a setup to check, also one such as "all installations are
+  affected". The finding shows the words, so a reader can judge.
+- Few CVEs have a stated setup: 89 of about 8,100 in the knowledge base on 2027-01-01, mostly for
+  PostgreSQL, Elastic products, PHP and XWiki, and none for nginx or Apache httpd. Publishers
+  use it more each year.
 - OS hints come only from the observation's own evidence strings.
 - The decision table is hand-written. Weights and thresholds are judgement
   calls to review with the team, and later to check against the evaluation.

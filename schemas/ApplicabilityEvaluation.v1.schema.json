@@ -59,6 +59,40 @@
       ],
       "title": "EvidenceItem",
       "type": "object"
+    },
+    "StatedSetup": {
+      "additionalProperties": false,
+      "description": "The setup a CVE needs: what must be true on a server for the CVE to apply.",
+      "properties": {
+        "needs": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Needs",
+          "type": "array"
+        },
+        "publisher": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who published the CVE, if `needs` are their own words. Without it, they come from the description of the CVE.",
+          "title": "Publisher"
+        }
+      },
+      "required": [
+        "needs"
+      ],
+      "title": "StatedSetup",
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -114,6 +148,18 @@
       "minLength": 1,
       "title": "Kb Snapshot Id",
       "type": "string"
+    },
+    "needed_setup": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StatedSetup"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Shown whether or not the setup could be observed."
     },
     "organization_id": {
       "format": "uuid",

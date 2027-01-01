@@ -309,6 +309,8 @@ export interface components {
              * @description Why the CVE is left out of the findings although nothing contradicts it.
              */
             set_aside?: string | null;
+            /** @description Shown whether or not the setup could be observed. */
+            needed_setup?: components["schemas"]["StatedSetup"] | null;
             /** Engine Version */
             engine_version: string;
             /** Kb Snapshot Id */
@@ -1093,6 +1095,19 @@ export interface components {
             source: string;
             /** Ids */
             ids: string[];
+        };
+        /**
+         * StatedSetup
+         * @description The setup a CVE needs: what must be true on a server for the CVE to apply.
+         */
+        StatedSetup: {
+            /** Needs */
+            needs: string[];
+            /**
+             * Publisher
+             * @description Who published the CVE, if `needs` are their own words. Without it, they come from the description of the CVE.
+             */
+            publisher?: string | null;
         };
         /** Status */
         Status: {

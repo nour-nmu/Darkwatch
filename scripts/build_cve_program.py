@@ -10,7 +10,8 @@ Needs about 2 GB of free disk space and 3 minutes. It reads every CVE from the N
    yet counts if vendor and product are written as in NVD;
 2. checks 1. on the newest CVEs, learning from the older ones only, and prints how often
    it was right;
-3. writes products.tsv, records.jsonl.gz and until.txt, and data/technologies.tsv.
+3. writes products.tsv, records.jsonl.gz and until.txt, and data/technologies.tsv;
+4. writes setups.jsonl.gz: what publishers say about the setup a CVE needs, for all CVEs.
 """
 
 from __future__ import annotations
@@ -36,6 +37,8 @@ from darkwatch.kb.catalog import MVP_CATALOG
 from darkwatch.kb.cve_program import Converter, name_key
 from darkwatch.kb.cve_program_sync import RELEASES
 from darkwatch.kb.nvd_client import NvdClient
+from darkwatch.kb.setup import FILE_NAME as SETUPS
+from darkwatch.kb.setup import needed_setup, write_setups
 from darkwatch.matching.normalize import product_aliases
 
 Key = tuple[str, str]
@@ -235,11 +238,13 @@ def main() -> None:
             archive = Path(files.extract("cves.zip", tmp))
         outer.unlink()
 
-        cves, open_records = [], []
+        cves, open_records, setups = [], [], {}
         for record in records(archive):
             meta = record["cveMetadata"]
             if meta["state"] != "PUBLISHED":
                 continue
+            if setup := needed_setup(record):
+                setups[meta["cveId"]] = setup
             pairs = nvd.get(meta["cveId"])
             cves.append(Cve((meta.get("datePublished") or "")[:10], names_used(record), pairs))
             if pairs is None:
@@ -262,6 +267,7 @@ def main() -> None:
         for record in converted:
             line = json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
             lines.write(line.encode() + b"\n")
+    (args.out / SETUPS).write_bytes(write_setups(setups))
     (args.out / "until.txt").write_text(f"{args.day}\n", encoding="utf-8")
     print(f"{len(products)} publisher names, {len(converted)} CVEs written to {args.out}")
 

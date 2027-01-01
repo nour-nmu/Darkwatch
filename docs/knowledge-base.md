@@ -27,6 +27,7 @@ Global tables have no organization column and are read-only for tenant code.
 | `kb_weakness` | CWE IDs |
 | `kb_reference` | reference URLs with NVD tags (e.g. `Patch`, `Vendor Advisory`, used for remediation in Phase 6) |
 | `kb_epss` | the EPSS score of every CVE there is, on the newest day read |
+| `kb_setup` | the setup a CVE needs, in the words of its publisher |
 | `kb_config_node` | configuration trees: the operator and negate flag of the configuration and of each node |
 | `kb_cpe_match` | each CPE criterion: vulnerable flag, `matchCriteriaId`, parsed part/vendor/product/version, the four version bounds; indexed on (vendor, product) |
 
@@ -61,6 +62,19 @@ Where it goes (never in git, never in chat):
 - **CI:** not needed. The tests never call NVD.
 
 `darkwatch-kb sync` prints which mode it is using, without the key.
+
+## The setup a CVE needs
+
+CVE Program records have an optional field in which the publisher writes what must be set up or
+enabled for the CVE to matter ("configurations"). NVD does not pass it on, so it is read from the
+CVE Program for **every** CVE, also those that NVD has analysed (`kb/setup.py`).
+
+- `data/cve_program/setups.jsonl.gz` has those of all CVEs up to the day in `until.txt`: 2,078. The
+  daily file of changes keeps them current. About half are for network devices.
+- CAVIE uses them as evidence (CAVIE-COND-04 in `docs/cavie.md`), and the findings show them as
+  **Needed setup**.
+- A snapshot holds those of its CVEs, and they are part of its id, because they can change a
+  result. Snapshots without any keep the id they had.
 
 ## EPSS: the attack forecast
 
