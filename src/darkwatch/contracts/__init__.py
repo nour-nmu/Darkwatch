@@ -10,6 +10,7 @@ from darkwatch.contracts.applicability import (
     ApplicabilityEvaluation,
     ApplicabilityState,
     EvidenceItem,
+    StatedSetup,
     TechnologyAbstention,
 )
 from darkwatch.contracts.candidate import (
@@ -65,6 +66,7 @@ __all__ = [
     "Remediation",
     "ReportItem",
     "ReportScan",
+    "StatedSetup",
     "TechnologyAbstention",
     "TechnologyObservation",
     "VersionBounds",

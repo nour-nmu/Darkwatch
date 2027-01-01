@@ -24,6 +24,8 @@ from sqlalchemy.orm import Session
 
 from darkwatch.kb.cve_program import NOT_ANALYSED, Converter
 from darkwatch.kb.models import KbCve, KbSyncRun
+from darkwatch.kb.setup import FILE_NAME as SETUPS
+from darkwatch.kb.setup import needed_setup, read_setups, store_setups
 from darkwatch.kb.store import lock_for_writing, utc, write_cve
 
 log = logging.getLogger(__name__)
@@ -95,11 +97,13 @@ def load_files(session: Session, directory: Path = DATA) -> int:
     that, because changes for those products were skipped the first time.
     """
     data = (directory / "records.jsonl.gz").read_bytes()
-    digest = hashlib.sha256(data).hexdigest()
+    setups = (directory / SETUPS).read_bytes()
+    digest = hashlib.sha256(data + setups).hexdigest()
     if any(scope.get("file_sha256") == digest for scope in _scopes(session)):
         return 0
     built = date.fromisoformat((directory / "until.txt").read_text(encoding="utf-8").strip())
     records = map(json.loads, gzip.decompress(data).splitlines())
+    store_setups(session, read_setups(setups))
     return _apply(session, ((raw["id"], raw) for raw in records), built, digest)
 
 
@@ -133,14 +137,15 @@ def update(
         try:
             response = http.get(url, follow_redirects=True)
             response.raise_for_status()
-            changed = [
-                (r["cveMetadata"]["cveId"], converter.convert(r))
-                for r in _changed(response.content)
-            ]
+            changed = {r["cveMetadata"]["cveId"]: r for r in _changed(response.content)}
+            records = [(cve_id, converter.convert(r)) for cve_id, r in changed.items()]
+            stated = {cve_id: needed_setup(r) for cve_id, r in changed.items()}
         except (httpx.HTTPError, ValueError, KeyError, zipfile.BadZipFile) as exc:
             log.warning("CVE Program changes of %s: %s", day, exc)
             known_until = day - timedelta(days=1)
             return [f"The newest CVE Program records could not be read, used until {known_until}."]
-        written = _apply(session, changed, day)
+        setups = {cve_id: setup for cve_id, setup in stated.items() if setup}
+        store_setups(session, setups, replaces=changed.keys())
+        written = _apply(session, records, day)
         log.info("CVE Program changes of %s: %d of %d stored", day, written, len(changed))
     return []

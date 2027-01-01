@@ -144,6 +144,11 @@ a { color:#1a5a96; }
 <p><strong>{{ f.applicability.label }}.</strong> {{ item.evaluation.rationale }}</p>
 <p>{{ item.description }}</p>
 <p class="muted">Listed as affected: {{ affected_range(item) }}.</p>
+{% if item.evaluation.needed_setup %}
+{% set setup = item.evaluation.needed_setup %}
+<p><strong>Needed setup:</strong> {{ setup.needs | join("; ") }}<br>
+This CVE applies if your server is set up like this. Source: {% if setup.publisher %}{{ setup.publisher }}, who published the CVE{% else %}the description of the CVE{% endif %}.</p>
+{% endif %}
 {{ evidence(item, "supporting", "Evidence for") }}
 {{ evidence(item, "contradictory", "Evidence against") }}
 {{ evidence(item, "missing", "Not known from outside") }}

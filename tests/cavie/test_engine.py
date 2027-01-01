@@ -18,11 +18,13 @@ from darkwatch.contracts import (
     ApplicabilityState,
     CandidateMatch,
     PlatformCondition,
+    StatedSetup,
     TechnologyObservation,
 )
 from darkwatch.contracts.candidate import AlternativeMatch, VersionBounds
 from darkwatch.contracts.observation import OWNER_STATEMENT, ObservedEvidence
 from darkwatch.ingest import IngestResult, ScannerLead
+from darkwatch.kb.setup import NeededSetup
 from darkwatch.kb.source import InMemoryKbSource, KbCveRecord, KbCvssRecord
 from darkwatch.matching.matcher import match_observations
 from tests.matching.conftest import SAMPLE_REPORT, raw_fixture
@@ -582,6 +584,7 @@ def test_a_new_cve_is_likely_although_a_distribution_is_named(
         ("A crash in an undisclosed way under certain configurations.", "under certain"),
         ("The server crashes if a malicious backend answers.", '"malicious backend"'),
         ("Unsafe deserialization in React Server Components.", "the server uses React Server"),
+        ("A flaw if MaxBody is set to more than 1 GB.", '"if MaxBody is set to more than 1 GB"'),
     ],
 )
 def test_a_setup_that_the_description_names_is_missing_evidence(
@@ -596,6 +599,8 @@ def test_a_setup_that_the_description_names_is_missing_evidence(
     assert e.set_aside is None
     [missing] = [x.summary for x in e.evidence if x.source == "CAVIE-COND-02"]
     assert needs in missing
+    assert e.needed_setup is not None
+    assert e.needed_setup.publisher is None
 
 
 def test_a_function_name_counts_for_php_but_not_for_a_server(
@@ -677,3 +682,28 @@ def test_special_conditions_according_to_the_cvss_score(
     # Where the description says what is needed, that is the better reason.
     named = _nginx_record(fixture_kb, cvss=(score,), description="A flaw in mod_lua.")
     assert "CAVIE-COND-03" not in _assess(c, o, record=named).rule_ids
+
+
+def test_the_setup_that_the_publisher_states(
+    nginx: tuple[CandidateMatch, TechnologyObservation], fixture_kb: InMemoryKbSource
+) -> None:
+    c, o = nginx
+    vector = "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+    score = KbCvssRecord("4.0", "f5sirt@f5.com", "Secondary", vector, 9.2, "CRITICAL")
+
+    def assess(stated: str) -> Any:
+        setup = NeededSetup("f5", stated)
+        record = _nginx_record(
+            fixture_kb, cvss=(score,), description="A flaw in mod_lua.", setup=setup
+        )
+        return _assess(c, o, record=record)
+
+    needed = assess("The directive x is set.")
+    assert needed.state is S.POTENTIALLY_APPLICABLE
+    none = assess("No special configuration is required.")
+    assert none.state is S.LIKELY_APPLICABLE
+    for e, role in ((needed, "missing"), (none, "supporting")):
+        assert [x.role for x in e.evidence if x.source == "CAVIE-COND-04"] == [role]
+        assert not {"CAVIE-COND-02", "CAVIE-COND-03"} & set(e.rule_ids)
+    assert needed.needed_setup == StatedSetup(needs=("The directive x is set.",), publisher="f5")
+    assert none.needed_setup is None

@@ -147,6 +147,16 @@ class KbEpss(Base):
     percentile: Mapped[float] = mapped_column(Float)
 
 
+class KbSetup(Base):
+    """The setup a CVE needs, as its publisher states it. Also for CVEs not in kb_cve."""
+
+    __tablename__ = "kb_setup"
+
+    cve_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    publisher: Mapped[str] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(Text)
+
+
 class KbConfigNode(Base):
     """One node of one NVD configuration. Configuration-level fields are repeated per node."""
 

@@ -40,6 +40,16 @@ test("the level is the one of the CVSS score, and the page says why", async () =
   expect(screen.getByText("Attack forecast: 42%")).toBeTruthy();
 });
 
+test("the setup a CVE needs is shown with its source", async () => {
+  const plain = item("CVE-2021-0001");
+  const needed_setup = { publisher: "f5", needs: ["resolver is set"] };
+  await show(report({ items: [{ ...plain, evaluation: { ...plain.evaluation, needed_setup } }] }));
+  fireEvent.click(screen.getByRole("button", { name: "CVE-2021-0001" }));
+  const line = screen.getByText("Needed setup:").parentElement;
+  expect(line?.textContent).toContain("Needed setup: resolver is set");
+  expect(line?.textContent).toContain("Source: f5, who published the CVE.");
+});
+
 test("what is marked as patched is not a finding and can be moved back", async () => {
   const patched = { technology: "Nginx", cve_id: "CVE-2021-0002", marked_at: "2026-01-01T00:00:00Z", seen_again: true };
   const items = [item("CVE-2021-0001"), { ...item("CVE-2021-0002"), patched_at: patched.marked_at }];

@@ -669,6 +669,17 @@
             "title": "Set Aside",
             "description": "Why the CVE is left out of the findings although nothing contradicts it."
           },
+          "needed_setup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StatedSetup"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Shown whether or not the setup could be observed."
+          },
           "engine_version": {
             "type": "string",
             "minLength": 1,
@@ -2334,6 +2345,39 @@
         ],
         "title": "SourceReportedLead",
         "description": "CVE ids a scanner reported that did not match the knowledge base. Never a finding."
+      },
+      "StatedSetup": {
+        "properties": {
+          "needs": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Needs"
+          },
+          "publisher": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher",
+            "description": "Who published the CVE, if `needs` are their own words. Without it, they come from the description of the CVE."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "needs"
+        ],
+        "title": "StatedSetup",
+        "description": "The setup a CVE needs: what must be true on a server for the CVE to apply."
       },
       "Status": {
         "properties": {
