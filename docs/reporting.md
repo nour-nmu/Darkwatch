@@ -10,7 +10,6 @@ darkwatch-report scan.json --host 127.0.0.1 --snapshot demo/kb    # frozen snaps
 
 | Option | Meaning |
 | --- | --- |
-| `--criticality 1..3`, `--internal` | asset context for the risk score |
 | `--format json\|html\|pdf` | repeat to choose; default is all three |
 | `--detail CVE-…` | also explain this CVE in full; repeatable |
 | `--out DIR`, `--name NAME` | where to write; default `reports/<scan name>` |
@@ -24,18 +23,22 @@ WeasyPrint is not available.
 ## What is in it
 
 The JSON file is the record: an `AssessmentReport`
-(`schemas/AssessmentReport.v1.schema.json`). HTML and PDF are views of it.
+(`schemas/AssessmentReport.v2.schema.json`). HTML and PDF are views of it.
 
 | Section | Content |
 | --- | --- |
-| Summary | counts per technology, priority and applicability state |
-| Top findings | the 10 highest scores, with evidence for, evidence against, what is not known, points per factor and fix references |
+| Summary | how many CVEs may apply, how many are known to be exploited |
+| What to do first | the 5 most urgent updates: what each one fixes, and what it leaves |
+| The result in numbers | counts per technology, level and applicability state |
+| Most important findings | the first 10, with the attack forecast, evidence for, evidence against, what is not known and fix references |
 | Ruled out | CVEs that matched by version but do not apply, with the reason |
+| Already patched | what a member marked as patched on the website. Not counted as open |
+| Left out of the list | CVEs that CAVIE set aside, with the reason (`docs/cavie.md`) |
 | Unknown | technologies CAVIE abstained on (decision D2) |
 | Checked, no match | technologies that were looked up and have no matching CVE in the knowledge base |
 | Not checked | detected technologies that could not be looked up, with the reason. This includes products the knowledge base does not cover |
-| Reported by scanners, not matched | CVE IDs that Retire.js or WPScan reported but the knowledge base did not match. Leads to review, never scored |
-| All findings | every scored CVE |
+| Reported by scanners, not matched | CVE IDs that Retire.js or WPScan reported but the knowledge base did not match. Leads to review, never findings |
+| All findings | every CVE that may apply, most important first |
 
 CVEs whose NVD version could not be compared with the observed one are listed too.
 The report prints when the data was read from NVD, not when the snapshot was
@@ -63,6 +66,6 @@ git-ignored and should be shared with care.
 
 ## Choices to review
 
-- 10 findings in detail (`DETAILED_FINDINGS`).
+- 10 findings in detail (`DETAILED_FINDINGS`) and 5 updates (`FIRST_STEPS`).
 - The commands use the standard library's `argparse`. The EASM plan proposed
   Typer; `argparse` did the job without another dependency.

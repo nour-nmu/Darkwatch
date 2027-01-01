@@ -132,11 +132,10 @@ def finding(**overrides: Any) -> dict[str, Any]:
         "technology": "Apache",
         "version": "2.4.49",
         "applicability": "likely_applicable",
-        "risk": {
-            "score": 72.5,
-            "band": "high",
-            "formula_version": 1,
-            "factors": [{"name": "cvss_base", "value": 7.5}],
+        "priority": {
+            "level": "high",
+            "because": "CVSS 3.1 rates it 7.5, which is high.",
+            "rules_version": 3,
         },
         "kb_snapshot_id": "nvd-2026-12-20T00:00Z",
         "generated_at": NOW,

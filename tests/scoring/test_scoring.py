@@ -1,26 +1,21 @@
-"""Risk formula v2, CVSS selection, NVD-only remediation and finding assembly."""
+"""Level, order, CVSS selection, NVD-only remediation and finding assembly."""
 
 from __future__ import annotations
 
 import dataclasses
 from datetime import date
+from typing import Any
 
 import pytest
 
 from darkwatch.cavie import assess_run
-from darkwatch.contracts import ApplicabilityState
+from darkwatch.contracts import ApplicabilityState, EpssScore
 from darkwatch.contracts.candidate import VersionBounds
 from darkwatch.ingest import IngestResult
 from darkwatch.kb.source import InMemoryKbSource, KbCveRecord, KbCvssRecord
 from darkwatch.matching.matcher import match_observations
-from darkwatch.scoring import (
-    AssetContext,
-    RiskPolicy,
-    build_findings,
-    remediation_for,
-    score,
-    select_cvss,
-)
+from darkwatch.scoring import build_findings, remediation_for
+from darkwatch.scoring.priority import cvss_level, cvss_scores, prioritize, priority_order
 from tests.matching.conftest import fixture_record
 
 S = ApplicabilityState
@@ -41,86 +36,120 @@ def _with(record: KbCveRecord, **changes: object) -> KbCveRecord:
     return dataclasses.replace(record, **changes)  # type: ignore[arg-type]
 
 
-# --- formula ---------------------------------------------------------------
-
-
-def test_formula_by_hand() -> None:
-    """CVE-2021-41773: CVSS 9.8, in KEV, default asset (criticality 2, internet-facing)."""
-    record = fixture_record("CVE-2021-41773")
-    r = score(S.LIKELY_APPLICABLE, record, AssetContext())
-    # 100 * 0.85 * (0.55*0.98 + 0.25*1 + 0.10*0.5 + 0.10*1) = 79.8
-    assert r.score == pytest.approx(79.8)
-    assert r.band == "high"
-    assert r.formula_version == 2
-    by_name = {f.name: f for f in r.factors}
-    assert by_name["threat"].value == 1.0
-    assert "KEV" in by_name["threat"].note
-    assert by_name["applicability"].value == 0.85
-    assert sum(f.contribution or 0 for f in r.factors) == pytest.approx(r.score, abs=0.05)
-
-
-def test_applicability_multiplies() -> None:
-    record = fixture_record("CVE-2021-41773")
-    scores = {s: score(s, record, AssetContext()).score for s in S}
-    assert scores[S.NOT_APPLICABLE] == 0.0
-    assert (
-        scores[S.APPLICABLE_STRONG]
-        > scores[S.LIKELY_APPLICABLE]
-        > scores[S.POTENTIALLY_APPLICABLE]
-        == scores[S.UNKNOWN]
-    )
-
-
-def test_asset_context_changes_score() -> None:
-    record = fixture_record("CVE-2021-23017")
-    base = score(S.APPLICABLE_STRONG, record, AssetContext()).score
-    assert score(S.APPLICABLE_STRONG, record, AssetContext(criticality=3)).score > base
-    assert score(S.APPLICABLE_STRONG, record, AssetContext(internet_facing=False)).score < base
-    with pytest.raises(ValueError, match="criticality"):
-        AssetContext(criticality=5)
-
-
-def test_unscored_cve_uses_flagged_neutral_value() -> None:
-    record = _with(fixture_record("CVE-2021-23017"), cvss=(), cisa_exploit_add=None)
-    r = score(S.APPLICABLE_STRONG, record, AssetContext())
-    severity = next(f for f in r.factors if f.name == "severity")
-    assert severity.value == 0.5
-    assert "not scored" in severity.note
+# --- level and order ---------------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    ("value", "band"),
+    ("version", "score", "level"),
     [
-        (100, "critical"),
-        (80, "critical"),
-        (79.9, "high"),
-        (60, "high"),
-        (40, "medium"),
-        (20, "low"),
-        (19.9, "informational"),
-        (0, "informational"),
+        ("3.1", 9.8, "critical"),
+        ("4.0", 9.0, "critical"),
+        ("3.0", 8.9, "high"),
+        ("3.1", 7.0, "high"),
+        ("3.1", 6.9, "medium"),
+        ("3.1", 4.0, "medium"),
+        ("3.1", 0.1, "low"),
+        ("3.1", 0.0, "none"),
+        ("2.0", 10.0, "high"),  # CVSS 2.0 has no Critical
+        ("2.0", 0.0, "low"),
     ],
 )
-def test_bands(value: float, band: str) -> None:
-    assert RiskPolicy().band(value) == band
+def test_cvss_level(version: str, score: float, level: str) -> None:
+    assert cvss_level(version, score) == level
 
 
-def test_weights_must_sum_to_one() -> None:
-    with pytest.raises(ValueError, match="sum to 1"):
-        RiskPolicy(w_severity=0.6)
+@pytest.mark.parametrize("state", [S.POTENTIALLY_APPLICABLE, S.LIKELY_APPLICABLE])
+def test_weak_evidence_never_lowers_the_level(
+    sample_ingest: IngestResult, fixture_kb: InMemoryKbSource, state: ApplicabilityState
+) -> None:
+    """The complaint of 2026-12-25: a CVE with CVSS 9.8 was shown as Medium."""
+    match = match_observations(sample_ingest.observations, fixture_kb)
+    assessment = assess_run(match, sample_ingest, fixture_kb)
+    assessment.evaluations = [
+        e.model_copy(update={"state": state})
+        for e in assessment.evaluations
+        if e.cve_id == "CVE-2021-41773"
+    ]
+    [finding] = build_findings(assessment, match, sample_ingest, fixture_kb)
+    assert finding.cvss is not None
+    assert finding.cvss.base_score == 9.8
+    assert finding.priority.level == "critical"
+    assert finding.priority.because.startswith("CVSS 3.1 rates it 9.8, which is critical.")
+
+
+def test_order_of_the_findings(sample_ingest: IngestResult, fixture_kb: InMemoryKbSource) -> None:
+    match = match_observations(sample_ingest.observations, fixture_kb)
+    assessment = assess_run(match, sample_ingest, fixture_kb)
+    some = build_findings(assessment, match, sample_ingest, fixture_kb)[0]
+    record = fixture_record("CVE-2021-23017")
+
+    def key(
+        base: float | None,
+        state: ApplicabilityState = S.POTENTIALLY_APPLICABLE,
+        *,
+        exploited: bool = False,
+        new: bool = False,
+        epss: float = 0.0,
+    ) -> Any:
+        cvss, _ = cvss_scores(_with(record, cvss=(_metric("3.1", base),) if base else ()))
+        priority = prioritize(cvss, record, new=new)
+        finding = some.model_copy(update={"applicability": state, "cvss": cvss})
+        forecast = EpssScore(probability=epss, percentile=0.5, day=date(2026, 12, 31))
+        finding = finding.model_copy(update={"priority": priority, "epss": forecast})
+        return priority_order(finding, exploited=exploited, new=new)
+
+    expected = [
+        key(5.0, exploited=True),  # attackers use it
+        key(9.0, S.LIKELY_APPLICABLE),
+        key(9.0, epss=0.6),  # weaker evidence, but attacks are likely
+        key(9.8),  # as serious, but the evidence is weaker
+        key(7.5),
+        key(7.0),
+        key(None, new=True),  # new and not scored: right after High
+        key(6.9, S.LIKELY_APPLICABLE),
+        key(None),
+        key(3.0),
+    ]
+    assert sorted(reversed(expected)) == expected
+
+
+def test_a_cve_without_a_score_says_so() -> None:
+    record = _with(fixture_record("CVE-2021-23017"), cvss=(), cisa_exploit_add=None)
+    assert cvss_scores(record) == (None, None)
+    for new, words in ((True, "It is new"), (False, "Nobody has scored it.")):
+        priority = prioritize(None, record, new=new)
+        assert priority.level == "not scored"
+        assert words in priority.because
+
+
+def test_known_exploitation_is_explained() -> None:
+    record = _with(fixture_record("CVE-2021-23017"), cisa_exploit_add=date(2025, 1, 2))
+    assert "Attackers are known to use it" in prioritize(None, record, new=False).because
 
 
 # --- CVSS selection ----------------------------------------------------------
 
 
-def test_select_cvss_prefers_primary_then_version() -> None:
-    picked = select_cvss(
-        (_metric("2.0", 5.0), _metric("3.1", 7.5, "Secondary"), _metric("3.1", 9.8))
-    )
-    assert picked is not None
-    assert (picked.version, picked.base_score) == ("3.1", 9.8)
-    assert select_cvss((_metric("4.0", 8.7), _metric("2.0", 5.0))).version == "4.0"  # type: ignore[union-attr]
-    assert select_cvss(()) is None
+def _scores(*metrics: KbCvssRecord) -> tuple[Any, Any]:
+    pair = cvss_scores(_with(fixture_record("CVE-2021-23017"), cvss=metrics))
+    return tuple((c.version, c.base_score) if c else None for c in pair)  # type: ignore[return-value]
+
+
+def test_the_newest_cvss_version_counts() -> None:
+    v2, v31, v4 = _metric("2.0", 7.5), _metric("3.1", 9.8), _metric("4.0", 5.3, "Secondary")
+    assert _scores(v2, v31, v4) == (("4.0", 5.3), ("3.1", 9.8))
+    assert _scores(v2, v31) == (("3.1", 9.8), ("2.0", 7.5))
+    assert _scores(v2) == (("2.0", 7.5), None)
+
+
+def test_within_a_version_nvd_comes_first_then_the_highest() -> None:
+    assert _scores(_metric("3.1", 9.8, "Secondary"), _metric("3.1", 7.5))[0] == ("3.1", 7.5)
+    low, high = _metric("3.1", 5.0, "Secondary"), _metric("3.1", 8.0, "Secondary")
+    assert _scores(low, high)[0] == _scores(high, low)[0] == ("3.1", 8.0)
+
+
+def test_an_older_score_is_shown_only_if_it_gives_another_level() -> None:
+    assert _scores(_metric("4.0", 9.3), _metric("3.1", 9.8)) == (("4.0", 9.3), None)
 
 
 # --- remediation -------------------------------------------------------------
@@ -164,9 +193,7 @@ def test_build_findings(sample_ingest: IngestResult, fixture_kb: InMemoryKbSourc
     assessment = assess_run(match, sample_ingest, fixture_kb)
     findings = build_findings(assessment, match, sample_ingest, fixture_kb)
     assert [f.cve_id for f in findings] == ["CVE-2021-41773", "CVE-2021-42013", "CVE-2021-23017"]
-    assert [f.risk.score for f in findings] == sorted(
-        (f.risk.score for f in findings), reverse=True
-    )
+    assert [f.priority.level for f in findings] == ["critical", "critical", "high"]
     for f in findings:
         assert f.cvss is not None
         assert f.kb_snapshot_id == fixture_kb.snapshot_id
@@ -185,16 +212,13 @@ def test_not_applicable_gets_no_finding(
     assert len(findings) == len(assessment.evaluations) - 1
 
 
-def test_kev_date_in_note() -> None:
-    record = _with(fixture_record("CVE-2021-23017"), cisa_exploit_add=date(2025, 1, 2))
-    threat = next(
-        f for f in score(S.LIKELY_APPLICABLE, record, AssetContext()).factors if f.name == "threat"
-    )
-    assert "2025-01-02" in threat.note
-
-
-def test_cvss_2_is_used_only_without_a_newer_score() -> None:
-    """CVE-2012-1823 (KEV): NVD scored it 7.5 in CVSS 2.0; the 9.8 in 3.1 is Secondary."""
-    old, new = _metric("2.0", 7.5), _metric("3.1", 9.8, "Secondary")
-    assert select_cvss((new, old)) == new
-    assert select_cvss((old,)) == old
+def test_what_was_set_aside_gets_no_finding(
+    sample_ingest: IngestResult, fixture_kb: InMemoryKbSource
+) -> None:
+    match = match_observations(sample_ingest.observations, fixture_kb)
+    assessment = assess_run(match, sample_ingest, fixture_kb)
+    target = assessment.evaluations[0]
+    aside = {"state": S.POTENTIALLY_APPLICABLE, "set_aside": "It is for a mail proxy."}
+    assessment.evaluations[0] = target.model_copy(update=aside)
+    findings = build_findings(assessment, match, sample_ingest, fixture_kb)
+    assert target.candidate_id not in {f.candidate_id for f in findings}

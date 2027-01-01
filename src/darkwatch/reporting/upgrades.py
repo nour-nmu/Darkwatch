@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from functools import cmp_to_key
+from uuid import UUID
 
 from darkwatch.contracts.report import UpgradeAdvice, UpgradeOption
 from darkwatch.kb.source import KbCveRecord, VulnKnowledgeSource
@@ -39,7 +40,7 @@ def _branch(version: str) -> list[str]:
 
 
 def _advise(
-    match: ObservationMatch, open_cves: set[str], result: PipelineResult, kb: VulnKnowledgeSource
+    match: ObservationMatch, open_cves: set[str], left_out: set[str], kb: VulnKnowledgeSource
 ) -> UpgradeAdvice:
     products = frozenset(match.mapping.nvd_products)
     records = {r.cve_id: r for pair in products for r in kb.cves_for_product(*pair)}
@@ -51,7 +52,7 @@ def _advise(
     def still_open(version: str) -> set[str]:
         """An undecidable CVE counts as open: it must not look fixed."""
         observed = ObservedProduct(products, version)
-        checked = (evaluate_cve(r, observed) for r in records.values())
+        checked = (evaluate_cve(r, observed) for c, r in records.items() if c not in left_out)
         return {e.cve_id for e in checked if e.hits or e.undecidable}
 
     left: dict[str, set[str]] = {}
@@ -77,7 +78,7 @@ def _advise(
     def option(version: str) -> UpgradeOption:
         return UpgradeOption(
             version=version,
-            fixes=len(open_cves - left[version]),
+            fixes=tuple(sorted(open_cves - left[version])),
             known_cves_left=len(left[version]),
         )
 
@@ -86,33 +87,24 @@ def _advise(
         version = best(within)
         if version and open_cves - left[version] and version not in chosen:
             chosen.append(version)
-    findings = [f for f in result.findings if f.observation_id == observation.observation_id]
-    scores = [f.cvss.base_score for f in findings if f.cvss]
     return UpgradeAdvice(
         technology=observation.technology,
         version=span or observation.version or "",
-        findings=len(open_cves),
-        known_exploited=sum(records[c].cisa_exploit_add is not None for c in open_cves),
-        highest_cvss=max(scores, default=None),
         options=tuple(option(v) for v in chosen),
     )
 
 
 def upgrade_advice(result: PipelineResult, kb: VulnKnowledgeSource) -> tuple[UpgradeAdvice, ...]:
-    """One entry per technology with findings: known exploited first, then the highest CVSS."""
-    advice = []
-    for match in result.match.results:
-        mine = {
-            f.cve_id
-            for f in result.findings
-            if f.observation_id == match.observation.observation_id
-        }
-        if mine:
-            advice.append(_advise(match, mine, result, kb))
-    return tuple(
-        sorted(
-            advice,
-            key=lambda a: (a.known_exploited > 0, a.highest_cvss or 0, a.findings),
-            reverse=True,
-        )
-    )
+    """One entry per technology with findings, in the order of its most important one."""
+    found: dict[UUID, set[str]] = {}
+    for f in result.findings:  # most important first
+        found.setdefault(f.observation_id, set()).add(f.cve_id)
+    old = result.assessment.old_without_version
+    left_out = {id_: set(old.get(id_, ())) for id_ in found}
+    observation_of = {c.candidate_id: c.observation_id for c in result.match.candidates}
+    for e in result.assessment.evaluations:
+        id_ = observation_of[e.candidate_id]
+        if id_ in found and e.cve_id not in found[id_]:
+            left_out[id_].add(e.cve_id)
+    matches = {m.observation.observation_id: m for m in result.match.results}
+    return tuple(_advise(matches[id_], cves, left_out[id_], kb) for id_, cves in found.items())

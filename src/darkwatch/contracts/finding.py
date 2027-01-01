@@ -1,15 +1,17 @@
-"""VulnerabilityFinding v1: a scored, explained, reportable result.
+"""VulnerabilityFinding v2: a rated, explained, reportable result.
 
 A finding joins one observation, one candidate CVE and its CAVIE evaluation,
-then adds CVSS data from NVD, a risk score with a factor breakdown, and
-remediation that comes only from NVD (never invented).
+then adds the CVSS score from the CVE record, a priority, and remediation that
+comes only from the CVE record (never invented).
 
-The risk formula lives in darkwatch.scoring.risk (formula v2). This contract
-only fixes the shape: every score must carry its factors and formula version.
+The priority has the level of the CVSS score. There is no score of our own: v1 had
+one, and it rated CVEs with CVSS 9.8 as Medium. The rules live in
+darkwatch.scoring.priority.
 """
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Literal, Self
 from uuid import UUID
 
@@ -20,7 +22,7 @@ from darkwatch.contracts.common import Contract, CveId, NonEmptyStr
 
 CvssVersion = Literal["2.0", "3.0", "3.1", "4.0"]
 CvssSeverity = Literal["NONE", "LOW", "MEDIUM", "HIGH", "CRITICAL"]
-RiskBand = Literal["critical", "high", "medium", "low", "informational"]
+Level = Literal["critical", "high", "medium", "low", "none", "not scored"]
 
 
 class CvssScore(Contract):
@@ -34,21 +36,24 @@ class CvssScore(Contract):
     source_type: Literal["Primary", "Secondary"]
 
 
-class RiskFactor(Contract):
-    """One input to the risk score, kept so the score can be explained."""
+class EpssScore(Contract):
+    """The forecast of FIRST's EPSS model for the whole world, not for this asset."""
 
-    name: NonEmptyStr
-    value: float
-    weight: float | None = None
-    contribution: float | None = None
-    note: str = ""
+    probability: float = Field(
+        ge=0.0, le=1.0, description="That attackers try to use the CVE in the next 30 days."
+    )
+    percentile: float = Field(
+        ge=0.0, le=1.0, description="Share of all CVEs with the same or a lower probability."
+    )
+    day: date = Field(description="The day of the forecast.")
 
 
-class RiskScore(Contract):
-    score: float = Field(ge=0.0, le=100.0)
-    band: RiskBand
-    formula_version: int = Field(ge=1)
-    factors: tuple[RiskFactor, ...] = Field(min_length=1)
+class Priority(Contract):
+    """How serious a finding is, and why it stands where it does in the list."""
+
+    level: Level = Field(description="The level of the CVSS score, on the scale of its version.")
+    because: NonEmptyStr = Field(description="One or two sentences a user can read.")
+    rules_version: int = Field(ge=3, description="1 and 2 were formulas with a score of 0-100.")
 
 
 class Remediation(Contract):
@@ -79,10 +84,10 @@ class Remediation(Contract):
 
 
 class VulnerabilityFinding(Contract):
-    """One scored candidate CVE on one asset (contract v1)."""
+    """One scored candidate CVE on one asset (contract v2)."""
 
     contract: Literal["VulnerabilityFinding"] = "VulnerabilityFinding"
-    contract_version: Literal["1.0"] = "1.0"
+    contract_version: Literal["2.0"] = "2.0"
 
     finding_id: UUID
     organization_id: UUID
@@ -98,9 +103,14 @@ class VulnerabilityFinding(Contract):
     applicability: ApplicabilityState
 
     cvss: CvssScore | None = Field(
-        default=None, description="None when NVD has not scored the CVE yet."
+        default=None, description="In the newest CVSS version. None when nobody has scored the CVE."
     )
-    risk: RiskScore
+    older_cvss: CvssScore | None = Field(
+        default=None,
+        description="The score in an older CVSS version, if that gives another level.",
+    )
+    epss: EpssScore | None = None
+    priority: Priority
     remediation: tuple[Remediation, ...] = ()
 
     kb_snapshot_id: NonEmptyStr

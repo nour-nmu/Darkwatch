@@ -77,7 +77,8 @@ export function Shell({
         <main>{children}</main>
         <footer>
           Dark Watch scans only websites you are allowed to scan and never exploits anything. This
-          product uses the NVD API but is not endorsed or certified by the NVD.
+          product uses the NVD API but is not endorsed or certified by the NVD. Attack
+          forecasts are the EPSS scores of FIRST.
         </footer>
       </div>
     </>

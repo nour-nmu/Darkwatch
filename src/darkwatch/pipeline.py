@@ -15,7 +15,7 @@ from darkwatch.contracts import VulnerabilityFinding
 from darkwatch.ingest import IngestResult
 from darkwatch.kb.source import VulnKnowledgeSource
 from darkwatch.matching.matcher import MatchRun, match_observations
-from darkwatch.scoring import AssetContext, build_findings
+from darkwatch.scoring import build_findings
 
 Step = Literal["match", "assess", "score"]
 
@@ -26,22 +26,19 @@ class PipelineResult:
     match: MatchRun  # the baseline
     assessment: AssessmentRun  # CAVIE on exactly those candidates
     findings: list[VulnerabilityFinding]
-    asset: AssetContext
 
 
 def run_pipeline(
     ingest: IngestResult,
     kb: VulnKnowledgeSource,
-    asset: AssetContext | None = None,
     *,
     on_step: Callable[[Step], None] = lambda _: None,
 ) -> PipelineResult:
     """`on_step` is called as each step starts, so a caller can show progress."""
-    asset = asset or AssetContext()
     on_step("match")
     match = match_observations(ingest.observations, kb)
     on_step("assess")
     assessment = assess_run(match, ingest, kb)
     on_step("score")
-    findings = build_findings(assessment, match, ingest, kb, asset=asset)
-    return PipelineResult(ingest, match, assessment, findings, asset)
+    findings = build_findings(assessment, match, ingest, kb)
+    return PipelineResult(ingest, match, assessment, findings)

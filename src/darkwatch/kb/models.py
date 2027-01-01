@@ -137,6 +137,16 @@ class KbReference(Base):
     cve: Mapped[KbCve] = relationship(back_populates="references")
 
 
+class KbEpss(Base):
+    """The EPSS score of every CVE there is, also those not in kb_cve, on one day."""
+
+    __tablename__ = "kb_epss"
+
+    cve_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    probability: Mapped[float] = mapped_column(Float)
+    percentile: Mapped[float] = mapped_column(Float)
+
+
 class KbConfigNode(Base):
     """One node of one NVD configuration. Configuration-level fields are repeated per node."""
 

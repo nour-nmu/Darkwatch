@@ -17,7 +17,7 @@ test("scans where nothing could be checked do not look clean", async () => {
 });
 
 test("findings and known exploited CVEs of the last scan are listed", async () => {
-  const found = summary({ matched: 3, findings: 3, known_exploited: 1, cvss: { critical: 1, high: 2 } });
+  const found = summary({ matched: 3, findings: 3, known_exploited: 1, levels: { critical: 1, high: 2 } });
   serve({ "/websites": [website([scan({ summary: found })])] });
   render(<WebsitesPage meta={meta} />);
   expect(await screen.findByText("1 critical")).toBeTruthy();

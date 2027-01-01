@@ -5,7 +5,7 @@ surface management (EASM) platform. This repository holds the vulnerability
 intelligence pipeline first:
 
 Vers fingerprints → CPE → local NVD-synced knowledge base → candidate CVEs →
-CAVIE applicability → risk score → report with remediation.
+CAVIE applicability → priority → report with remediation.
 
 Vers (the fingerprinting tool) lives in its own repository and is called as an
 external tool.
@@ -39,7 +39,7 @@ and run `pwsh scripts/start.ps1` instead of `start.cmd`. It is tested on Linux, 
 
 1. Open http://localhost:8000 and go to **Websites**.
 2. Add a practice website, such as `shop.lab.local`, and press **Scan now**. It goes from
-   technologies to CVEs, applicability, score and report.
+   technologies to CVEs, applicability, priority and report.
 3. Open the results. You can download the report as PDF or the data as JSON. If a website hides a
    version that you know, enter it with **I know the version**.
 
@@ -85,7 +85,7 @@ also explains the results, the parts and the limits.
 | 2 | Local CVE knowledge base synced from NVD | Done |
 | 3 | Product mapping, version comparator, baseline matcher | Done |
 | 4 | CAVIE v1 applicability rules | Done |
-| 5 | Risk score | Done |
+| 5 | Priority of the findings | Done |
 | 6 | JSON/PDF report with remediation, first milestone demo | Done |
 | 7 | Website and command line for the whole workflow, in Docker | Done |
 
@@ -98,8 +98,8 @@ src/darkwatch/scanner/     runs Vers safely against authorized targets (no DB ac
 src/darkwatch/kb/          local NVD knowledge base: sync, snapshots, VulnKnowledgeSource
 src/darkwatch/matching/    product aliases, version comparator, baseline CVE matcher
 src/darkwatch/cavie/       CAVIE v1: evidence rules, rules.yaml decision table, D2 abstentions
-src/darkwatch/scoring/     risk formula and VulnerabilityFinding assembly
-src/darkwatch/pipeline.py    match -> assess -> score, as one call
+src/darkwatch/scoring/     level, order and VulnerabilityFinding assembly
+src/darkwatch/pipeline.py    match -> assess -> prioritize, as one call
 src/darkwatch/reporting/   AssessmentReport -> JSON, HTML and PDF
 src/darkwatch/platform/    websites, ownership, scan queue and the worker
 src/darkwatch/web/         the web API
@@ -117,7 +117,7 @@ docs/vers-runner.md        how Vers is run and how its reports are read
 docs/knowledge-base.md     the NVD knowledge base, sync and snapshots
 docs/matching.md           product mapping, version rules and the baseline matcher
 docs/cavie.md              CAVIE v1 rules, decision table and results
-docs/scoring.md            risk formula, remediation rules and results
+docs/scoring.md            level and order of the findings, remediation rules, results
 docs/reporting.md          the report, its sections and the PDF option
 docs/demo.md               the milestone demo, step by step
 tests/                     pytest suite; tests/fixtures/vers holds Vers sample output
@@ -164,7 +164,7 @@ docker compose up -d postgres
 export DARKWATCH_DATABASE_URL=postgresql+psycopg://darkwatch:PASSWORD@127.0.0.1:5432/darkwatch
 darkwatch-kb migrate && darkwatch-kb sync && darkwatch-kb stats
 darkwatch-match tests/fixtures/vers/sample-output.json --host example.com   # candidate CVEs
-darkwatch-assess tests/fixtures/vers/sample-output.json --host example.com  # CAVIE states + scored findings
+darkwatch-assess tests/fixtures/vers/sample-output.json --host example.com  # CAVIE states + findings
 ```
 
 Database tests run when `DARKWATCH_TEST_DATABASE_URL` points to a disposable
@@ -178,4 +178,5 @@ PostgreSQL database (CI provides one); otherwise they are skipped.
   applicability states and never says "confirmed".
 - Versions and fixed versions are never invented.
 
-This product uses the NVD API but is not endorsed or certified by the NVD.
+This product uses the NVD API but is not endorsed or certified by the NVD. Attack forecasts are
+the EPSS scores of FIRST (https://www.first.org/epss).

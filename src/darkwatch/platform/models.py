@@ -42,9 +42,31 @@ class Website(Base):
     known_versions: Mapped[dict[str, str]] = mapped_column(JsonType, default=dict)
     """Technology -> version, as the owner stated it. Used where a scan reads none."""
 
+    patched: Mapped[list[PatchedCve]] = relationship(
+        cascade="all, delete-orphan", order_by="(PatchedCve.technology, PatchedCve.cve_id)"
+    )
     scans: Mapped[list[Scan]] = relationship(
         back_populates="website", cascade="all, delete-orphan", order_by="Scan.queued_at.desc()"
     )
+
+
+class PatchedCve(Base):
+    """A CVE that a member marked as already patched on a website.
+
+    It belongs to the website, not to a scan, so later scans do not list it again.
+    """
+
+    __tablename__ = "patched_cve"
+
+    website_id: Mapped[UUID] = mapped_column(
+        ForeignKey("website.id", ondelete="CASCADE"), primary_key=True
+    )
+    technology: Mapped[str] = mapped_column(String(200), primary_key=True)
+    cve_id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    organization_id: Mapped[UUID] = mapped_column(ForeignKey("organization.id"))
+    marked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    note_hidden: Mapped[bool] = mapped_column(default=False)
+    """The user does not want to be told that a later scan still finds it."""
 
 
 class Scan(Base):

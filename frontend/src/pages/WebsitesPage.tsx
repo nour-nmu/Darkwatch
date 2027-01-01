@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, type Meta, type ScanSummary, type Website } from "../api/client";
 import { AddWebsite } from "../components/AddWebsite";
-import { Empty, PageHeading, Problem, SeverityCounts } from "../components/ui";
+import { Empty, PageHeading, Problem, LevelCounts } from "../components/ui";
 import { Verify } from "../components/Verify";
 import { count, isActive, when, withoutScheme } from "../format";
 import { openScan, useAction, useLoaded } from "../hooks";
@@ -93,7 +93,7 @@ function WebsiteCard({
           {last.summary ? (
             <>
               {last.summary.findings > 0 ? (
-                <SeverityCounts counts={last.summary.cvss} />
+                <LevelCounts counts={last.summary.levels} />
               ) : (
                 <span>{withoutFindings(last.summary)}</span>
               )}

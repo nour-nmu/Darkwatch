@@ -1,32 +1,37 @@
 import { useMemo, useState } from "react";
 import type { Finding, Meta, ReportItem } from "../api/client";
-import { cvssSeverity, day } from "../format";
+import { chance, day, levelName } from "../format";
+import { type Marking, MarkButton } from "./Patched";
 import { Empty, Level } from "./ui";
 
 const PAGE = 50;
 
 const cvss = (item: ReportItem) => item.finding?.cvss?.base_score ?? -1;
-const exploited = (item: ReportItem) => Number(item.kev_added != null);
 
-/** The order on the page. "priority" is the engine's own order. */
+const forecast = (item: ReportItem) => item.finding?.epss?.probability ?? -1;
+
+/** The order on the page. The engine's own order has the most important ones first. */
 const ORDERS: Record<string, [string, ((a: ReportItem, b: ReportItem) => number)?]> = {
-  exploited: ["Exploited first, then CVSS", (a, b) => exploited(b) - exploited(a) || cvss(b) - cvss(a)],
+  important: ["Most important first"],
   cvss: ["Highest CVSS first", (a, b) => cvss(b) - cvss(a)],
-  priority: ["Highest priority first"],
+  attacks: ["Highest attack forecast first", (a, b) => forecast(b) - forecast(a)],
+  newest: ["Newest first", (a, b) => (b.published ?? "").localeCompare(a.published ?? "")],
 };
 
 export function Findings({
   items,
   meta,
   fresh,
+  marking,
 }: {
   items: ReportItem[];
   meta: Meta;
   fresh: ReadonlySet<string>;
+  marking: Marking;
 }) {
   const [technology, setTechnology] = useState("");
   const [state, setState] = useState("");
-  const [order, setOrder] = useState("exploited");
+  const [order, setOrder] = useState("important");
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState<string>();
@@ -88,9 +93,9 @@ export function Findings({
             <thead>
               <tr>
                 <th>CVE</th>
-                <th>CVSS severity</th>
+                <th>Level (CVSS)</th>
                 <th>Applies?</th>
-                <th>Our priority (provisional)</th>
+                <th></th>
               </tr>
             </thead>
             {shown.slice(0, limit).map((item) => {
@@ -104,6 +109,7 @@ export function Findings({
                     item.evaluation.state
                   }
                   fresh={fresh.has(item.evaluation.cve_id)}
+                  marking={marking}
                   open={open === id}
                   onToggle={() => setOpen(open === id ? undefined : id)}
                 />
@@ -125,12 +131,14 @@ function Row({
   item,
   stateLabel,
   fresh,
+  marking,
   open,
   onToggle,
 }: {
   item: ReportItem;
   stateLabel: string;
   fresh: boolean;
+  marking: Marking;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -148,21 +156,25 @@ function Row({
             {item.kev_added && <strong className="kev">Known to be exploited</strong>}
             {fresh && <strong className="fresh">New</strong>}
           </div>
+          {finding.epss && (
+            <div className="muted">Attack forecast: {chance(finding.epss.probability)}</div>
+          )}
         </td>
         <td>
-          {finding.cvss ? (
-            <Level level={cvssSeverity(finding)}>
-              {finding.cvss.base_score.toFixed(1)} {finding.cvss.severity?.toLowerCase()}
-            </Level>
-          ) : (
-            <span className="muted">Not scored yet</span>
-          )}
+          <Level level={finding.priority.level}>
+            {finding.cvss?.base_score.toFixed(1)} {levelName(finding.priority.level)}
+          </Level>
         </td>
         <td>{stateLabel}</td>
         <td>
-          <Level level={finding.risk.band}>
-            {finding.risk.score.toFixed(0)} {finding.risk.band}
-          </Level>
+          <MarkButton
+            marking={marking}
+            technology={item.technology}
+            cves={[finding.cve_id]}
+            mark="patched"
+          >
+            Already patched
+          </MarkButton>
         </td>
       </tr>
       {open && (
@@ -193,6 +205,16 @@ function Detail({ item, finding }: { item: ReportItem; finding: Finding }) {
           means attacks somewhere, not on this website.
         </p>
       )}
+      {finding.epss && (
+        <p>
+          Attack forecast: <strong>{chance(finding.epss.probability)}</strong> chance that attackers
+          try to use it somewhere in the next 30 days. This is the{" "}
+          <a href="https://www.first.org/epss/" target="_blank" rel="noreferrer">
+            EPSS
+          </a>{" "}
+          forecast of {day(finding.epss.day)}, and knows nothing about this website.
+        </p>
+      )}
       <div className="columns">
         {ROLES.map(([role, title]) => {
           const evidence = item.evaluation.evidence.filter((e) => e.role === role);
@@ -208,22 +230,15 @@ function Detail({ item, finding }: { item: ReportItem; finding: Finding }) {
           ) : null;
         })}
         <section>
-          <h3>How the priority was calculated</h3>
-          <table className="factors">
-            <tbody>
-              {finding.risk.factors.map((f) => (
-                <tr key={f.name}>
-                  <th scope="row">{f.name}</th>
-                  <td>{f.note}</td>
-                  <td>{f.contribution != null ? `+${f.contribution.toFixed(1)}` : `× ${f.value}, included above`}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="muted">
-            The formula is still under review. Criticality and exposure are default settings, not
-            something the scan found.
-          </p>
+          <h3>Why this level</h3>
+          <p>{finding.priority.because}</p>
+          {finding.older_cvss && (
+            <p>
+              The older CVSS {finding.older_cvss.version} score is{" "}
+              {finding.older_cvss.base_score.toFixed(1)}.
+            </p>
+          )}
+          {item.published && <p>Published on {day(item.published)}.</p>}
         </section>
         <section>
           <h3>How to fix it</h3>

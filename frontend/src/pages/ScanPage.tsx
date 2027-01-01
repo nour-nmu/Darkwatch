@@ -8,7 +8,7 @@ import { openScan, useAction, useLoaded } from "../hooks";
 
 export function ScanPage({ id, meta }: { id: string; meta: Meta }) {
   const load = useCallback(() => api.scan(id), [id]);
-  const { data: scan, error } = useLoaded(load, (s) => (!s || isActive(s) ? 1000 : null));
+  const { data: scan, error, reload } = useLoaded(load, (s) => (!s || isActive(s) ? 1000 : null));
   return (
     <>
       <a className="button small back" href="#/websites">
@@ -20,7 +20,7 @@ export function ScanPage({ id, meta }: { id: string; meta: Meta }) {
           <Heading scan={scan} />
           {scan.status === "failed" && <Problem>{scan.error}</Problem>}
           {scan.status === "done" ? (
-            <Results scan={scan} meta={meta} />
+            <Results scan={scan} meta={meta} onChange={reload} />
           ) : (
             <Progress scan={scan} stages={meta.stages} />
           )}

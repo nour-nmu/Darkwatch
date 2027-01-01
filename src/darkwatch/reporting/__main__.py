@@ -1,4 +1,4 @@
-"""darkwatch-report: Vers report -> scored, explained JSON, HTML and PDF report.
+"""darkwatch-report: Vers report -> rated, explained JSON, HTML and PDF report.
 
     darkwatch-report report.json --host example.com --out reports/       # KB from the database
     darkwatch-report report.json --host example.com --snapshot DIR       # KB from a snapshot
@@ -18,14 +18,12 @@ from pathlib import Path
 from darkwatch.config import load_dotenv
 from darkwatch.ingest import IngestError, ingest_report
 from darkwatch.matching.__main__ import (
-    add_asset_arguments,
     add_common_arguments,
     demo_context,
     open_kb,
 )
 from darkwatch.pipeline import run_pipeline
 from darkwatch.reporting import PdfUnavailableError, build_report, render_html, render_pdf
-from darkwatch.scoring import AssetContext
 
 FORMATS = ("json", "html", "pdf")
 
@@ -35,7 +33,6 @@ def main(argv: list[str] | None = None) -> int:
         prog="darkwatch-report", description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
     add_common_arguments(parser)
-    add_asset_arguments(parser)
     parser.add_argument("--out", type=Path, default=Path("reports"), help="output folder")
     parser.add_argument("--name", help="file name without extension (default: input file name)")
     parser.add_argument("--format", action="append", choices=FORMATS)
@@ -48,7 +45,6 @@ def main(argv: list[str] | None = None) -> int:
     wanted = args.format or FORMATS
     base = args.out / (args.name or args.report.stem)
     outputs = {kind: base.with_name(f"{base.name}.{kind}") for kind in wanted}
-    asset = AssetContext(criticality=args.criticality, internet_facing=not args.internal)
     try:
         if any(path.exists() and path.samefile(args.report) for path in outputs.values()):
             raise RuntimeError(
@@ -57,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
         context = demo_context(args.host)
         ingest = ingest_report(args.report.read_bytes(), context)
         with open_kb(args.snapshot, args.database_url) as kb:
-            report = build_report(run_pipeline(ingest, kb, asset), kb, context)
+            report = build_report(run_pipeline(ingest, kb), kb, context)
     except (OSError, IngestError, RuntimeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

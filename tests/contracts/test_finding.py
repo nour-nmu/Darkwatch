@@ -10,29 +10,13 @@ from tests.contracts.factories import finding
 def test_valid_finding_without_cvss() -> None:
     f = VulnerabilityFinding.model_validate(finding())
     assert f.cvss is None
-    assert f.risk.formula_version == 1
+    assert f.priority.rules_version == 3
 
 
-def test_risk_score_needs_factor_breakdown() -> None:
+@pytest.mark.parametrize("change", [{"level": "informational"}, {"because": ""}])
+def test_priority_needs_a_known_level_and_a_reason(change: dict[str, str]) -> None:
     with pytest.raises(ValidationError):
-        VulnerabilityFinding.model_validate(
-            finding(risk={"score": 50, "band": "medium", "formula_version": 1, "factors": []})
-        )
-
-
-@pytest.mark.parametrize("score", [-1, 100.1])
-def test_risk_score_range(score: float) -> None:
-    with pytest.raises(ValidationError):
-        VulnerabilityFinding.model_validate(
-            finding(
-                risk={
-                    "score": score,
-                    "band": "low",
-                    "formula_version": 1,
-                    "factors": [{"name": "x", "value": 1}],
-                }
-            )
-        )
+        VulnerabilityFinding.model_validate(finding(priority=finding()["priority"] | change))
 
 
 def test_cvss_base_score_range() -> None:

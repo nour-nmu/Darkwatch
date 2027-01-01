@@ -1,20 +1,6 @@
-"""Risk scoring (formula v2) and VulnerabilityFinding assembly."""
+"""Priority of the findings, and VulnerabilityFinding assembly."""
 
 from darkwatch.scoring.findings import build_findings, remediation_for
-from darkwatch.scoring.risk import (
-    FORMULA_VERSION,
-    AssetContext,
-    RiskPolicy,
-    score,
-    select_cvss,
-)
+from darkwatch.scoring.priority import PRIORITY_RULES
 
-__all__ = [
-    "FORMULA_VERSION",
-    "AssetContext",
-    "RiskPolicy",
-    "build_findings",
-    "remediation_for",
-    "score",
-    "select_cvss",
-]
+__all__ = ["PRIORITY_RULES", "build_findings", "remediation_for"]

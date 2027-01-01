@@ -43,7 +43,7 @@ def read_report(path: Path, host: str) -> IngestResult:
 def open_kb(snapshot: Path | None, database_url: str | None) -> Iterator[VulnKnowledgeSource]:
     """KB from a snapshot directory, else from the database. RuntimeError if neither works."""
     if snapshot:
-        from darkwatch.kb.snapshot import read_snapshot_records
+        from darkwatch.kb.snapshot import read_snapshot_epss, read_snapshot_records
 
         try:
             manifest, records = read_snapshot_records(snapshot)
@@ -52,6 +52,7 @@ def open_kb(snapshot: Path | None, database_url: str | None) -> Iterator[VulnKno
                 records,
                 datetime.fromisoformat(as_of) if as_of else None,
                 manifest.covered,
+                read_snapshot_epss(snapshot),
             )
         except (OSError, ValueError, TypeError) as exc:
             raise RuntimeError(f"cannot read the snapshot in {snapshot}: {exc}") from exc
@@ -76,11 +77,6 @@ def add_common_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--host", required=True)
     parser.add_argument("--snapshot", type=Path, help="KB snapshot directory instead of the DB")
     parser.add_argument("--database-url")
-
-
-def add_asset_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--criticality", type=int, choices=(1, 2, 3), default=2)
-    parser.add_argument("--internal", action="store_true", help="asset is not internet-facing")
 
 
 def _summary(run: MatchRun, coverage_count: int) -> str:

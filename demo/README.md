@@ -14,6 +14,7 @@ built from source and running on 127.0.0.1. No outside system was scanned.
 
 The KB comes from `darkwatch-kb export demo/kb --product apache_http_server
 --product nginx`. This product uses the NVD API but is not endorsed or
-certified by the NVD.
+certified by the NVD. `kb/epss.csv.gz` holds the EPSS scores of these CVEs on 31 December 2026,
+from FIRST (https://www.first.org/epss).
 
 How to run it: [docs/demo.md](../docs/demo.md).

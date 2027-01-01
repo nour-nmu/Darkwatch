@@ -290,6 +290,50 @@
         }
       }
     },
+    "/api/scans/{scan_id}/patched": {
+      "put": {
+        "summary": "Mark Cves",
+        "description": "Move findings to the list of patched ones, or back. It counts for the whole website.",
+        "operationId": "mark_cves_api_scans__scan_id__patched_put",
+        "parameters": [
+          {
+            "name": "scan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Scan Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkCves"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/scans/{scan_id}/versions": {
       "put": {
         "summary": "State Version",
@@ -612,6 +656,19 @@
             "title": "Rationale",
             "description": "Short explanation shown in the report."
           },
+          "set_aside": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set Aside",
+            "description": "Why the CVE is left out of the findings although nothing contradicts it."
+          },
           "engine_version": {
             "type": "string",
             "minLength": 1,
@@ -669,9 +726,9 @@
           },
           "contract_version": {
             "type": "string",
-            "const": "1.0",
+            "const": "2.0",
             "title": "Contract Version",
-            "default": "1.0"
+            "default": "2.0"
           },
           "report_id": {
             "type": "string",
@@ -701,16 +758,6 @@
           "scan": {
             "$ref": "#/components/schemas/ReportScan"
           },
-          "asset_criticality": {
-            "type": "integer",
-            "maximum": 3.0,
-            "minimum": 1.0,
-            "title": "Asset Criticality"
-          },
-          "internet_facing": {
-            "type": "boolean",
-            "title": "Internet Facing"
-          },
           "kb_snapshot_id": {
             "type": "string",
             "minLength": 1,
@@ -739,10 +786,10 @@
             "minLength": 1,
             "title": "Engine Version"
           },
-          "formula_version": {
+          "priority_rules_version": {
             "type": "integer",
-            "minimum": 1.0,
-            "title": "Formula Version"
+            "minimum": 3.0,
+            "title": "Priority Rules Version"
           },
           "items": {
             "items": {
@@ -750,7 +797,7 @@
             },
             "type": "array",
             "title": "Items",
-            "description": "Highest priority first, excluded last."
+            "description": "Most important first, those without a finding last."
           },
           "upgrades": {
             "items": {
@@ -802,6 +849,15 @@
             "title": "Not Compared",
             "description": "CVEs left undecided because a version could not be ordered.",
             "default": []
+          },
+          "old_without_version": {
+            "items": {
+              "$ref": "#/components/schemas/UncomparedCves"
+            },
+            "type": "array",
+            "title": "Old Without Version",
+            "description": "Set aside: old CVEs for which NVD names no version.",
+            "default": []
           }
         },
         "additionalProperties": false,
@@ -813,13 +869,11 @@
           "scan_id",
           "generated_at",
           "scan",
-          "asset_criticality",
-          "internet_facing",
           "kb_snapshot_id",
           "kb_as_of",
           "matcher_version",
           "engine_version",
-          "formula_version",
+          "priority_rules_version",
           "items",
           "abstentions",
           "coverage"
@@ -1292,6 +1346,39 @@
         "title": "CvssScore",
         "description": "A CVSS score as published in the NVD record."
       },
+      "EpssScore": {
+        "properties": {
+          "probability": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Probability",
+            "description": "That attackers try to use the CVE in the next 30 days."
+          },
+          "percentile": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Percentile",
+            "description": "Share of all CVEs with the same or a lower probability."
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day",
+            "description": "The day of the forecast."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "probability",
+          "percentile",
+          "day"
+        ],
+        "title": "EpssScore",
+        "description": "The forecast of FIRST's EPSS model for the whole world, not for this asset."
+      },
       "EvidenceItem": {
         "properties": {
           "role": {
@@ -1409,6 +1496,37 @@
         ],
         "title": "LogEntry"
       },
+      "MarkCves": {
+        "properties": {
+          "technology": {
+            "type": "string",
+            "title": "Technology"
+          },
+          "cve_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cve Ids"
+          },
+          "mark": {
+            "type": "string",
+            "enum": [
+              "patched",
+              "quiet",
+              "open"
+            ],
+            "title": "Mark"
+          }
+        },
+        "type": "object",
+        "required": [
+          "technology",
+          "cve_ids",
+          "mark"
+        ],
+        "title": "MarkCves"
+      },
       "MatchedCriterion": {
         "properties": {
           "criteria": {
@@ -1460,12 +1578,12 @@
             "type": "array",
             "title": "States"
           },
-          "bands": {
+          "levels": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Choice"
             },
             "type": "array",
-            "title": "Bands"
+            "title": "Levels"
           },
           "coverage_reasons": {
             "additionalProperties": {
@@ -1493,7 +1611,7 @@
         "required": [
           "stages",
           "states",
-          "bands",
+          "levels",
           "coverage_reasons",
           "lab_targets",
           "technologies"
@@ -1554,6 +1672,35 @@
         "title": "ObservedEvidence",
         "description": "One piece of fingerprinting evidence, copied from the Vers report."
       },
+      "PatchedOut": {
+        "properties": {
+          "technology": {
+            "type": "string",
+            "title": "Technology"
+          },
+          "cve_id": {
+            "type": "string",
+            "title": "Cve Id"
+          },
+          "marked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Marked At"
+          },
+          "seen_again": {
+            "type": "boolean",
+            "title": "Seen Again"
+          }
+        },
+        "type": "object",
+        "required": [
+          "technology",
+          "cve_id",
+          "marked_at",
+          "seen_again"
+        ],
+        "title": "PatchedOut"
+      },
       "PlatformCondition": {
         "properties": {
           "criteria": {
@@ -1585,6 +1732,44 @@
         ],
         "title": "PlatformCondition",
         "description": "A non-vulnerable criterion that must ALSO hold (AND node in NVD).\n\nExample: a CVE that affects an application only when it runs on a given\noperating system. CAVIE must find evidence for or against each condition;\nthe matcher only records that it exists."
+      },
+      "Priority": {
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "none",
+              "not scored"
+            ],
+            "title": "Level",
+            "description": "The level of the CVSS score, on the scale of its version."
+          },
+          "because": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Because",
+            "description": "One or two sentences a user can read."
+          },
+          "rules_version": {
+            "type": "integer",
+            "minimum": 3.0,
+            "title": "Rules Version",
+            "description": "1 and 2 were formulas with a score of 0-100."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "level",
+          "because",
+          "rules_version"
+        ],
+        "title": "Priority",
+        "description": "How serious a finding is, and why it stands where it does in the list."
       },
       "Remediation": {
         "properties": {
@@ -1664,6 +1849,19 @@
             "description": "NVD description, unchanged.",
             "default": ""
           },
+          "published": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published",
+            "description": "When the CVE was published."
+          },
           "kev_added": {
             "anyOf": [
               {
@@ -1676,6 +1874,19 @@
             ],
             "title": "Kev Added",
             "description": "Date added to CISA KEV, from NVD."
+          },
+          "patched_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Patched At",
+            "description": "When a member said that this is already patched."
           },
           "candidate": {
             "$ref": "#/components/schemas/CandidateMatch"
@@ -1692,7 +1903,7 @@
                 "type": "null"
               }
             ],
-            "description": "None when Not applicable."
+            "description": "None when Not applicable or set aside."
           }
         },
         "additionalProperties": false,
@@ -1770,97 +1981,6 @@
         ],
         "title": "ReportScan",
         "description": "Where the fingerprints came from."
-      },
-      "RiskFactor": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "title": "Name"
-          },
-          "value": {
-            "type": "number",
-            "title": "Value"
-          },
-          "weight": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Weight"
-          },
-          "contribution": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Contribution"
-          },
-          "note": {
-            "type": "string",
-            "title": "Note",
-            "default": ""
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "name",
-          "value"
-        ],
-        "title": "RiskFactor",
-        "description": "One input to the risk score, kept so the score can be explained."
-      },
-      "RiskScore": {
-        "properties": {
-          "score": {
-            "type": "number",
-            "maximum": 100.0,
-            "minimum": 0.0,
-            "title": "Score"
-          },
-          "band": {
-            "type": "string",
-            "enum": [
-              "critical",
-              "high",
-              "medium",
-              "low",
-              "informational"
-            ],
-            "title": "Band"
-          },
-          "formula_version": {
-            "type": "integer",
-            "minimum": 1.0,
-            "title": "Formula Version"
-          },
-          "factors": {
-            "items": {
-              "$ref": "#/components/schemas/RiskFactor"
-            },
-            "type": "array",
-            "minItems": 1,
-            "title": "Factors"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "score",
-          "band",
-          "formula_version",
-          "factors"
-        ],
-        "title": "RiskScore"
       },
       "ScanDetail": {
         "properties": {
@@ -1983,6 +2103,13 @@
               }
             ],
             "title": "Technologies"
+          },
+          "patched": {
+            "items": {
+              "$ref": "#/components/schemas/PatchedOut"
+            },
+            "type": "array",
+            "title": "Patched"
           }
         },
         "type": "object",
@@ -2000,7 +2127,8 @@
           "known_versions",
           "log",
           "warnings",
-          "technologies"
+          "technologies",
+          "patched"
         ],
         "title": "ScanDetail"
       },
@@ -2131,23 +2259,21 @@
             "type": "integer",
             "title": "Ruled Out"
           },
+          "patched": {
+            "type": "integer",
+            "title": "Patched",
+            "default": 0
+          },
           "known_exploited": {
             "type": "integer",
             "title": "Known Exploited"
           },
-          "cvss": {
+          "levels": {
             "additionalProperties": {
               "type": "integer"
             },
             "type": "object",
-            "title": "Cvss"
-          },
-          "bands": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "type": "object",
-            "title": "Bands"
+            "title": "Levels"
           },
           "not_checked": {
             "type": "integer",
@@ -2161,8 +2287,7 @@
           "findings",
           "ruled_out",
           "known_exploited",
-          "cvss",
-          "bands",
+          "levels",
           "not_checked"
         ],
         "title": "ScanSummary"
@@ -2586,7 +2711,7 @@
           "cve_ids"
         ],
         "title": "UncomparedCves",
-        "description": "CVEs whose NVD version could not be ordered against the observed one."
+        "description": "CVEs whose NVD version could not be ordered against the observed one, or that have none."
       },
       "UpgradeAdvice": {
         "properties": {
@@ -2599,29 +2724,6 @@
             "type": "string",
             "minLength": 1,
             "title": "Version"
-          },
-          "findings": {
-            "type": "integer",
-            "minimum": 1.0,
-            "title": "Findings"
-          },
-          "known_exploited": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Known Exploited"
-          },
-          "highest_cvss": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 10.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Highest Cvss"
           },
           "options": {
             "items": {
@@ -2637,9 +2739,7 @@
         "type": "object",
         "required": [
           "technology",
-          "version",
-          "findings",
-          "known_exploited"
+          "version"
         ],
         "title": "UpgradeAdvice",
         "description": "What an update of one technology would fix, by version alone."
@@ -2653,16 +2753,19 @@
             "description": "First version a CVE record names as not affected."
           },
           "fixes": {
-            "type": "integer",
-            "minimum": 0.0,
+            "items": {
+              "type": "string",
+              "pattern": "^CVE-\\d{4}-\\d{4,}$"
+            },
+            "type": "array",
             "title": "Fixes",
-            "description": "Findings of this technology that do not affect it."
+            "description": "Findings of this technology it is not in."
           },
           "known_cves_left": {
             "type": "integer",
             "minimum": 0.0,
             "title": "Known Cves Left",
-            "description": "All known CVEs that list it as affected."
+            "description": "Known CVEs that list it as affected, except those CAVIE left out."
           }
         },
         "additionalProperties": false,
@@ -2837,9 +2940,9 @@
           },
           "contract_version": {
             "type": "string",
-            "const": "1.0",
+            "const": "2.0",
             "title": "Contract Version",
-            "default": "1.0"
+            "default": "2.0"
           },
           "finding_id": {
             "type": "string",
@@ -2903,10 +3006,31 @@
                 "type": "null"
               }
             ],
-            "description": "None when NVD has not scored the CVE yet."
+            "description": "In the newest CVSS version. None when nobody has scored the CVE."
           },
-          "risk": {
-            "$ref": "#/components/schemas/RiskScore"
+          "older_cvss": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CvssScore"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The score in an older CVSS version, if that gives another level."
+          },
+          "epss": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EpssScore"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority"
           },
           "remediation": {
             "items": {
@@ -2941,12 +3065,12 @@
           "technology",
           "version",
           "applicability",
-          "risk",
+          "priority",
           "kb_snapshot_id",
           "generated_at"
         ],
         "title": "VulnerabilityFinding",
-        "description": "One scored candidate CVE on one asset (contract v1)."
+        "description": "One scored candidate CVE on one asset (contract v2)."
       },
       "WebsiteOut": {
         "properties": {

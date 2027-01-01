@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -22,7 +23,7 @@ from darkwatch.contracts import (
 from darkwatch.contracts.candidate import AlternativeMatch, VersionBounds
 from darkwatch.contracts.observation import OWNER_STATEMENT, ObservedEvidence
 from darkwatch.ingest import IngestResult, ScannerLead
-from darkwatch.kb.source import InMemoryKbSource
+from darkwatch.kb.source import InMemoryKbSource, KbCveRecord, KbCvssRecord
 from darkwatch.matching.matcher import match_observations
 from tests.matching.conftest import SAMPLE_REPORT, raw_fixture
 from tests.matching.test_matcher import _write_snapshot, as_range
@@ -541,3 +542,138 @@ def test_a_distribution_in_the_stated_version_is_a_possible_backport(
     packaged = stated("1.18.0-0ubuntu1.4")
     assert packaged.state is S.POTENTIALLY_APPLICABLE
     assert any("stated version" in x.summary for x in packaged.evidence)
+
+
+# --- the age of a CVE, special setups, and what is set aside -------------------
+
+DATA_DATE = datetime(2026, 12, 20, tzinfo=UTC)
+YEAR = timedelta(days=365)
+
+
+def _nginx_record(kb: InMemoryKbSource, **changes: Any) -> KbCveRecord:
+    record = kb.get_cve("CVE-2021-23017")
+    assert record is not None
+    plain: dict[str, Any] = {"description": "A flaw.", "cisa_exploit_add": None}
+    return dataclasses.replace(record, **(plain | changes))
+
+
+def test_a_new_cve_is_likely_although_a_distribution_is_named(
+    nginx: tuple[CandidateMatch, TechnologyObservation], fixture_kb: InMemoryKbSource
+) -> None:
+    """Decided 2026-12-31: a silent fix is assumed for older CVEs only."""
+    c, o = nginx
+    o = o.model_copy(update={"evidence": _evidence("nginx/1.18.0 (Ubuntu)")})
+
+    def assess(age: timedelta) -> Any:
+        record = _nginx_record(fixture_kb, published=DATA_DATE - age)
+        return _assess(c, o, record=record, as_of=DATA_DATE)
+
+    new = assess(YEAR)
+    assert new.state is S.LIKELY_APPLICABLE
+    assert any("may not be in the package yet" in x.summary for x in new.evidence)
+    assert assess(YEAR + timedelta(days=1)).state is S.POTENTIALLY_APPLICABLE
+
+
+@pytest.mark.parametrize(
+    ("description", "needs"),
+    [
+        ("A flaw with the map\xa0directive and a regex.", "uses the map directive"),
+        ("When configured to use TLS 1.3, a crash.", 'its description says ("configured to use'),
+        ("A crash in an undisclosed way under certain configurations.", "under certain"),
+        ("The server crashes if a malicious backend answers.", '"malicious backend"'),
+        ("Unsafe deserialization in React Server Components.", "the server uses React Server"),
+    ],
+)
+def test_a_setup_that_the_description_names_is_missing_evidence(
+    nginx: tuple[CandidateMatch, TechnologyObservation],
+    fixture_kb: InMemoryKbSource,
+    description: str,
+    needs: str,
+) -> None:
+    c, o = nginx
+    e = _assess(c, o, record=_nginx_record(fixture_kb, description=description))
+    assert e.state is S.POTENTIALLY_APPLICABLE
+    assert e.set_aside is None
+    [missing] = [x.summary for x in e.evidence if x.source == "CAVIE-COND-02"]
+    assert needs in missing
+
+
+def test_a_function_name_counts_for_php_but_not_for_a_server(
+    nginx: tuple[CandidateMatch, TechnologyObservation], fixture_kb: InMemoryKbSource
+) -> None:
+    c, o = nginx
+    record = _nginx_record(fixture_kb, description="A flaw in the php_filter_float() function.")
+    assert _assess(c, o, record=record).state is S.LIKELY_APPLICABLE
+    php = c.matched.model_copy(update={"criteria": "cpe:2.3:a:php:php:*:*:*:*:*:*:*:*"})
+    e = _assess(c.model_copy(update={"matched": php}), o, record=record)
+    assert e.state is S.POTENTIALLY_APPLICABLE
+
+
+def test_a_cve_for_another_job_of_the_product_is_set_aside(
+    nginx: tuple[CandidateMatch, TechnologyObservation], fixture_kb: InMemoryKbSource
+) -> None:
+    c, o = nginx
+    banner = ObservedEvidence(type="header", value="nginx/1.18.0", url="https://example.com/")
+    on_website = o.model_copy(update={"evidence": (banner,)})
+    elsewhere = o.model_copy(
+        update={"evidence": (banner.model_copy(update={"url": "smtp://example.com"}),)}
+    )
+    mail = _nginx_record(fixture_kb, description="A flaw in the SMTP proxy of nginx.")
+    e = _assess(c, on_website, record=mail)
+    assert e.state is S.POTENTIALLY_APPLICABLE
+    assert e.set_aside == (
+        "It affects Nginx only as a mail proxy, and Nginx was found here serving a website."
+    )
+    assert _assess(c, elsewhere, record=mail).set_aside is None
+    exploited = dataclasses.replace(mail, cisa_exploit_add=DATA_DATE.date())
+    assert _assess(c, on_website, record=exploited).set_aside is None
+
+
+def test_only_an_old_cve_without_any_version_is_set_aside(
+    nginx: tuple[CandidateMatch, TechnologyObservation], fixture_kb: InMemoryKbSource
+) -> None:
+    c, o = nginx
+    any_version = c.matched.model_copy(update={"bounds": VersionBounds()})
+    unbounded = c.model_copy(update={"matched": any_version, "alternatives": ()})
+    old = _nginx_record(fixture_kb, published=DATA_DATE - 11 * YEAR)
+    recent = _nginx_record(fixture_kb, published=DATA_DATE - 9 * YEAR)
+
+    def reason(candidate: CandidateMatch, record: KbCveRecord, **kw: Any) -> str | None:
+        found: str | None = _assess(candidate, o, record=record, as_of=DATA_DATE, **kw).set_aside
+        return found
+
+    assert "more than 10 years old" in (reason(unbounded, old) or "")
+    assert reason(unbounded, recent) is None
+    assert reason(c, old) is None  # it names a range
+    exploited = dataclasses.replace(old, cisa_exploit_add=DATA_DATE.date())
+    assert reason(unbounded, exploited) is None
+    lead = ScannerLead(
+        organization_id=o.organization_id,
+        scan_id=o.scan_id,
+        technology="Nginx",
+        version=None,
+        source="wpscan",
+        cve_ids=(c.cve_id,),
+        other_ids=(),
+    )
+    assert reason(unbounded, old, leads=[lead]) is None
+
+
+@pytest.mark.parametrize(
+    ("requirements", "state"), [("P", S.POTENTIALLY_APPLICABLE), ("N", S.LIKELY_APPLICABLE)]
+)
+def test_special_conditions_according_to_the_cvss_score(
+    nginx: tuple[CandidateMatch, TechnologyObservation],
+    fixture_kb: InMemoryKbSource,
+    requirements: str,
+    state: S,
+) -> None:
+    c, o = nginx
+    vector = f"CVSS:4.0/AV:N/AC:L/AT:{requirements}/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+    score = KbCvssRecord("4.0", "f5sirt@f5.com", "Secondary", vector, 9.2, "CRITICAL")
+    e = _assess(c, o, record=_nginx_record(fixture_kb, cvss=(score,)))
+    assert e.state is state
+    assert ("CAVIE-COND-03" in e.rule_ids) is (requirements == "P")
+    # Where the description says what is needed, that is the better reason.
+    named = _nginx_record(fixture_kb, cvss=(score,), description="A flaw in mod_lua.")
+    assert "CAVIE-COND-03" not in _assess(c, o, record=named).rule_ids

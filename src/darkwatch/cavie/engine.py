@@ -14,6 +14,9 @@ For known products without a usable version, CAVIE abstains once per
 technology with Unknown (decision D2) instead of evaluating candidates. A version
 range is usable for the CVEs that affect every version in it; it is an abstention
 only if there are none.
+
+Some CVEs are set aside: nothing contradicts them, but they are not worth a place in
+the list of findings. See _set_aside.
 """
 
 from __future__ import annotations
@@ -21,17 +24,20 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from itertools import islice
 from typing import get_args
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from darkwatch.cavie.rules import ObservedOs, OsRelation, RuleSet, default_rule_set
 from darkwatch.contracts import (
     ApplicabilityEvaluation,
+    ApplicabilityState,
     CandidateMatch,
     EvidenceItem,
     PlatformCondition,
     TechnologyAbstention,
     TechnologyObservation,
+    VersionBounds,
 )
 from darkwatch.contracts.applicability import AbstentionReason, EvidenceKind, EvidenceRole
 from darkwatch.contracts.common import cpe23_components, cpe23_qualifiers, cpe23_unescape
@@ -44,6 +50,8 @@ from darkwatch.matching.normalize import ProductNormalizer
 from darkwatch.matching.version import is_comparable
 
 _ABSTAIN_REASONS: frozenset[str] = frozenset(get_args(AbstentionReason))
+MAX_NAMES = 2  # how many of the things a description names one sentence repeats
+MAX_NEEDS = 2  # how many sentences of CAVIE-COND-02 one CVE gets
 
 
 @dataclass
@@ -69,6 +77,7 @@ class _Context:
     rules: RuleSet
     banners: str
     seen_os: ObservedOs
+    at: datetime  # the date of the CVE data, so the same data always gives the same result
 
 
 def _range_text(c: CandidateMatch) -> str:
@@ -326,16 +335,43 @@ def rule_curated_conditions(ctx: _Context, out: _Collector) -> None:
         out.facts.add("conditions_met")
 
 
+def _nvd_product(c: CandidateMatch) -> str:
+    return ":".join(cpe23_components(c.matched.criteria)[3:5]).casefold()
+
+
+def _other_role(ctx: _Context) -> str | None:
+    """The job of the product that this CVE is about, if it is not serving a website."""
+    if ctx.record is None:
+        return None
+    product, text = _nvd_product(ctx.candidate), ctx.record.description
+    roles = ctx.rules.other_roles
+    return next((r.role for r in roles if product in r.products and r.pattern.search(text)), None)
+
+
 def rule_optional_feature(ctx: _Context, out: _Collector) -> None:
     """CAVIE-COND-02. A curated entry, where there is one, says it better."""
     if ctx.record is None or ctx.candidate.cve_id in ctx.rules.conditions:
         return
-    for feature in ctx.rules.optional_features:
-        names = dict.fromkeys(m[0] for m in feature.pattern.finditer(ctx.record.description))
-        if not names:
-            continue
+    if role := _other_role(ctx):
         out.facts.add("condition_open")
-        banners = {m[0].casefold() for m in feature.pattern.finditer(ctx.banners)}
+        out.add(
+            "CAVIE-COND-02",
+            "missing",
+            "configuration",
+            f"The description is about {ctx.observation.technology} as {role}. "
+            "That was not observed from outside.",
+        )
+        return
+    product = _nvd_product(ctx.candidate)
+    named = (
+        (feature, names)
+        for feature in ctx.rules.optional_features
+        if not feature.products or product in feature.products
+        if (names := feature.named_in(ctx.record.description))
+    )
+    for feature, names in islice(named, MAX_NEEDS):
+        out.facts.add("condition_open")
+        banners = {n.casefold() for n in feature.named_in(ctx.banners)}
         seen = [n for n in names if n.casefold() in banners]
         if seen:
             out.add(
@@ -351,13 +387,31 @@ def rule_optional_feature(ctx: _Context, out: _Collector) -> None:
                 f"How {' and '.join(seen)} is configured was not observed from outside.",
             )
         else:
+            needs = feature.needs.format(" or ".join(names[:MAX_NAMES]))
             out.add(
                 "CAVIE-COND-02",
                 "missing",
                 "configuration",
-                f"The NVD description suggests this CVE matters only if "
-                f"{feature.needs.format(' or '.join(names))}. That was not observed from outside.",
+                f"The description suggests this CVE matters only if {needs}. "
+                "That was not observed from outside.",
             )
+
+
+def rule_attack_requirements(ctx: _Context, out: _Collector) -> None:
+    """CAVIE-COND-03. Only where no other rule could say what the CVE needs."""
+    if ctx.record is None or ctx.candidate.cve_id in ctx.rules.conditions:
+        return
+    if "condition_open" in out.facts:
+        return
+    if any(m.version == "4.0" and "/AT:P/" in m.vector for m in ctx.record.cvss):
+        out.facts.add("condition_open")
+        out.add(
+            "CAVIE-COND-03",
+            "missing",
+            "configuration",
+            "Its CVSS 4.0 score says that the attack works only under special conditions, but "
+            "not which ones. Read the advisory to see if they are true here.",
+        )
 
 
 def rule_backport(ctx: _Context, out: _Collector) -> None:
@@ -367,15 +421,19 @@ def rule_backport(ctx: _Context, out: _Collector) -> None:
         if not stated and e.type.casefold() not in ctx.rules.os_evidence_types:
             continue  # a theme or file can be named "alpine"
         if ctx.rules.distributions_in(e.value):
-            out.facts.add("backport_possible")
-            out.add(
-                "CAVIE-BACKPORT-01",
-                "missing",
-                "vendor_backport",
+            package = (
                 f"The {'stated version' if stated else 'banner'} '{e.value}' names a "
                 "distribution package; distributions often "
-                "backport fixes without changing the version number.",
+                "backport fixes without changing the version number."
             )
+            if ctx.record is not None and ctx.rules.is_new(ctx.record.published, ctx.at):
+                package += (
+                    f" This CVE is new ({ctx.record.published:%Y-%m-%d}), so the fix may not "
+                    "be in the package yet."
+                )
+            else:
+                out.facts.add("backport_possible")
+            out.add("CAVIE-BACKPORT-01", "missing", "vendor_backport", package)
             return
 
 
@@ -416,10 +474,52 @@ EVIDENCE_RULES = (
     rule_platform_conditions,
     rule_curated_conditions,
     rule_optional_feature,
+    rule_attack_requirements,
     rule_backport,
     rule_scanner_lead,
     rule_nvd_status,
 )
+
+
+# --- set aside --------------------------------------------------------------
+
+
+def _names_no_version(c: CandidateMatch) -> bool:
+    criteria = [c.matched, *(a.matched for a in c.alternatives)]
+    return all(
+        m.bounds == VersionBounds() and cpe23_components(m.criteria)[5] == "*" for m in criteria
+    )
+
+
+def _found_on_website(ctx: _Context) -> bool:
+    return any(
+        e.type.casefold() in ctx.rules.os_evidence_types and e.url.startswith(("http:", "https:"))
+        for e in ctx.observation.evidence
+    )
+
+
+def _set_aside(ctx: _Context) -> str | None:
+    """Why a CVE that nothing contradicts is still left out of the findings.
+
+    Decided by Nour (2026-12-31) for two kinds: very old CVEs without a version, and CVEs for
+    another job of the product than serving a website. Never for a CVE that is known to be
+    exploited or that a scanner reported for this website.
+    """
+    record = ctx.record
+    if record is None or record.cisa_exploit_add:
+        return None
+    if _names_no_version(ctx.candidate) and ctx.rules.is_old(record.published, ctx.at):
+        return (
+            f"NVD names no version for it, and it is more than {ctx.rules.old_after.days // 365} "
+            "years old, so nothing shows that the version seen here is affected."
+        )
+    role = _other_role(ctx)
+    if role and _found_on_website(ctx):
+        return (
+            f"It affects {ctx.observation.technology} only as {role}, and "
+            f"{ctx.observation.technology} was found here serving a website."
+        )
+    return None
 
 
 # --- assessment -------------------------------------------------------------
@@ -432,20 +532,33 @@ def assess_candidate(
     record: KbCveRecord | None = None,
     leads: Iterable[ScannerLead] = (),
     rules: RuleSet | None = None,
+    as_of: datetime | None = None,
     now: datetime | None = None,
 ) -> ApplicabilityEvaluation:
+    """`as_of`: the date of the CVE data, for the age of a CVE. Without it, today."""
     if candidate.observation_id != observation.observation_id:
         raise ValueError("candidate and observation do not belong together")
     rules = rules or default_rule_set()
+    now = now or datetime.now(UTC)
     banners = _banners(observation, rules)
     ctx = _Context(
-        candidate, observation, record, tuple(leads), rules, banners, rules.observed_os(banners)
+        candidate,
+        observation,
+        record,
+        tuple(leads),
+        rules,
+        banners,
+        rules.observed_os(banners),
+        as_of or now,
     )
     out = _Collector()
     for rule in EVIDENCE_RULES:
         rule(ctx, out)
 
     row = rules.decide(frozenset(out.facts))
+    may_set_aside = (
+        row.state is ApplicabilityState.POTENTIALLY_APPLICABLE and "scanner_lead" not in out.facts
+    )
     return ApplicabilityEvaluation(
         evaluation_id=uuid4(),
         candidate_id=candidate.candidate_id,
@@ -456,9 +569,10 @@ def assess_candidate(
         product_mapping=candidate.product_mapping,
         rule_ids=tuple(out.rules),
         rationale=row.because,
+        set_aside=_set_aside(ctx) if may_set_aside else None,
         engine_version=rules.version,
         kb_snapshot_id=candidate.kb_snapshot_id,
-        evaluated_at=now or datetime.now(UTC),
+        evaluated_at=now,
     )
 
 
@@ -514,6 +628,16 @@ class AssessmentRun:
     kb_snapshot_id: str
     evaluations: list[ApplicabilityEvaluation] = field(default_factory=list)
     abstentions: list[TechnologyAbstention] = field(default_factory=list)
+    old_without_version: dict[UUID, list[str]] = field(default_factory=dict)
+    """Observation -> CVEs that could not be compared because NVD names no version ("-")."""
+
+
+def _old_without_version(
+    cve_ids: list[str], kb: VulnKnowledgeSource, rules: RuleSet, at: datetime
+) -> list[str]:
+    """Set aside like the CVEs in _set_aside, but the matcher made no candidate for them."""
+    records = [r for cve_id in cve_ids if (r := kb.get_cve(cve_id))]
+    return [r.cve_id for r in records if not r.cisa_exploit_add and rules.is_old(r.published, at)]
 
 
 def assess_run(
@@ -537,9 +661,14 @@ def assess_run(
                 record=kb.get_cve(c.cve_id),
                 leads=ingest.scanner_leads,
                 rules=rules,
+                as_of=kb.as_of,
                 now=now,
             )
         )
+    for result in match_run.results:
+        old = _old_without_version(result.unversioned_cves, kb, rules, kb.as_of or now)
+        if old:
+            run.old_without_version[result.observation.observation_id] = old
     normalizer = ProductNormalizer()
     matched = {c.observation_id for c in match_run.candidates}
     for o in ingest.observations:

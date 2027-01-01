@@ -1,7 +1,7 @@
 import { api, type Scan, type ScanSummary, type Website } from "../api/client";
 import { Globe } from "../components/Globe";
-import { Figure, Icon, PageHeading, Panel, Problem, SeverityCounts, SeverityRing } from "../components/ui";
-import { count, isActive, SEVERITIES, when, withoutScheme } from "../format";
+import { Figure, Icon, PageHeading, Panel, Problem, LevelCounts, LevelRing } from "../components/ui";
+import { count, isActive, LEVELS, when, withoutScheme } from "../format";
 import { useLoaded } from "../hooks";
 
 const MARKS = 7;
@@ -26,8 +26,8 @@ export function OverviewPage() {
   });
   const total = (of: (summary: ScanSummary) => number) =>
     latest.reduce((sum, { summary }) => sum + of(summary), 0);
-  const severities = Object.fromEntries(
-    SEVERITIES.map((s) => [s, total(({ cvss }) => cvss[s] ?? 0)]),
+  const levels = Object.fromEntries(
+    LEVELS.map((s) => [s, total(({ levels }) => levels[s] ?? 0)]),
   );
   // Without this a website that hides every version would look like a safe one.
   const unchecked = latest.filter(({ summary }) => summary.checked === 0 && summary.findings === 0);
@@ -66,7 +66,7 @@ export function OverviewPage() {
         />
         <Figure
           label="Critical and high"
-          value={(severities.critical ?? 0) + (severities.high ?? 0)}
+          value={(levels.critical ?? 0) + (levels.high ?? 0)}
           icon="chart"
           note="by CVSS"
         />
@@ -92,8 +92,8 @@ export function OverviewPage() {
           </p>
         </Panel>
         <div className="stack">
-          <Panel title="Findings by severity">
-            <SeverityRing counts={severities} />
+          <Panel title="Findings by level">
+            <LevelRing counts={levels} />
           </Panel>
           <Panel title="Recent scans" extra={<a href="#/websites">View all</a>}>
             {recent.length === 0 ? (
@@ -119,7 +119,7 @@ export function OverviewPage() {
 function Outcome({ scan }: { scan: Scan }) {
   if (isActive(scan)) return <span>Scanning</span>;
   if (!scan.summary) return <span className="failed">Failed</span>;
-  if (scan.summary.findings > 0) return <SeverityCounts counts={scan.summary.cvss} />;
+  if (scan.summary.findings > 0) return <LevelCounts counts={scan.summary.levels} />;
   return <span className="muted">{withoutFindings(scan.summary)}</span>;
 }
 

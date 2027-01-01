@@ -146,6 +146,20 @@
       "title": "Rule Ids",
       "type": "array"
     },
+    "set_aside": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Why the CVE is left out of the findings although nothing contradicts it.",
+      "title": "Set Aside"
+    },
     "state": {
       "$ref": "#/$defs/ApplicabilityState"
     }

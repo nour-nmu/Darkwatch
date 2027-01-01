@@ -4,18 +4,24 @@ from __future__ import annotations
 
 import os
 import secrets
+from collections import Counter
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from darkwatch.contracts import AssessmentReport
 from darkwatch.ingest.owner import KnownVersion, is_version, known_technologies
-from darkwatch.platform.models import ACTIVE, Organization, Scan, Website
+from darkwatch.platform.models import ACTIVE, Organization, PatchedCve, Scan, Website
 from darkwatch.platform.scanner_client import ScannerClient
 from darkwatch.platform.targets import parse_target
+
+REPORT_VERSION = AssessmentReport.model_fields["contract_version"].default
 
 # There is no login yet: everything belongs to this one organization.
 DEMO_ORGANIZATION = UUID("00000000-0000-4000-8000-00000000d001")
@@ -161,6 +167,119 @@ def known_versions(website: Website) -> list[KnownVersion]:
     ]
 
 
+def summarize(report: AssessmentReport) -> dict[str, Any]:
+    findings = report.findings
+    return {
+        "technologies": report.scan.technologies_seen,
+        "checked": report.technologies_checked,
+        "matched": len(report.items),
+        "findings": len(findings),
+        "ruled_out": sum(i.ruled_out for i in report.items),
+        "patched": sum(i.patched_at is not None for i in report.items if i.finding),
+        "known_exploited": sum(i.kev_added is not None for i in findings),
+        "levels": dict(Counter(i.finding.priority.level for i in findings if i.finding)),
+        "not_checked": len(report.technologies_not_checked),
+    }
+
+
+def _patched(website: Website) -> dict[tuple[str, str], datetime]:
+    return {(p.technology, p.cve_id): p.marked_at for p in website.patched}
+
+
+def store_report(scan: Scan, report: AssessmentReport) -> dict[str, Any]:
+    """Keep the report as the engine made it. Only the summary leaves out what is patched."""
+    scan.report = report.model_dump(mode="json")
+    scan.summary = summarize(report.with_patched(_patched(scan.website)))
+    return scan.summary
+
+
+def _is_current(scan: Scan) -> bool:
+    return scan.report is not None and scan.report["contract_version"] == REPORT_VERSION
+
+
+def read_report(scan: Scan) -> AssessmentReport:
+    """The report as it stands today: with what members marked as patched."""
+    if scan.report is None:
+        raise NotFoundError("this scan has no report")
+    if not _is_current(scan):
+        raise ConflictError(
+            'This result was made with earlier rules. Use "Check CVEs again" to see it with the '
+            "rules of today. Nothing is sent to the website."
+        )
+    return AssessmentReport.model_validate(scan.report).with_patched(_patched(scan.website))
+
+
+@dataclass(frozen=True)
+class Patched:
+    technology: str
+    cve_id: str
+    marked_at: datetime
+    seen_again: bool
+    """A look at the website after that day still found it, and nobody hid that note."""
+
+
+def patched_cves(scan: Scan) -> list[Patched]:
+    marked = scan.website.patched
+    if not marked or not _is_current(scan):
+        return []
+    report = read_report(scan)
+    found = {(i.technology, i.evaluation.cve_id) for i in report.items if i.patched_at}
+    looked_at = report.scan.started_at or report.scan.finished_at
+    return [
+        Patched(
+            p.technology,
+            p.cve_id,
+            p.marked_at,
+            seen_again=looked_at > p.marked_at
+            and (p.technology, p.cve_id) in found
+            and not p.note_hidden,
+        )
+        for p in marked
+    ]
+
+
+Mark = Literal["patched", "quiet", "open"]
+
+
+def mark_cves(
+    session: Session, scan: Scan, technology: str, cve_ids: Collection[str], mark: Mark
+) -> None:
+    """Mark findings as already patched, stop the note about them (quiet), or open them again."""
+    website = scan.website
+    items = read_report(scan).items
+    wanted = set(cve_ids)
+    listed = {p.cve_id: p for p in website.patched if p.technology == technology}
+    if mark == "open":
+        for cve_id in wanted & listed.keys():
+            website.patched.remove(listed[cve_id])
+    elif mark == "quiet":
+        for cve_id in wanted & listed.keys():
+            listed[cve_id].note_hidden = True
+    else:
+        found = {i.evaluation.cve_id for i in items if i.finding and i.technology == technology}
+        if wanted - found:
+            raise ConflictError(f"Not found in {technology}: {', '.join(sorted(wanted - found))}.")
+        website.patched += [
+            PatchedCve(
+                technology=technology,
+                cve_id=cve_id,
+                organization_id=website.organization_id,
+                marked_at=datetime.now(UTC),
+                note_hidden=False,
+            )
+            for cve_id in sorted(wanted - listed.keys())
+        ]
+    last = next((s for s in website.scans if s.status == "done"), scan)  # the overview counts it
+    for affected in {scan, last}:
+        if _is_current(affected):
+            affected.summary = summarize(read_report(affected))
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise ConflictError("Someone changed this list at the same moment. Try again.") from exc
+
+
 def queue_recheck(session: Session, scan: Scan) -> Scan:
     """Assess a finished scan again, with today's CVE data and the versions the owner stated.
 
@@ -208,7 +327,9 @@ class Changes:
 
 def _findings(scan: Scan) -> set[str]:
     items = (scan.report or {}).get("items", [])
-    return {i["evaluation"]["cve_id"] for i in items if i["finding"]}
+    patched = _patched(scan.website)
+    found = {(i["technology"], i["evaluation"]["cve_id"]) for i in items if i["finding"]}
+    return {cve_id for technology, cve_id in found if (technology, cve_id) not in patched}
 
 
 def _versions(scan: Scan) -> dict[str, str | None]:

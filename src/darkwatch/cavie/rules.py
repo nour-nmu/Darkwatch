@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from functools import cache
 from importlib.resources import files
 from typing import Any, Literal
@@ -69,8 +70,26 @@ class Distribution:
 
 @dataclass(frozen=True)
 class OptionalFeature:
+    """Words in a CVE description that name something the CVE needs (CAVIE-COND-02)."""
+
     pattern: re.Pattern[str]
     needs: str
+    products: frozenset[str] = frozenset()  # vendor:product; empty for every product
+
+    def named_in(self, text: str) -> list[str]:
+        """What the pattern finds: its group if it has one, else the whole match."""
+        plain = " ".join(text.split())  # NVD texts have line breaks and hard spaces inside
+        found = (m[m.lastindex or 0] for m in self.pattern.finditer(plain))
+        return list({name.casefold(): name for name in found}.values())
+
+
+@dataclass(frozen=True)
+class OtherRole:
+    """A job of a product that has nothing to do with a website, such as a mail proxy."""
+
+    role: str
+    pattern: re.Pattern[str]
+    products: frozenset[str]
 
 
 @dataclass(frozen=True)
@@ -108,7 +127,10 @@ class RuleSet:
     os_evidence_types: tuple[str, ...]
     os_families: dict[str, OsFamily]
     distributions: dict[str, Distribution]
+    new_for: timedelta
+    old_after: timedelta
     optional_features: tuple[OptionalFeature, ...]
+    other_roles: tuple[OtherRole, ...]
     decision: tuple[DecisionRow, ...]
     conditions: dict[str, tuple[CuratedCondition, ...]] = field(default_factory=dict)
 
@@ -117,6 +139,12 @@ class RuleSet:
             if row.holds(facts):
                 return row
         raise RuleSetError("decision table has no default row")  # validated at load
+
+    def is_new(self, published: datetime, at: datetime) -> bool:
+        return at - published <= self.new_for
+
+    def is_old(self, published: datetime, at: datetime) -> bool:
+        return at - published > self.old_after
 
     def distributions_in(self, text: str) -> frozenset[str]:
         return frozenset(n for n, d in self.distributions.items() if d.evidence.search(text))
@@ -231,9 +259,23 @@ def parse_rule_set(data: dict[str, Any], curated: dict[str, Any] | None = None) 
                 k: Distribution(_word_pattern(v["evidence"], k), _words(v["cpe"], k))
                 for k, v in data["distributions"].items()
             },
+            new_for=timedelta(days=int(data["new_for_days"])),
+            old_after=timedelta(days=int(data["old_after_days"])),
             optional_features=tuple(
-                OptionalFeature(re.compile(f["pattern"], re.IGNORECASE), str(f["needs"]))
+                OptionalFeature(
+                    re.compile(f["pattern"], re.IGNORECASE),
+                    str(f["needs"]),
+                    frozenset(_words(f.get("products", []), "optional_features.products")),
+                )
                 for f in data["optional_features"]
+            ),
+            other_roles=tuple(
+                OtherRole(
+                    str(r["role"]),
+                    re.compile(r["pattern"], re.IGNORECASE),
+                    frozenset(_words(r["products"], "other_roles.products")),
+                )
+                for r in data["other_roles"]
             ),
             decision=tuple(rows),
             conditions=_conditions(curated, set(families)) if curated else {},

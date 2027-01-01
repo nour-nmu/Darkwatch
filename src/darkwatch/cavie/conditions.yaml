@@ -108,3 +108,24 @@ conditions:
     - needs: OpenSSL runs on Windows
       basis: on the Windows 64 platform
       os: windows
+  CVE-2021-3618:
+    - needs: its TLS certificate is also used by a server for another protocol, such as mail or FTP
+      basis: implementing different protocols but using compatible certificates
+  CVE-2022-31813:
+    - needs: mod_proxy passes requests on to another server
+      basis: may not send the X-Forwarded-* headers to the origin server
+  CVE-2022-30556:
+    - needs: it runs a Lua script that uses WebSockets
+      basis: may return lengths to applications calling r:wsread()
+  CVE-2025-55753:
+    - needs: mod_md gets the TLS certificates
+      basis: failed ACME certificate renewal
+  CVE-2026-34356:
+    - needs: mod_proxy passes requests on to another server and rewrites its cookies
+      basis: malicious backend servers and ProxyPassReverseCookie
+  CVE-2026-44185:
+    - needs: OCSP is on, and an attacker controls the OCSP server
+      basis: outbound OCSP requests to an attacker controlled OCSP server
+  CVE-2026-44631:
+    - needs: an attacker can put a regular expression into the server configuration
+      basis: crafted regular expressions in the configuration

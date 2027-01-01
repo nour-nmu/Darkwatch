@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { SEVERITIES } from "../format";
+import { levelName, LEVELS } from "../format";
 
-/** `level` is a severity or priority word; its colour is --level-<word> in theme.css. */
+/** `level` is one of LEVELS; its colour is --level-<word> in theme.css. */
 export function Level({ level, children }: { level: string; children: ReactNode }) {
   return (
     <span className="level" data-level={level}>
@@ -10,13 +10,13 @@ export function Level({ level, children }: { level: string; children: ReactNode 
   );
 }
 
-/** How many findings have each CVSS severity. */
-export function SeverityCounts({ counts }: { counts: Record<string, number> }) {
+/** How many findings have each level. */
+export function LevelCounts({ counts }: { counts: Record<string, number> }) {
   return (
     <span className="levels">
-      {SEVERITIES.filter((s) => counts[s]).map((s) => (
+      {LEVELS.filter((s) => counts[s]).map((s) => (
         <Level key={s} level={s}>
-          {counts[s]} {s}
+          {counts[s]} {levelName(s)}
         </Level>
       ))}
     </span>
@@ -124,9 +124,9 @@ export function Figure({
   );
 }
 
-/** The findings as a ring with one part per CVSS severity, and the same numbers as a list. */
-export function SeverityRing({ counts }: { counts: Record<string, number> }) {
-  const parts = SEVERITIES.map((level) => ({ level, n: counts[level] ?? 0 }));
+/** The findings as a ring with one part per level, and the same numbers as a list. */
+export function LevelRing({ counts }: { counts: Record<string, number> }) {
+  const parts = LEVELS.map((level) => ({ level, n: counts[level] ?? 0 }));
   const total = parts.reduce((sum, { n }) => sum + n, 0);
   let before = 0;
   return (
@@ -160,7 +160,7 @@ export function SeverityRing({ counts }: { counts: Record<string, number> }) {
           .filter(({ level, n }) => n > 0 || !["none", "not scored"].includes(level))
           .map(({ level, n }) => (
             <div key={level}>
-              <dt data-level={level}>{level}</dt>
+              <dt data-level={level}>{levelName(level)}</dt>
               <dd>{n}</dd>
             </div>
           ))}

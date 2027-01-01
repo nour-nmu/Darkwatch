@@ -26,6 +26,7 @@ Global tables have no organization column and are read-only for tenant code.
 | `kb_cvss` | every CVSS metric (v2, v3.0, v3.1, v4.0), Primary and Secondary, with vector and base score |
 | `kb_weakness` | CWE IDs |
 | `kb_reference` | reference URLs with NVD tags (e.g. `Patch`, `Vendor Advisory`, used for remediation in Phase 6) |
+| `kb_epss` | the EPSS score of every CVE there is, on the newest day read |
 | `kb_config_node` | configuration trees: the operator and negate flag of the configuration and of each node |
 | `kb_cpe_match` | each CPE criterion: vulnerable flag, `matchCriteriaId`, parsed part/vendor/product/version, the four version bounds; indexed on (vendor, product) |
 
@@ -60,6 +61,21 @@ Where it goes (never in git, never in chat):
 - **CI:** not needed. The tests never call NVD.
 
 `darkwatch-kb sync` prints which mode it is using, without the key.
+
+## EPSS: the attack forecast
+
+EPSS (Exploit Prediction Scoring System) is a machine learning model of FIRST. For every CVE it
+gives the probability that attackers try to use it in the next 30 days, anywhere in the world. A
+new file appears every day, free to use. FIRST asks to be named as the source, so the
+website and the reports do that.
+
+- **Source:** the official archive, `github.com/empiricalsec/epss_scores`. No key is needed.
+- **When:** the first scan of a day (`kb/epss.py`). All scores are replaced together.
+- **Snapshots:** `epss.csv.gz` next to the CVEs holds the scores of those CVEs. It is not part of
+  the snapshot id, because the scores change daily and the CVEs do not. Importing a snapshot into
+  the database does not load it: the next scan reads the scores of all CVEs.
+- **What it is not:** it does not say how bad a CVE is, or whether it applies to the scanned website.
+  A low score is no proof either: CVE-2024-38474 is known to be exploited and has 5%.
 
 ## Sync
 

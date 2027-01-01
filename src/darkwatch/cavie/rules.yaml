@@ -11,7 +11,7 @@
 # "Likely" accepts medium version confidence (decided by Nour, 2026-12-24).
 # STATUS: proposal for the team to review and tune; see docs/cavie.md.
 
-version: "cavie-1.5"
+version: "cavie-1.7"
 
 rules:
   CAVIE-VER-01:
@@ -45,14 +45,22 @@ rules:
   CAVIE-COND-02:
     title: Optional feature named by NVD
     description: >
-      No curated entry exists, but the NVD description names an optional module
-      or protocol. A banner can show that it is loaded, but not how it is set up.
+      No curated entry exists, but the description names a module, setting,
+      function or setup that the CVE needs. A banner can show that a module is
+      loaded, but not how it is set up.
+  CAVIE-COND-03:
+    title: Special conditions according to the CVSS 4.0 score
+    description: >
+      Nothing above names what the CVE needs, but whoever scored it in CVSS 4.0
+      set Attack Requirements to Present (AT:P): the attack works only under
+      specific conditions. The score does not say which ones.
   CAVIE-BACKPORT-01:
     title: Distribution package
     description: >
       The banner, or the version that the owner entered, names a Linux
       distribution. Distributions often backport
-      security fixes without changing the upstream version number.
+      security fixes without changing the upstream version number. For a new CVE
+      this does not lower the state: the fix may not be in the package yet.
   CAVIE-LEAD-01:
     title: Scanner lead
     description: A scanner run by Vers (Retire.js, WPScan) reported the same CVE.
@@ -115,8 +123,19 @@ distributions:
   amazon: {evidence: ["amazon linux", "amzn"], cpe: ["amazon:linux"]}
   gentoo: {evidence: ["gentoo"], cpe: ["gentoo:linux"]}
 
-# Optional parts that NVD descriptions name (CAVIE-COND-02). Regular
-# expressions, case-insensitive. {0} in `needs` is the matched text.
+# Ages, counted from the date the CVE was published to the date of the CVE data.
+#   new   a silent fix by a distribution is not assumed (CAVIE-BACKPORT-01), and a CVE that
+#         has no score yet stands right after the high ones (scoring/priority.py)
+#   old   a CVE for which NVD names no version at all is set aside
+# Decided by Nour, 2026-12-31. The numbers of days are assistant proposals.
+new_for_days: 365
+old_after_days: 3650
+
+# What a CVE needs, in the words of its description (CAVIE-COND-02). Regular expressions,
+# case-insensitive, most specific first: only the first two that fit are shown. {0} in `needs`
+# is the group of the pattern, or the whole match if it has none. `products` limits an entry to
+# these NVD names: for a server, a function in the text is usually where the flaw is, but for
+# PHP or OpenSSL it is what the application must call.
 optional_features:
   - pattern: '\bngx_\w+_module\b'
     needs: the {0} module is built in and used
@@ -124,6 +143,46 @@ optional_features:
     needs: the {0} module is loaded
   - pattern: '\bHTTP/[23]\b'
     needs: "{0} is enabled"
+  - pattern: '\bReact Server (?:Components?|Functions?)\b|\breact-server-dom-\w+'
+    needs: the server uses {0}, which a page in the browser does not show
+  - pattern: '\blocal \.htaccess authors\b'
+    needs: an attacker can already write .htaccess files on the server
+  - pattern: '\bCGI (?:programs?|scripts?)\b|\blua scripts?\b'
+    needs: it runs {0}
+  - pattern: '\b32[- ]bit (?:x86 )?(?:systems?|platforms?)\b'
+    needs: it runs on one of the {0}
+  - pattern: '\b((?!config|follow|these|this|that|both|certain|and\b|or\b)[a-z]\w+) directives?\b'
+    needs: the configuration uses the {0} directive as described
+  - pattern: '\b(\w+_\w+(?=(?:\(\))? function\b)|\w+(?=\(\) function\b))|\bfunctions? (?:such as |like )?(\w+)(?=\(\))'
+    needs: the application calls {0}
+    products: ["php:php", "openssl:openssl"]
+  - pattern: '\bphar\b'
+    needs: the application opens {0} files
+    products: ["php:php"]
+  - pattern: '\b(?!(?:the|an?|php|this|file) )\w+ extensions?\b'
+    needs: a certain PHP extension is used ("{0}")
+    products: ["php:php"]
+  - pattern: '\b(?:DTLS|CMS|PKCS#?7|PKCS#?12|S/MIME|OCSP|SM2|DANE|TimeStamp|CRLs?|c_rehash|QUIC)\b'
+    needs: OpenSSL is used for {0}
+    products: ["openssl:openssl"]
+  - pattern: '\bAPI function \w+|\bapplications? (?:that|which|using|trying to|processing|loading|performing|calling|verifying)\b'
+    needs: the application uses the affected part of OpenSSL
+    products: ["openssl:openssl"]
+  # The words that introduce a condition in a description. The user sees them as a quote.
+  - pattern: '\bconfigured (?:as|to|with|in|for) [^.,;:()]{3,80}\b|\b(?:when|if|with|where) [^.,;:()]{2,50} enabled\b|\bif \w+ is set to\b|\bwhen using [^.,;:()]{3,80}\b|\b(?:applications?|servers?|sites?|projects|deployments|code)(?: that| which)? (?:uses?|using) [^.,;:()]{3,60}\b'
+    needs: the setup is as its description says ("{0}")
+  - pattern: '\b(?:in|under|with) certain (?:[\w-]+ ){0,2}(?:configurations?|settings?|scenarios?)\b|\bnon-default (?:[\w-]+ ){0,2}(?:options?|configurations?|settings?)\b|\bpre-?conditions\b'
+    needs: the setup is as its description says ("{0}")
+  - pattern: '\b(?:malicious|untrusted|compromised|exploitable)[\w /]{0,20} back-?end\w*|\bback-?end (?:servers?|applications?)\b|\bproxied by the server\b'
+    needs: it passes requests on to another server or application ("{0}")
+
+# Jobs of a product that have nothing to do with a website. If the product was found on a
+# website, a CVE for such a job is set aside: it stays "Potentially applicable" in the data,
+# but it is not a finding (decided by Nour, 2026-12-31).
+other_roles:
+  - role: a mail proxy
+    pattern: '\b(?:mail|SMTP) proxy\b|\bngx_mail_\w+'
+    products: ["f5:nginx", "nginx:nginx", "igor_sysoev:nginx", "f5:nginx_open_source", "f5:nginx_plus"]
 
 # Decision table. Conditions:
 #   all:  every listed fact is present

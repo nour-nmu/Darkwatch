@@ -12,7 +12,7 @@ import os
 import re
 from collections.abc import Awaitable, Callable, Iterator
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -34,13 +34,15 @@ from darkwatch.platform.scanner_client import ScannerClient, ScannerError
 from darkwatch.platform.targets import InvalidTargetError, lab_targets
 from darkwatch.platform.worker import worker_is_running
 from darkwatch.reporting import PdfUnavailableError, render_html, render_pdf
-from darkwatch.reporting.render import BANDS, COVERAGE_REASONS
+from darkwatch.reporting.render import COVERAGE_REASONS, LEVEL_LABELS
 from darkwatch.web.schemas import (
     ChangesOut,
     Choice,
     KnownVersion,
+    MarkCves,
     Meta,
     NewWebsite,
+    PatchedOut,
     ScanDetail,
     ScanOut,
     Status,
@@ -93,7 +95,7 @@ def meta() -> Meta:
     return Meta(
         stages=[Choice(key=key, label=label) for key, label in service.STAGES],
         states=[Choice(key=state.value, label=state.label) for state in ApplicabilityState],
-        bands=list(BANDS),
+        levels=[Choice(key=key, label=label) for key, label in LEVEL_LABELS.items()],
         coverage_reasons=COVERAGE_REASONS,
         lab_targets=[Choice(key=name, label=text) for name, text in lab_targets().items()],
         technologies=sorted(known_technologies(), key=str.casefold),
@@ -147,7 +149,18 @@ def start_scan(website: OwnWebsite, session: Db) -> ScanOut:
 
 @api.get("/scans/{scan_id}")
 def scan(scan: OwnScan) -> ScanDetail:
-    return ScanDetail.of(scan, url=scan.website.url, known_versions=scan.website.known_versions)
+    return ScanDetail.of(
+        scan,
+        url=scan.website.url,
+        known_versions=scan.website.known_versions,
+        patched=[PatchedOut.of(p) for p in service.patched_cves(scan)],
+    )
+
+
+@api.put("/scans/{scan_id}/patched", status_code=204)
+def mark_cves(marked: MarkCves, scan: OwnScan, session: Db) -> None:
+    """Move findings to the list of patched ones, or back. It counts for the whole website."""
+    service.mark_cves(session, scan, marked.technology, marked.cve_ids, marked.mark)
 
 
 @api.put("/scans/{scan_id}/versions", status_code=202)
@@ -168,31 +181,29 @@ def scan_changes(scan: OwnScan, session: Db) -> ChangesOut | None:
     return ChangesOut.of(found) if found else None
 
 
-def stored_report(scan: OwnScan) -> dict[str, Any]:
-    if scan.report is None:
-        raise HTTPException(404, "this scan has no report")
-    return scan.report
+def stored_report(scan: OwnScan) -> AssessmentReport:
+    return service.read_report(scan)
 
 
-Report = Annotated[dict[str, Any], Depends(stored_report)]
+Report = Annotated[AssessmentReport, Depends(stored_report)]
 
 
 @api.get("/scans/{scan_id}/report", response_model=AssessmentReport)
-def report(report: Report) -> JSONResponse:
-    return JSONResponse(report)  # it was validated when it was built
+def report(report: Report) -> Response:
+    # Already validated: as a plain return value it would be validated once more.
+    return Response(report.model_dump_json(), media_type="application/json")
 
 
 @api.get("/scans/{scan_id}/report.{kind}", response_class=Response)
 def report_file(kind: Literal["html", "pdf", "json"], report: Report, scan: OwnScan) -> Response:
     name = re.sub(r"[^a-z0-9.-]", "-", scan.website.host)
     headers = {"Content-Disposition": f'attachment; filename="darkwatch-{name}.{kind}"'}
-    parsed = AssessmentReport.model_validate(report)
     if kind == "json":
         # With what the scan saw and could not do, so that the file alone explains a result.
         seen = {"technologies": scan.technologies or [], "scan_notes": scan.warnings}
-        text = json.dumps(parsed.model_dump(mode="json") | seen, indent=2, ensure_ascii=False)
+        text = json.dumps(report.model_dump(mode="json") | seen, indent=2, ensure_ascii=False)
         return Response(text, media_type="application/json", headers=headers)
-    html = render_html(parsed)
+    html = render_html(report)
     if kind == "html":
         return HTMLResponse(html)  # opens in the browser
     try:

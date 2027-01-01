@@ -12,6 +12,8 @@ export type ReportItem = Schemas["ReportItem"];
 export type Finding = Schemas["VulnerabilityFinding"];
 export type Changes = Schemas["ChangesOut"];
 export type Upgrade = Schemas["UpgradeAdvice"];
+export type Patched = Schemas["PatchedOut"];
+export type Mark = Schemas["MarkCves"]["mark"];
 export type Technology = Schemas["TechnologyObservation"];
 
 /** A message from the API that can be shown to the user as it is. */
@@ -52,6 +54,9 @@ export const api = {
   /** Store a version the owner knows (null forgets it) and assess the scan again with it. */
   stateVersion: (scanId: string, technology: string, version: string | null) =>
     request<Scan>("PUT", `/scans/${scanId}/versions`, { technology, version }),
+  /** Move findings to "Already patched", stop the note about them, or open them again. */
+  markCves: (scanId: string, technology: string, cve_ids: string[], mark: Mark) =>
+    request<void>("PUT", `/scans/${scanId}/patched`, { technology, cve_ids, mark }),
   report: (id: string) => request<Report>("GET", `/scans/${id}/report`),
   reportFile: (id: string, kind: "html" | "pdf" | "json") => `/api/scans/${id}/report.${kind}`,
 };
